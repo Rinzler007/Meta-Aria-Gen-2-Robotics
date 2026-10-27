@@ -177,7 +177,7 @@ To check that these really are rigid body transforms:
 python3 tools/object_pose.py --check
 ```
 
-It reads the committed pose files and tests, on all 1,560 frames, that `R R^T = I`, that
+It reads the committed pose files and tests, on all 3,035 frames, that `R R^T = I`, that
 `det R = +1`, that `T(0) = I`, that the angle column matches `arccos((tr R - 1)/2)`, that
 the axis is a unit vector, that `T^-1 = [R^T, -R^T t]` undoes `T`, that
 `T(a->b) T(b->c) = T(a->c)` and that conjugating a rotation leaves its angle alone. Every

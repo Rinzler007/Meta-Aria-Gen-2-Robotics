@@ -229,8 +229,8 @@ adapted. Three of its data groups answer three separate questions:
 | `depth/depth` | Whether our stereo depth is right across a frame | Not used yet |
 
 Twelve sequences exist and four of them handle objects, which are `cook_0`, `clean_0`,
-`eat_0` through `eat_3`. One sequence costs about 2.3 GB, since the recording is 2.2 GB
-while the annotations are 1 to 5 MB. `cook_0` is the one downloaded, into
+`eat_0` through `eat_3`. One sequence costs about 2.1 GB, almost all of it the recording.
+The annotations beside it are 7 MB each. `cook_0` is the one downloaded, into
 `reference/pilot_cook_0/`, which `.gitignore` keeps out of the repository.
 
 **To get another one.** Go to Meta's Aria Gen 2 Pilot Dataset page, accept the terms and

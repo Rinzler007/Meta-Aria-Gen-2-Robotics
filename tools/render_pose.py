@@ -110,7 +110,7 @@ def formula(dest):
     ax.text(0.0, 9.8, "one row per frame, nineteen columns",
             fontsize=12.5, va="center", ha="left", style="italic", color="#444444")
 
-    # Each entry is the column name, what it holds, and the algebra behind it where there
+    # Each entry is the column name, what it holds and the algebra behind it where there
     # is any. The name is set in a typewriter face so it matches the csv header exactly.
     entries = [
         ("frame, time_s", "which frame it is and when it happened", None),

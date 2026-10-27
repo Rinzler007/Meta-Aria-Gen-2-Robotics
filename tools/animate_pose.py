@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 import matplotlib
 # A file backend, chosen before pyplot loads, because this runs in a terminal with no
 # window for a figure to appear in.
@@ -64,6 +65,11 @@ AXIS_COLOURS = ("#D62728", "#2CA02C", "#1F77B4")
 # Frames per second in the written video. The recording runs at 30 and a pose is written
 # for each one, so this plays at real speed.
 FPS = 30
+
+# How wide a camera frame is kept in the still version, in pixels. The panel it lands in is
+# about 400 px across, so this leaves room to spare and takes the file from well over a
+# megabyte down to a couple of hundred kilobytes.
+STILL_FRAME_PX = 800
 
 
 def load(label, recording):
@@ -197,7 +203,12 @@ def still(label, recording, dest, n=6):
         frame = provider.get_image_data_by_time_ns(
             rgb, first_ns + int(tt[k] * 1e9), TimeDomain.DEVICE_TIME,
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
-        axes[0, col].imshow(frame)
+        # The camera frame is 2016 px across and the panel it goes into is about 400. Every
+        # pixel beyond that is stored in the file and never seen, so the frame is thinned
+        # first. Taking every nth row and column is enough here, since the picture is
+        # already being shrunk and no detail survives the shrinking either way.
+        step = max(1, frame.shape[1] // STILL_FRAME_PX)
+        axes[0, col].imshow(frame[::step, ::step])
         axes[0, col].axis("off")
         axes[0, col].set_title(f"{tt[k] - tt[0]:.2f} s", fontsize=10)
 
@@ -211,8 +222,11 @@ def still(label, recording, dest, n=6):
     fig.suptitle(f"{label}:  the recording above, the object's SE(3) pose below. "
                  f"Red, green and blue are the object's own x, y and z.", fontsize=12)
     fig.tight_layout()
-    fig.savefig(dest, dpi=130, bbox_inches="tight", facecolor="white")
+    fig.savefig(dest, dpi=95, bbox_inches="tight", facecolor="white")
     plt.close(fig)
+    # Saved as RGBA by default. Nothing in it is transparent, so dropping the alpha channel
+    # takes a quarter off the file for a picture that looks identical.
+    Image.open(dest).convert("RGB").save(dest, optimize=True)
     return {"frames": len(tt), "moments": n}
 
 

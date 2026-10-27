@@ -54,8 +54,8 @@ SMOOTH = 9
 
 # Below this the two levels are too close together to call. The line is drawn from our
 # twelve recordings, where the spoon and the jug separate by 1.05 cm or more while the tin
-# manages at most 0.98, so read it as a rough guide. Nothing calibrated it, and pick_01
-# sits close enough to it to prove the point.
+# manages at most 0.98, so read it as a rough guide. Nothing calibrated it. pick_01 sits
+# close enough to it to prove the point.
 MIN_GAP = 0.04
 
 # An interval shorter than this is not a demonstration of anything. It is the hand passing

@@ -1,5 +1,5 @@
 # The whole project lives in this one repository, data and all, so this file is what
-# stands between 2.9 GB of working folder and a 27 MB history. Everything excluded here
+# stands between 10 GB of working folder and a 178 MB history. Everything excluded here
 # is either raw data, a download that can be fetched again or something derived that a
 # notebook rebuilds on demand.
 
@@ -91,7 +91,7 @@ env/
 
 # The PLY point clouds. Every point in them is already in the matching
 # outputs/object_*_clouds.npz, which keeps them frame by frame, so carrying
-# both means storing 36 MB of the same points twice and a fresh full copy of each on every
+# both means storing 66 MB of the same points twice and a fresh full copy of each on every
 # re-run. tools/export_ply.py rebuilds the whole set from the npz files in a second and it
 # works on a fresh clone because those are committed. The PNG renders stay in git, since
 # they are a tenth of the size and GitHub shows them without anything being downloaded.
@@ -100,7 +100,7 @@ outputs/*.ply
 # The pooled object models. Same argument as the PLY files above. Every point in one is
 # already in the matching outputs/object_*_clouds.npz, moved into the object's frame, and
 # tools/object_model.py plus tools/object_model_refine.py rebuild the whole set from the
-# committed clouds in a few seconds. Carrying them would add 27 MB of points we already
+# committed clouds in a few seconds. Carrying them would add 31 MB of points we already
 # have and a fresh copy of all of them every time the pose changes.
 outputs/*_model.npz
 outputs/*_model_refined.npz
@@ -115,7 +115,7 @@ outputs/object_cook0_*
 # records nothing about our work and the links are signed and expire anyway.
 reference/*.json
 
-# Downloaded pilot sequences. Each is about 2.3 GB and comes back from the manifest on
+# Downloaded pilot sequences. Each is about 2.1 GB and comes back from the manifest on
 # demand, so there is no reason to carry one in git.
 reference/pilot_*/
 
@@ -126,6 +126,6 @@ reports/*.pptx
 
 # The row versions of the figures. They hold the same four panels as the committed grid
 # figure, laid out as a wide strip because that is the shape a slide leaves under the text.
-# Only whichever recording goes on a slide needs one, and --row rebuilds any of them from
+# Only whichever recording goes on a slide needs one. The --row flag rebuilds any of them from
 # the committed clouds in a second, so carrying thirteen of them would be clutter.
 outputs/*_row.png

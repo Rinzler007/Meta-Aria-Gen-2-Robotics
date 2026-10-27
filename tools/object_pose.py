@@ -327,11 +327,11 @@ def main():
         t0 = float(r["start_s"])
         # The window has to be the one the pipeline actually tracked. Every row of
         # tools/object_runs.csv carries its own length, chosen by tools/auto_window.py to
-        # cover one demonstration from grasp to release, and those run from 2.9 to 11.3
+        # cover one demonstration from grasp to release. Those run from 2.9 to 11.3
         # seconds. A fixed four seconds here was left over from when every window was four
         # seconds long. It left eleven of the thirteen pose files describing a different
-        # stretch of time than the trajectory beside them, and on pick_02 it reported
-        # 56 cm of movement over a window whose tracked part only moved 45.
+        # stretch of time than the trajectory beside them. On pick_02 it reported 56 cm
+        # of movement over a window whose tracked part only moved 45.
         duration = float(r.get("duration_s") or WINDOW_S)
         ts, poses = wrist_poses(vrs[0], t0, t0 + duration)
         if len(poses) < 5:

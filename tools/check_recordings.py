@@ -48,8 +48,8 @@ REQUIRED = ["camera-rgb", "handtracking", "vio", "vio_high_frequency",
 MAX_INTERNAL_GAP = 30
 
 # VIO needs a moment to work out where it is when a recording starts. Anything rejected
-# inside this window is startup. Nothing has failed, and the two still seconds we record
-# at the top of every clip cover it.
+# inside this window is startup. Nothing has failed. The two still seconds we record at
+# the top of every clip cover it.
 VIO_SETTLE_S = 2.0
 
 # Above this much head travel the wearer was walking about. Below it they were working
@@ -316,7 +316,7 @@ def manifest(repo, dest):
     rec_dir = repo / "recordings"
     # Symbolic links are skipped. A real recording of ours was copied into this folder off
     # the glasses. A link points at somebody else's recording that was put here so the
-    # pipeline could be run on it, which `tools/pilot_runs.csv` does, and that is not one of
+    # pipeline could be run on it, which `tools/pilot_runs.csv` does. That is not one of
     # our recordings. Listing it here would put Meta's kitchen in our manifest.
     files = sorted(f for f in rec_dir.glob("*.vrs") if not f.is_symlink())
 
@@ -337,10 +337,10 @@ def manifest(repo, dest):
 
     # The rows are collected as cells and the table is assembled at the end. Markdown
     # renders a ragged table perfectly well, so why bother ? Because this file is read as
-    # plain text at least as often as it is rendered, and because an unpadded regeneration
-    # of a padded file rewrites every row and buries the one line that actually changed.
+    # plain text at least as often as it is rendered. An unpadded regeneration of a padded
+    # file also rewrites every row and buries the one line that actually changed.
     # The Drive links live in their own file so that a link can be added or corrected
-    # without touching this code, and so the slide table and this manifest read the same
+    # without touching this code, so the slide table and this manifest read the same
     # list. A recording with no link gets an empty cell. A broken link would be worse.
     links = {}
     link_file = rec_dir.parent / "tools" / "video_links.csv"
@@ -399,7 +399,7 @@ def manifest(repo, dest):
     pad = lambda row: "| " + " | ".join(c.ljust(w) for c, w in zip(row, width)) + " |"
     lines.append(pad(table[0]))
     # The separator under the header has to be at least three dashes wide to be a
-    # separator at all, and matching the column width keeps the rule straight.
+    # separator at all. Matching the column width keeps the rule straight.
     lines.append("| " + " | ".join("-" * max(w, 3) for w in width) + " |")
     lines += [pad(r) for r in table[1:]]
 
