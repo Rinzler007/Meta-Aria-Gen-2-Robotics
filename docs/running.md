@@ -172,6 +172,8 @@ is a true result and a useless demonstration.
 | `tools/object_pose.py`                  | The object's pose per frame, as a 4 by 4 matrix.                                   | yes                    |
 | `tools/object_pose.py --check`          | Verifies the written poses really are SE(3) and prints the algebra behind them.    | no                     |
 | `tools/render_pose.py`                  | Draws the turn angle, the axis, the translation and three of the matrices.         | no                     |
+| `tools/animate_pose.py`                 | An mp4 per recording: the video beside the object's pose axes moving in the room.  | yes                    |
+| `tools/animate_pose.py --still`         | The same as one picture of six moments, for a slide or an email.                   | yes                    |
 | `tools/render_object_cloud.py`          | Draws the object and its path, four panels per recording.                          | no                     |
 | `tools/export_ply.py`                   | Rebuilds the PLY clouds from the same npz files. They are deliberately not in git. | no                     |
 | `tools/export_video.py`                 | Exports recordings to shareable mp4s in `videos/`, with timestamps burnt in.       | yes                    |
@@ -262,6 +264,7 @@ python3 tools/object_model_refine.py  # the same, with each frame fitted to the 
 python3 tools/grip_from_object.py     # when the hand touched the object
 python3 tools/render_object_cloud.py  # the object and its path, four panels each
 python3 tools/render_pose.py          # the pose, four panels each
+python3 tools/animate_pose.py         # the pose as video, one mp4 per recording
 python3 tools/object_summary.py       # all runs in one table and figure
 python3 tools/repeatability.py        # whether the three takes of a task agree
 python3 tools/export_ply.py           # the PLY clouds, which are not in git

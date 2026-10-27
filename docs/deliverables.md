@@ -23,6 +23,7 @@ Four more files follow from those, written by the tools in step 7 of `docs/runni
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `object_<recording>_pose.csv`          | The 4 by 4 pose per frame, relative to the window's first frame            |
 | `object_<recording>_pose.png`          | The turn angle, the axis, the translation and three of the matrices        |
+| `object_<recording>_pose_moments.png`  | Six moments of the recording with the object's pose axes drawn under each  |
 | `object_<recording>_model.npz`         | Every frame pooled into the object's own frame, so the path falls away     |
 | `object_<recording>_model_refined.npz` | The same with each frame fitted to the model, written where it is narrower |
 
@@ -154,6 +155,21 @@ one is an inverse, which is how a measurement moves between frames of reference.
 Every pose is relative to the window's first frame, so row zero is the identity with no
 translation. `object_<recording>_pose.png` draws the angle, the axis, the translation and
 three of the matrices themselves.
+
+### Seeing a pose
+
+A plot of the turn angle is a plot of one number worked out from the pose. To see the pose
+itself, `tools/animate_pose.py` writes an mp4 per recording with the recording playing on
+one side and three arrows on the other, drawn at the object's place in the room and turning
+exactly as the matrix says. The arrows are the three columns of R, which are the object's
+own x, y and z directions seen from the room.
+
+The object's orientation at the start of a window is unknown, since nothing says what counts
+as the front of a spoon. The arrows therefore begin lined up with the room's own axes and
+every turn after that is measured. The turning is real. The starting orientation is a choice.
+
+The videos land in `videos/`, which is not in git. `--still` writes the same thing as one
+picture of six moments into `outputs/`, which is.
 
 To check that these really are rigid body transforms:
 
