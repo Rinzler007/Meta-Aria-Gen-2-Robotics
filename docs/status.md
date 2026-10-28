@@ -43,6 +43,7 @@ Windows run from 87 to 324 frames, covering one demonstration from grasp to rele
 | Depth, against Meta's depth ground truth | 3.5 cm median over 53,842 points |
 | Hand movement, room against glasses | 1.41 times, range 1.26 to 1.78 |
 | SE(3) pose, every property verified | 3,035 frames |
+| The rotation assumption, against motion capture | 0.26 deg median, 1,661 frames |
 | Object model width, against a 25 to 77 cm stack | 14 to 24 cm, jugs 47 to 52 |
 
 **The error bar comes from a bowl nobody touched.** It should measure zero movement.
@@ -166,14 +167,34 @@ moment. Those two constraints fight each other today.
 object they mean. `tools/gaze_prompt.py` shows the signal is there and applies it to a
 still frame. Nothing turns it into a system somebody uses. This is the largest piece left.
 
+## The assumption under every carried pose, now checked
+
+The glasses never say how an object is turned. They say how the wrist is turned, and
+`tools/object_pose.py` reports that as the object's. The algebra behind it is sound. The
+assumption underneath is physical, that a grip is rigid. Nothing here could test it.
+Our own recordings carry no truth for a held object. The Pilot Dataset poses 42 objects in
+`cook_0` and every one is static furniture.
+
+HOT3D settles it. It tracks hands and objects together with optical markers and motion
+capture, so it knows how far each really turned. Over 1,661 frames of firm grip across
+eight sequences, the object turns by the same amount as the wrist to a median of **0.26
+degrees**. Ninety nine per cent are within 5 degrees and none is beyond 10. It holds better
+the more the wrist turns, which is the case that matters: 1.32 degrees out below 15 degrees
+of wrist turn, 0.45 degrees out between 45 and 90.
+
+**How firm the grip is decides how well it holds.** Allow the object to shift 3 cm inside
+the hand and 13 per cent of frames are more than 5 degrees out. Hold it to 0.8 cm and that
+falls to 1 per cent. That is what `grip_wander_cm` measures in our own pose files, so the
+column earns its place. `tools/check_pose_against_hot3d.py --sweep` shows it.
+
 ## What has never been checked
 
-**The object poses, against known truth.** The Pilot Dataset carries 6-DoF poses for 42
-objects in `cook_0` and every one is static furniture: storage, windows, lamps, chairs,
-tables. It can check static object work. It carries nothing for a handheld object, so the
-carried poses remain unchecked.
+**The object's position.** HOT3D settles the rotation above. The position is untouched.
+Checking it means running our stereo on their recordings. HOT3D is the older glasses, one
+RGB camera and two monochrome where ours has four SLAM cameras. Our depth
+code would not run on it unchanged.
 
-Depth now has a real check. `tools/check_depth_against_pilot.py` compares our
+Depth has its own check. `tools/check_depth_against_pilot.py` compares our
 reconstruction of the avocado against Meta's depth map for the same frames. Our depth
 agrees to a median of 3.5 cm over 53,842 points in 120 frames.
 

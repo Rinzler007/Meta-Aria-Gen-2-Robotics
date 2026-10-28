@@ -119,6 +119,10 @@ reference/*.json
 # demand, so there is no reason to carry one in git.
 reference/pilot_*/
 
+# HOT3D sequences. Same reasoning as the pilot ones above: they come back from the
+# manifest on demand and are somebody else licensed data.
+reference/hot3d/
+
 # The weekly slide decks. They are merged into the class deck, which lives in Downloads,
 # so the copy that matters is never this one. The weekly .docx reports stay in reports/
 # because those are ours alone.
