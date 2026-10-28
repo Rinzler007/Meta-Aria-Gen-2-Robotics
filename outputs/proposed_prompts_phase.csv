@@ -1,0 +1,13 @@
+label,time_s,proposed_x,proposed_y,typed_x,typed_y,gap_px,on_object,mask_px,hand,rule
+scoop_01,3.09,1114,784,1008,803,107.7,yes,4094,right,hand and gaze
+scoop_02,5.91,1108,800,1010,807,98.2,no,2114,right,hand and gaze
+scoop_03,5.69,1135,761,1050,682,116.0,no,2012,right,hand and gaze
+pour_01,5.65,1266,768,1100,890,206.0,no,2931,right,hand and gaze
+pour_02,4.36,1275,811,1050,870,232.6,no,83511,right,hand and gaze
+pour_03,3.99,1277,620,1240,820,203.4,yes,45246,right,hand and gaze
+pick_01,2.46,1073,846,1103,774,78.0,yes,30217,right,hand and gaze
+pick_02,5.5,1115,805,1223,817,108.7,yes,22990,right,hand and gaze
+pick_03,3.92,1145,858,1144,865,7.1,yes,23981,right,hand and gaze
+grip_01,4.45,1154,715,1145,706,12.7,no,10582,right,hand and gaze
+grip_02,4.48,1175,691,1063,712,114.0,yes,2769,right,hand and gaze
+grip_03b,6.06,1133,684,1036,761,123.8,yes,2403,right,hand and gaze

@@ -12,10 +12,12 @@ bowl in `scoop_01` is never touched, so every centimetre it appears to move is e
     python3 tools/check_room_frame.py --label scoop_01_bowl
 
 **The conversion works and it is not complete.** Seen from the glasses the bowl wanders
-2.82 cm on average and fills an 11.3 cm box. In room coordinates that falls to 0.85 cm and
-4.9 cm, so most of the head is gone. What is left still follows the head, correlating +0.85
-with how far the head has moved. A conversion that had removed the head entirely would
-leave something that does not care where the head is.
+2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to 0.85 cm and
+6.1 cm, so most of the head is gone. The typical frame, which is the median, is out by
+0.69 cm, and that is the error bar this project quotes on every object position. What is
+left still follows the head, correlating +0.85 with how far the head has moved. A
+conversion that had removed the head entirely would leave something that does not care
+where the head is.
 
 **What is left is a real position error, not a trick of the averaging.** The object's
 position is the centre of whatever points stereo recovered that frame. A different part of
@@ -27,9 +29,9 @@ neighbouring frames. Seventy eight per cent of it is the bowl genuinely appearin
 Timing is not the cause either. The odometry arrives at 10 Hz and the high frequency stream
 at 750 Hz. Swapping one for the other changed nothing.
 
-So the 0.69 cm error bar this project quotes is not pure noise. Part of it is driven by the
-head, which means it will not average away and it will be worse in a recording where
-somebody moves about more.
+So that 0.69 cm error bar is not pure noise. Part of it is driven by the head, which means
+it will not average away and it will be worse in a recording where somebody moves about
+more.
 """
 
 import argparse
@@ -100,13 +102,18 @@ def main():
     vt, vM = np.array(vt), np.stack(vM)
     head = vM[[int(np.argmin(np.abs(vt - x))) for x in t]][:, :3, 3]
 
-    wander = lambda a: np.linalg.norm(a - np.median(a, 0), axis=1).mean() * 100
+    # How far the bowl appears to sit from its own median position, frame by frame. The
+    # median of that is the typical frame and the mean is pulled about by the worst ones,
+    # so both are worth seeing. The documents quote the median as the error bar.
+    off = lambda a: np.linalg.norm(a - np.median(a, 0), axis=1) * 100
+    wander = lambda a: off(a).mean()
+    typical = lambda a: float(np.median(off(a)))
     box = lambda a: float(np.linalg.norm(a.max(0) - a.min(0)) * 100)
 
     print(f"{args.label}, {len(t)} frames. It never moves, so every number here is error.\n")
-    print(f"{'':<24} {'average wander':>15} {'box':>9}")
-    print(f"{'seen from the glasses':<24} {wander(dev):14.2f}cm {box(dev):8.1f}cm")
-    print(f"{'in room coordinates':<24} {wander(room):14.2f}cm {box(room):8.1f}cm")
+    print(f"{'':<24} {'typical frame':>14} {'average':>9} {'box':>9}")
+    print(f"{'seen from the glasses':<24} {typical(dev):12.2f}cm {wander(dev):8.2f}cm {box(dev):8.1f}cm")
+    print(f"{'in room coordinates':<24} {typical(room):12.2f}cm {wander(room):8.2f}cm {box(room):8.1f}cm")
     print(f"\nthe room conversion removes {(1 - wander(room)/wander(dev)) * 100:.0f} per cent of it.")
 
     err = np.linalg.norm(room - np.median(room, 0), axis=1)

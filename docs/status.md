@@ -71,11 +71,11 @@ better. The worst column is the worst of the four tasks.
 | Measure | scoop | pour | pick | grip | worst |
 | --- | --- | --- | --- | --- | --- |
 | How long it lasted | 14% | 26% | 43% | 33% | 43% |
-| Total turn | 51% | 29% | 46% | 49% | 51% |
+| Total turn | 35% | 28% | 48% | 47% | 48% |
 | Box diagonal | 66% | 14% | 40% | 3% | 66% |
 | Path length | 28% | 36% | 79% | 35% | 79% |
 | Height range | 110% | 41% | 67% | 8% | 110% |
-| Largest turn | 111% | 25% | 48% | 44% | 111% |
+| Largest turn | 95% | 25% | 48% | 45% | 95% |
 | Net displacement | 111% | 99% | 32% | 130% | 130% |
 
 The measure is not the main problem. Three takes of grip agree to 3 per cent on the box
@@ -160,8 +160,18 @@ the same share of each grip proves it: the box diagonal's worst case halves from
 cent to 42. Scoop drops from 66 to 16. `tools/repeatability.py --phase 21 84` runs it.
 
 That slicing happens after the fact. Doing it properly means `tools/auto_window.py`
-choosing the window by phase, which also means the prompt point has to be findable at that
-moment. Those two constraints fight each other today.
+choosing the window by phase, which `--phase 21 84` now does. Every one of the twelve comes
+out between 2.6 and 8.6 seconds long, so none of them is too short to be a demonstration.
+
+Moving the window moves the prompt, since the prompt is a pixel on the object in the
+window's first frame. `tools/propose_prompt.py --phase 21 84` proposes at the new start and
+scores it against the object as the tracker had it at that same moment. Over the same twelve
+windows the hand chosen start keeps a usable prompt in 9 and the phase aligned start keeps
+one in 7. Three windows lose their prompt and one gains it.
+
+So the cost of phase alignment is two windows out of twelve. It is worth paying, and it
+leaves those three recordings needing a prompt found some other way before the pipeline can
+be switched over.
 
 ## The gaze interface belongs to the next phase
 

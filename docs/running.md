@@ -19,6 +19,7 @@ committed.
 ```bash
 python3 tools/object_summary.py       # every recording in one table
 python3 tools/repeatability.py        # whether the three takes of a task agree
+python3 tools/repeatability.py --phase 21 84   # the same, over the same stretch of each take
 python3 tools/object_pose.py --check  # proves the poses are real rigid body transforms
 python3 tools/render_object_cloud.py  # redraws the object figures
 python3 tools/export_ply.py           # rebuilds the PLY clouds, which are not in git
@@ -199,6 +200,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `check_tracking.py <recording>` | Draws frames with the tracked outline on them | no, reads the cache |
 | `grasp_intervals.py` | When the hand closed on something, from the hand's shape | yes |
 | `auto_window.py` | Proposes each window from the grip detection | no |
+| `auto_window.py --phase LO HI` | Proposes the same share of every grip, for eg. 21 to 84 | no |
 | `object_pose.py` | The object's pose per frame, as a 4 by 4 matrix | yes |
 | `object_pose.py --check` | Verifies those poses are SE(3) and prints the algebra | no |
 | `object_head_motion.py` | How far the glasses moved during each window | yes |
@@ -213,9 +215,11 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `animate_pose.py --still` | The same as one picture of six moments | yes |
 | `object_summary.py` | Every run in one table and one figure | no |
 | `repeatability.py` | Whether the three takes of a task agree | no |
+| `repeatability.py --phase LO HI` | The same, over the same stretch of every take | no |
 | `export_ply.py` | Rebuilds the PLY clouds, which are not in git | no |
 | `export_video.py` | Exports recordings to mp4s in `videos/` | yes |
 | `propose_prompt.py` | Applies the winning prompt rule to our own recordings | yes |
+| `propose_prompt.py --phase LO HI` | The same, at the phase aligned window start | yes |
 | `prompt_rule.py <pilot>` | Scores prompt rules built from the hand | no, reads the pilot data |
 | `gaze_prompt.py <pilot>` | Scores prompt rules that use where the wearer looks | no, reads the pilot data |
 | `grip_features.py <pilot>` | Scores every hand shape, to see if a better one exists | no, reads the pilot data |

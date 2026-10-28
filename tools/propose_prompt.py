@@ -15,8 +15,9 @@ spoon sitting in it. A held object is small and the thing it sits in is large, s
 separates them.
 
     python3 tools/propose_prompt.py
-    python3 tools/propose_prompt.py --raw      # the bare proposal, with no ring search
-    python3 tools/propose_prompt.py --sheet    # also draw the proposals on the frames
+    python3 tools/propose_prompt.py --raw            # the bare proposal, with no ring search
+    python3 tools/propose_prompt.py --sheet          # also draw the proposals on the frames
+    python3 tools/propose_prompt.py --phase 21 84    # propose at the phase aligned start
 
 It writes `outputs/proposed_prompts.csv`. The pipeline still reads `tools/object_runs.csv`,
 so nothing here changes a run until somebody copies a number across.
@@ -31,6 +32,18 @@ information was always there and only the choosing was failing.
 The three it still misses are the three jugs. A jug is large itself, so the smallest object
 near it is something else. Size works for a held thing inside a container and has nothing
 to say about a container being held.
+
+**Why `--phase` is here.** `tools/repeatability.py` showed that three takes of a task agree
+far better when every take is cut to the same share of its own grip. Doing that inside the
+pipeline means the window start moves, and the window start is where the prompt has to be
+findable. So the two constraints were written down as fighting each other. This flag asks
+`tools/auto_window.py` for the phase aligned start and runs the proposal there.
+
+**What it costs.** Over the same twelve windows the hand chosen start lands on the right
+object 9 times and the phase aligned start lands on it 7. Three windows lose their prompt,
+`scoop_02`, `pour_02` and `grip_01`, and `pour_03` gains one. So phase alignment costs two
+windows out of twelve, which is the price of comparing three takes over the same stretch of
+the action.
 
 """
 
@@ -183,16 +196,22 @@ def refine_point(vrs, t_s, px):
     return (best[1], best[0]) if best else (px, None)
 
 
-def on_object(label, row, px):
+def on_object(label, row, px, t_s=None):
     """Does the proposed pixel land inside the mask the typed coordinate produced ?
 
-    The pipeline caches the masks it propagated through each window. The first of them
-    is the object as it stood in the frame the coordinate was read off. That mask is the
-    closest thing our own recordings have to a correct answer, since a person looked at the
-    frame and chose that object.
+    The pipeline caches the masks it propagated through each window, one per frame. The
+    frame at `t_s` holds the object as the tracker had it at that moment, and that mask is
+    the closest thing our own recordings have to a correct answer, since a person looked at
+    this object and chose it.
 
-    Returns "yes" or "no". An empty string comes back when the window has never been run, which is
-    the honest answer for a recording with no cache behind it.
+    Why `t_s` matters. With no time given we score against the window's first frame, which
+    is the frame the coordinate was read off. In phase mode the proposal is made somewhere
+    in the middle of the window, where the object has moved on, so scoring it against the
+    first frame would ask whether a pixel lands on an object that has since left the spot.
+    We find the frame at that moment and use its mask.
+
+    Returns "yes" or "no". An empty string comes back when the window has never been run, or
+    when the moment asked about falls outside it, which is the honest answer in both cases.
     """
     start_s = float(row["start_s"])
     duration_s = float(row.get("duration_s") or 4.0)
@@ -208,8 +227,27 @@ def on_object(label, row, px):
     if not cache.exists():
         return ""
     z = np.load(cache)
-    first_key = sorted(z.files)[0]
-    packed = z[first_key]
+    keys = sorted(z.files)
+    if t_s is None:
+        key = keys[0]
+    else:
+        # The trajectory file pairs every frame number with the second it happened at, so
+        # it converts a moment into a frame with no assumption about the frame rate. The
+        # mask keys are that frame number written with four digits.
+        traj = OUT / f"object_{label}_trajectory.csv"
+        if not traj.exists():
+            return ""
+        tr = [(float(r["time_s"]), int(r["frame"])) for r in csv.DictReader(traj.open())]
+        times = np.array([a for a, _ in tr])
+        j = int(np.argmin(np.abs(times - t_s)))
+        # A moment more than a frame away from anything tracked is outside this window, and
+        # the nearest mask would then describe a different part of the action entirely.
+        if abs(times[j] - t_s) > 0.05:
+            return ""
+        key = f"m{tr[j][1]:04d}"
+        if key not in z.files:
+            return ""
+    packed = z[key]
     # The mask was stored as packed bits with no shape beside it, so the frame's own size
     # has to come from the recording. Our colour frames are 2016 by 1512.
     vrs = sorted(RECORDINGS.glob(f"{row['recording']}_*.vrs"))
@@ -230,7 +268,19 @@ def main():
                     help="skip the ring search and score the bare proposal, which is worse")
     ap.add_argument("--sheet", action="store_true",
                     help="draw each proposal and the typed coordinate on its frame, into cache/")
+    ap.add_argument("--phase", nargs=2, type=float, metavar=("LO", "HI"), default=None,
+                    help="propose at the phase aligned start, for eg. --phase 21 84")
     args = ap.parse_args()
+
+    # In phase mode the start comes from the grip and not from the registry, so we ask the
+    # tool that owns that arithmetic for it. Keeping one copy of it means the window the
+    # pipeline would track and the frame we propose on cannot drift apart.
+    phase_start = {}
+    if args.phase:
+        sys.path.insert(0, str(REPO / "tools"))
+        from auto_window import proposals
+        phase_start = {k: v[0] for k, v in proposals(args.phase).items()}
+        print(f"Proposing at {args.phase[0]:.0f} per cent of each grip.\n")
 
     rows = []
     for r in csv.DictReader(RUNS.open()):
@@ -242,6 +292,13 @@ def main():
             print(f"{label:<16} no recording, skipped")
             continue
         t_s = float(r["start_s"])
+        if args.phase:
+            # A second object pulled out of one recording, for eg. the static bowl in
+            # `scoop_01`, is not a take of a task, so a phase inside somebody's grip says
+            # nothing about it and we leave it out.
+            if label != r["recording"] or label not in phase_start:
+                continue
+            t_s = round(phase_start[label], 2)
         got = propose(vrs[0], t_s)
         typed = np.array([float(r["prompt_x"]), float(r["prompt_y"])])
         if got is None:
@@ -253,7 +310,9 @@ def main():
             px, n = refine_point(vrs[0], t_s, px)
             picked = n if n else ""
         gap = float(np.linalg.norm(px - typed))
-        on = on_object(label, r, px)
+        # In phase mode the proposal sits in the middle of the window, so it has to be
+        # judged against the object as it stood at that moment.
+        on = on_object(label, r, px, t_s if args.phase else None)
         rows.append({"label": label, "time_s": t_s,
                      "proposed_x": int(round(px[0])), "proposed_y": int(round(px[1])),
                      "typed_x": int(typed[0]), "typed_y": int(typed[1]),
@@ -276,7 +335,9 @@ def main():
     print(f"distance from the typed coordinate  : median {np.median(gaps):.0f} px, "
           f"worst {gaps.max():.0f} px, in a frame 2016 px across")
 
-    dest = OUT / "proposed_prompts.csv"
+    # The two modes propose at different moments, so they get different files. One writing
+    # over the other would leave us unable to say which run a number came from.
+    dest = OUT / ("proposed_prompts_phase.csv" if args.phase else "proposed_prompts.csv")
     with open(dest, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
@@ -284,11 +345,16 @@ def main():
     print(f"wrote {dest.relative_to(REPO)}")
 
     if args.sheet:
-        draw(rows)
+        draw(rows, phase=bool(args.phase))
 
 
-def draw(rows):
-    """Draw each proposal next to the typed coordinate, so they can be judged by eye."""
+def draw(rows, phase=False):
+    """Draw each proposal next to the typed coordinate, so they can be judged by eye.
+
+    In phase mode the typed coordinate belongs to a different moment of the recording, so
+    drawing it here would put a cross somewhere the object has since left. We leave it off
+    and show the proposal on its own.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -307,20 +373,24 @@ def draw(rows):
             rgb, first + int(row["time_s"] * 1e9), TimeDomain.DEVICE_TIME,
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
         ax.imshow(img)
-        ax.plot(row["typed_x"], row["typed_y"], "x", color="red", ms=14, mew=3)
+        if not phase:
+            ax.plot(row["typed_x"], row["typed_y"], "x", color="red", ms=14, mew=3)
         ax.plot(row["proposed_x"], row["proposed_y"], "+", color="lime", ms=16, mew=3)
-        ax.set_title(f"{row['label']}  {row['gap_px']:.0f} px apart", fontsize=10)
+        title = (f"{row['label']}  at {row['time_s']:.2f} s" if phase
+                 else f"{row['label']}  {row['gap_px']:.0f} px apart")
+        ax.set_title(title, fontsize=10)
         ax.set_xticks([]); ax.set_yticks([])
     for ax in np.atleast_1d(axes).ravel()[n:]:
         ax.axis("off")
     CACHE.mkdir(exist_ok=True)
-    dest = CACHE / "proposed_prompts.png"
+    dest = CACHE / ("proposed_prompts_phase.png" if phase else "proposed_prompts.png")
     # Saved before anything shows it, since showing a figure closes it and a savefig after
     # that writes a blank white image.
     plt.tight_layout()
     plt.savefig(dest, dpi=80)
     plt.close(fig)
-    print(f"wrote {dest.relative_to(REPO)}: red cross typed, green plus proposed")
+    legend = "green plus proposed" if phase else "red cross typed, green plus proposed"
+    print(f"wrote {dest.relative_to(REPO)}: {legend}")
 
 
 if __name__ == "__main__":

@@ -14,8 +14,15 @@ What it proposes. The whole hold, trimmed slightly at each end. The trim is ther
 the hand is still closing at the start of a hold and already opening at the end, so the
 object is poorly placed in those frames.
 
-    python3 tools/auto_window.py              # compare against the hand picked windows
-    python3 tools/auto_window.py --write      # write the proposals into object_runs.csv
+    python3 tools/auto_window.py                   # compare against the hand picked windows
+    python3 tools/auto_window.py --phase 21 84     # the same share of every grip
+    python3 tools/auto_window.py --write          # write the proposals into object_runs.csv
+
+Why the phase mode exists. `tools/repeatability.py --phase 21 84` showed that cutting every
+take to the same share of its own grip roughly halves the disagreement between three takes,
+taking the box diagonal's worst case from 66 per cent to 42. That slicing happens after the
+fact, on trajectories the pipeline had already produced. This flag is the same arithmetic
+moved to the front, so the pipeline can track the phase aligned stretch itself.
 
 One thing it cannot do for you. The prompt is a pixel coordinate on the object in the
 window's first frame, so moving a window invalidates its prompt. `tools/find_prompt.py`
@@ -26,8 +33,6 @@ contact sheet. Automating the window does not automate the coordinate.
 import argparse
 import csv
 from pathlib import Path
-
-import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "outputs"
@@ -41,29 +46,53 @@ TRIM_S = 0.6
 MIN_WINDOW_S = 2.0
 
 
-def proposals():
-    """One window per recording, taken from where the hand was holding something."""
+def proposals(phase=None):
+    """One window per recording, taken from where the hand was holding something.
+
+    Without `phase` we take the whole hold and trim a little off each end, which is the
+    original behaviour. With it we take that share of the hold instead, for eg. 21 to 84
+    per cent of it, so the same stretch of the action is tracked in every take.
+
+    Why does the trim go away in phase mode ? The phase bounds already sit well inside the
+    hold, so trimming on top of them would move the cut and the three takes would no longer
+    line up, which is the whole thing we are trying to achieve.
+    """
     src = OUT / "grasp_intervals.csv"
     if not src.exists():
         raise SystemExit("run tools/grasp_intervals.py first")
     out = {}
     for r in csv.DictReader(src.open()):
+        # A recording whose grip could not be separated tells us nothing about when the
+        # hand closed, so there is no honest window to propose for it.
         if r["separable"] != "yes" or not r["held_from_s"]:
             continue
-        a = float(r["held_from_s"]) + TRIM_S
-        b = float(r["held_to_s"]) - TRIM_S
+        if phase is None:
+            a = float(r["held_from_s"]) + TRIM_S
+            b = float(r["held_to_s"]) - TRIM_S
+        else:
+            # The hold runs from `held_from_s` for `held_s` seconds, so a share of the
+            # hold is just that fraction of the way along it. Both ends come from the same
+            # grip, which is what makes two different takes comparable.
+            held_from = float(r["held_from_s"])
+            held_s = float(r["held_s"])
+            a = held_from + phase[0] / 100 * held_s
+            b = held_from + phase[1] / 100 * held_s
         if b - a >= MIN_WINDOW_S:
             out[r["recording"]] = (a, b)
     return out
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--write", action="store_true",
                     help="write the proposals into tools/object_runs.csv")
+    ap.add_argument("--phase", nargs=2, type=float, metavar=("LO", "HI"), default=None,
+                    help="take this share of each grip, for eg. --phase 21 84")
     a = ap.parse_args()
 
-    prop = proposals()
+    prop = proposals(a.phase)
+    if a.phase:
+        print(f"Every window is {a.phase[0]:.0f} to {a.phase[1]:.0f} per cent of its own grip.\n")
     rows = list(csv.DictReader(RUNS.open()))
 
     print(f"{'recording':<10} {'chosen by hand':>16} {'proposed':>18} {'length':>7}  overlap")

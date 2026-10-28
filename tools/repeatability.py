@@ -7,9 +7,11 @@ times, so a number that means anything should come out roughly the same on all t
     python3 tools/repeatability.py              # the whole window each run tracked
     python3 tools/repeatability.py --phase 21 84  # the same share of every grip
 
-It reads the trajectory and pose files and writes `outputs/repeatability.csv`. Objects
-tracked as a second thing from one recording, for eg. `scoop_01_bowl`, are left out, since
-they are not takes of a task.
+It reads the trajectory and pose files. The plain run writes `outputs/repeatability.csv`
+and the phase run writes `outputs/repeatability_phase.csv`, because two numbers measured
+over different stretches of a recording should never share a file. Objects tracked as a
+second thing from one recording, for eg. `scoop_01_bowl`, are left out, since they are not
+takes of a task.
 
 **Seven measures were tried. None of them holds.** The best is still tens of per cent out across
 three takes. Net displacement is the worst, because somebody who picks a spoon up and puts
@@ -188,7 +190,10 @@ def main():
     if not args.phase:
         print("Try --phase 21 84, which cuts every take at the same point in its grip.")
 
-    dest = OUT / "repeatability.csv"
+    # The two modes measure different stretches of the same recordings, so they get
+    # different files. When they shared one, whichever ran last decided what the committed
+    # numbers meant and the file itself gave no way to tell which run had produced it.
+    dest = OUT / ("repeatability_phase.csv" if args.phase else "repeatability.csv")
     with open(dest, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
