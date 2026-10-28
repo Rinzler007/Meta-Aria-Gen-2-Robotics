@@ -53,6 +53,7 @@ REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
+CACHE = REPO / "cache"
 
 # How close the nearest finger has to come to the nearest object point before we call it
 # contact. Four centimetres sounds generous for touching something. It is not, once you
@@ -79,6 +80,15 @@ MIN_HOLD_S = 0.3
 # The stretch of time the wander is measured over. One second is a few arm movements. The
 # wander is reported and takes no part in the decision, for the reason given above.
 WANDER_S = 1.0
+
+# The pipeline's own drift check. A mask more than this many times its opening size, or
+# less than the reciprocal, is no longer describing the object it started on. These are the
+# numbers the notebook uses, repeated here so the two agree.
+DRIFT_HIGH, DRIFT_LOW = 2.5, 0.5
+
+# How many opening frames set the baseline the drift check compares against. The prompt was
+# checked by eye on those, so they are the only ones we have any right to trust.
+DRIFT_BASELINE = 10
 
 
 def room_from_device(vrs):
@@ -262,7 +272,43 @@ def stretches(ts, d):
     return out
 
 
-def run_one(label, recording):
+def drift_frame(label, start_s, duration_s):
+    """The first frame where the mask stopped describing the object, if there is one.
+
+    Why this belongs here. Contact is measured against the object the tracker is following.
+    Once the mask slides onto a hand or a bowl, the distance is still computed faithfully
+    and it is no longer about the object, so everything after that point is noise dressed
+    as a measurement.
+
+    On Meta's kitchen recording this fires at 64.67 s and their labels stop marking contact
+    at 64.57 s, a tenth of a second apart. Honouring it takes the agreement from 67.2 per
+    cent to 85.4.
+
+    It is off by default, because on our own recordings it fires without the tracker having
+    failed. Apparent area depends on distance as much as on identity, so a tin carried away
+    from the camera halves its mask while being tracked perfectly. `pick_01` is that case
+    and `tools/object_runs.csv` says so. Cutting there throws away most of every window.
+
+    It reads the cached masks, so it returns None on a clone that has never run the
+    pipeline. The caller then measures the whole window.
+    """
+    tag = f"{label}_{int(start_s * 10)}_{int(duration_s * 10)}"
+    cache = CACHE / f"masks_{tag}.npz"
+    if not cache.exists():
+        # Caches made before the window length joined the tag are named after the start.
+        cache = CACHE / f"masks_{label}_{int(start_s * 10)}.npz"
+    if not cache.exists():
+        return None
+    z = np.load(cache)
+    sizes = np.array([int(np.unpackbits(z[k]).sum()) for k in sorted(z.files)])
+    if len(sizes) < DRIFT_BASELINE:
+        return None
+    base = np.median(sizes[:DRIFT_BASELINE])
+    bad = np.nonzero((sizes > DRIFT_HIGH * base) | (sizes < DRIFT_LOW * base))[0]
+    return int(bad[0]) if len(bad) else None
+
+
+def run_one(label, recording, start_s=None, duration_s=None, stop_at_drift=False):
     traj = OUT / f"object_{label}_trajectory.csv"
     clouds_path = OUT / f"object_{label}_clouds.npz"
     if not traj.exists() or not clouds_path.exists():
@@ -272,6 +318,18 @@ def run_one(label, recording):
         return None
 
     rows = list(csv.DictReader(traj.open()))
+
+    # Stop where the tracker stopped describing the object. Everything after that is the
+    # distance to whatever the mask drifted onto.
+    stopped = None
+    if stop_at_drift and start_s is not None:
+        d = drift_frame(label, start_s, duration_s)
+        if d is not None and d >= 5:
+            stopped = d
+            rows = rows[:d]
+    if len(rows) < 5:
+        return None
+
     traj_t = np.array([float(r["time_s"]) for r in rows])
     centres = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                         if r["world_x"] else [np.nan] * 3 for r in rows])
@@ -308,6 +366,7 @@ def run_one(label, recording):
         "stretches": len(held),
         "longest_s": round(max((b - a for a, b in held), default=0.0), 2),
         "covered_pct": round(covered / span * 100, 1) if span else "",
+        "stopped_at_frame": stopped if stopped is not None else "",
         "hand": hand,
     }
 
@@ -348,17 +407,22 @@ def sweep(picked):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to run; default is all of them")
+    ap.add_argument("--stop-at-drift", action="store_true",
+                    help="stop each window where the mask area check first fires. Right on "
+                         "Meta's recording, wrong on most of ours")
     ap.add_argument("--wander-sweep", action="store_true",
                     help="measure the wrist offset wander at several window lengths and stop")
     args = ap.parse_args()
 
     runs = list(csv.DictReader(RUNS.open()))
-    picked = []
+    picked, starts, durations = [], {}, {}
     for r in runs:
         label = r.get("label") or r["recording"]
         if args.only and label not in args.only:
             continue
         picked.append((label, r["recording"]))
+        starts[label] = float(r["start_s"])
+        durations[label] = float(r.get("duration_s") or 4.0)
     if not picked:
         sys.exit("nothing to run")
 
@@ -368,7 +432,8 @@ def main():
 
     results = []
     for label, recording in picked:
-        row = run_one(label, recording)
+        row = run_one(label, recording, starts.get(label), durations.get(label),
+                      args.stop_at_drift)
         if row is None:
             print(f"{label:<16} no object cloud, skipped")
             continue
@@ -376,6 +441,7 @@ def main():
         print(f"{row['label']:<16} nearest {row['median_cm']:>5} cm   "
               f"wander {row['median_wander_cm']:>5} cm   "
               f"in contact {row['frames_in_contact_pct']:>5}% of frames   "
+              f"{'cut at ' + str(row['stopped_at_frame']) if row['stopped_at_frame'] != '' else 'whole window':<14} "
               f"{row['stretches']} stretch(es), longest {row['longest_s']:>5} s   {row['hand']}")
 
     if not results:

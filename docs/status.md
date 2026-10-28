@@ -118,11 +118,23 @@ So more fitting of this kind is a dead end. What is left to try is a rotation th
 come from fitting surfaces at all, since a smooth surface carries no information about how
 far it has turned about its own axis.
 
-**3. Contact detection over-calls.** It marks 73.7 per cent of frames where their labels
-mark 46.7, because it holds on while the hand lingers after setting something down. Whether
-the object moves with the hand ought to separate those. It does not, and
-`tools/grip_from_object.py --wander-sweep` is the measurement. The untouched bowl reads
-among the steadiest at every window length from one second to six.
+**3. Contact detection over-calls, because the tracker drifts.** It marks 73.7 per cent of
+frames where their labels mark 46.7. Two explanations were tested and the second one is
+right.
+
+It is not that the rule holds on while the hand lingers. Over the frames we over-call, the
+object moves 11.2 cm while the hand moves 11.9, a ratio of 0.97, which is the same ratio as
+on the frames we get right. The object is moving with the hand throughout, which is only
+possible if the mask has slid onto the hand.
+
+It is the tracker losing the avocado. The pipeline's own mask area check fires at 64.67 s
+and their labels stop marking contact at 64.57 s, a tenth of a second apart. Measuring only
+up to that point takes the agreement from 67.2 per cent to 85.4.
+
+So the contact rule is sound and the fix belongs upstream, in keeping the mask on the
+object. `--stop-at-drift` honours the area check and is off by default, because on our own
+recordings it fires without the tracker having failed: a tin carried away from the camera
+halves its mask while being tracked perfectly.
 
 **4. Cut three takes at the same phase of the task.** See the repeatability table above.
 Seven measures were tried and none holds. The windows are most of the reason. Today a
