@@ -2,20 +2,21 @@
 """Build one 3D model of a carried object, correcting the rotation the wrist gives.
 
 `tools/object_model.py` pools every frame's points into the object's own frame using the
-wrist's rotation. That works. What it leaves behind is the rotation error. The
-object slides 1.5 to 5 cm inside the grip across a window, which at the 15 cm between wrist
-and object is around 20 degrees. That is far too rough to lay two views of a jug on top of
-each other. The jugs are where it shows.
+wrist's rotation. That works. What it leaves behind is the rotation error. The object slides
+1.5 to 5 cm inside the grip across a window, which at the 15 cm between wrist and object is
+around 20 degrees. That is far too rough to lay two views of a jug on top of each other.
+The jugs are where it shows.
 
 This fits every frame to the same growing model. The wrist pose puts a frame roughly in
-place, a fit corrects it against everything gathered so far, then the corrected points
-join the model. Nothing is multiplied together, so an error in one frame stays in that frame.
+place, a fit corrects it against everything gathered so far, then the corrected points join
+the model. Nothing is multiplied together, so an error in one frame stays in that frame.
 
 Why not fit each frame to the one before it. That was tried and it drifts, for the reason
 in `tools/object_pose.py`. A hundred fits in a row are a random walk.
 
     python3 tools/object_model_refine.py
     python3 tools/object_model_refine.py pour_01 pick_02
+    python3 tools/object_model_refine.py --passes 6     # see the note below
 
 It prints three widths so they can be read against each other: the stack, the model using
 the wrist alone and the model after correction. A width is measured across the middle 98
@@ -27,9 +28,19 @@ on the ones that do not. All three jugs come in to about 45 cm. The spoons and t
 move a centimetre or two either way, which says the wrist rotation was already good enough
 for them. Nine of the thirteen windows end up narrower than both and are written out.
 
-One warning. A frame sits a median of 0.7 to 3.0 mm from the model it was fitted to, far
-tighter than the model is wide. A fit can settle snugly in the wrong place on a smooth
-surface, so a small residual is no evidence the frame landed correctly. Read the width.
+**Fitting every frame more than once makes it worse.** The obvious next step is to re-fit
+each frame to the finished model and repeat, so that the early frames stop being fitted to
+a model that barely exists yet. Run `--passes 6` and it is worse on eight of the thirteen
+objects. `pour_03` goes from 44.0 cm to 51.8. A model that is already blurred gives every
+frame somewhere comfortable to slide to. Each pass blurs it further. The single
+forward pass has an accidental discipline: the first frames anchor the model before it can
+spread.
+
+One warning on the residuals. A frame sits a median of 0.7 to 3.3 mm from the model it was
+fitted to, far tighter than the model is wide. A fit can settle snugly in the wrong place
+on a smooth surface, so a small residual is no evidence the frame landed correctly. Read
+the width.
+
 
 """
 
@@ -68,6 +79,10 @@ MAX_MODEL = 20000
 # A frame with fewer points than this says nothing about rotation. Fitting it would be
 # fitting noise, so its points are placed by the wrist alone and it does not vote.
 MIN_POINTS = 30
+
+# How many times every frame is fitted. One, because more makes it worse, which is measured
+# and explained in the docstring. `--passes` is kept so that result can be reproduced.
+PASSES = 1
 
 
 def kabsch(a, b):
@@ -114,8 +129,14 @@ def fit_to_model(pts, tree, model):
     return R_total, t_total, residual
 
 
-def refine(name):
-    """Pool the frames into the object frame, correcting each one against the growing model."""
+def refine(name, passes=PASSES):
+    """Pool the frames into the object frame, correcting each one against the model.
+
+    The first pass goes through the frames in order, fitting each to everything gathered so
+    far. That leaves the early frames fitted to almost nothing, since the model barely
+    exists when they arrive. Every pass after it re-fits every frame to the finished model
+    from the pass before, so each frame finally sees the whole object.
+    """
     built = om.build(name)
     if built is None:
         return None
@@ -131,9 +152,8 @@ def refine(name):
                        for r in rows])
     keys = sorted(k for k in z.files if k.startswith("frame_"))
 
-    model = None
-    residuals = []
-    corrected = 0
+    # The wrist's answer for every frame, which is where each would sit with no correction.
+    guesses = []
     for i, (k, tc) in enumerate(zip(keys, ct)):
         pts = z[k]
         if len(pts) < 5:
@@ -141,28 +161,52 @@ def refine(name):
         j = int(np.argmin(np.abs(pt - tc)))
         if abs(pt[j] - tc) > 0.05:
             continue
-        # The wrist's answer, which is where this frame would sit without any correction.
-        guess = (pts - centre[i]) @ pR[j]
-        if model is None:
-            # The first frame defines the object's frame. There is nothing to fit it to and
-            # nothing it could be wrong about, since every later frame is placed relative
-            # to it.
-            model = guess
-            continue
-        if len(guess) < MIN_POINTS:
-            model = np.vstack([model, guess])
-        else:
-            R, t, res = fit_to_model(guess, cKDTree(model), model)
-            residuals.append(res)
-            corrected += 1
-            model = np.vstack([model, guess @ R.T + t])
-        if len(model) > MAX_MODEL:
-            # Thinned at random, so the model keeps describing every view it has seen.
-            # Keeping the newest points would let it drift towards whichever frames came last.
-            model = model[np.random.default_rng(0).choice(len(model), MAX_MODEL, replace=False)]
-    if model is None:
+        guesses.append((pts - centre[i]) @ pR[j])
+    if not guesses:
         return None
-    return wrist_pooled, model, residuals, corrected
+
+    rng = np.random.default_rng(0)
+
+    def thin(m):
+        """Keep the model to a workable size, choosing at random so every view survives."""
+        if len(m) <= MAX_MODEL:
+            return m
+        return m[rng.choice(len(m), MAX_MODEL, replace=False)]
+
+    # Pass one, in order. The first frame defines the object's frame and has nothing to be
+    # wrong about, since every later frame is placed relative to it.
+    model = guesses[0]
+    residuals, corrected = [], 0
+    for g in guesses[1:]:
+        if len(g) < MIN_POINTS:
+            model = thin(np.vstack([model, g]))
+            continue
+        R, t, res = fit_to_model(g, cKDTree(model), model)
+        residuals.append(res)
+        corrected += 1
+        model = thin(np.vstack([model, g @ R.T + t]))
+
+    # The later passes. Each frame is fitted to the whole model from the pass before, then
+    # the model is rebuilt from the results. The first frame is fitted too, so nothing is
+    # pinned to whatever the window happened to open on.
+    widths = [width_cm(model)]
+    for _ in range(max(0, passes - 1)):
+        tree, ref = cKDTree(model), model
+        placed, residuals = [], []
+        for g in guesses:
+            if len(g) < MIN_POINTS:
+                placed.append(g)
+                continue
+            R, t, res = fit_to_model(g, tree, ref)
+            residuals.append(res)
+            placed.append(g @ R.T + t)
+        model = thin(np.vstack(placed))
+        widths.append(width_cm(model))
+        # Once a pass stops changing the width there is nothing left for another to find.
+        if abs(widths[-1] - widths[-2]) < 0.1:
+            break
+
+    return wrist_pooled, model, residuals, corrected, widths
 
 
 def width_cm(pts):
@@ -179,20 +223,23 @@ def width_cm(pts):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to run; default is all of them")
+    ap.add_argument("--passes", type=int, default=PASSES,
+                    help="how many times to fit every frame. More than one makes it worse")
     args = ap.parse_args()
 
     found = sorted(OUT.glob("object_*_clouds.npz"))
     written = 0
     scored = 0
-    print(f"{'object':<16} {'stack':>8} {'wrist':>8} {'fitted':>8} {'residual':>9}  result")
+    print(f"{'object':<16} {'stack':>8} {'wrist':>8} {'1 pass':>8} {'fitted':>8} "
+          f"{'passes':>7} {'residual':>9}  result")
     for npz in found:
         name = re.sub(r"^object_|_clouds\.npz$", "", npz.name)
         if args.only and name not in args.only:
             continue
-        got = refine(name)
+        got = refine(name, args.passes)
         if got is None:
             continue
-        wrist_pooled, model, residuals, corrected = got
+        wrist_pooled, model, residuals, corrected, widths = got
         scored += 1
 
         z = np.load(npz)
@@ -210,9 +257,9 @@ def main():
             np.savez_compressed(OUT / f"object_{name}_model_refined.npz",
                                 model=model.astype(np.float32))
             written += 1
-        print(f"{name:<16} {d_stack:7.1f}cm {d_wrist:7.1f}cm {d_model:7.1f}cm "
-              f"{res_mm:8.1f}mm  {'written' if better else 'discarded'}"
-              f"  ({corrected} frames fitted)")
+        print(f"{name:<16} {d_stack:7.1f}cm {d_wrist:7.1f}cm {widths[0]:7.1f}cm "
+              f"{d_model:7.1f}cm {len(widths):6d}  {res_mm:8.1f}mm  "
+              f"{'written' if better else 'discarded'}")
 
     print(f"\nwrote {written} of {scored} models into outputs/")
     print("Stack holds the object and its journey together. Wrist is the pooled cloud using")

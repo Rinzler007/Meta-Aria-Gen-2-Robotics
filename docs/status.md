@@ -107,8 +107,16 @@ so this is what keeps a person in the loop.
 which are the right sizes. A jug pools to 47 to 52, which is two to three times too big. A
 jug turns most while carried. The rotation comes from the wrist, which is too rough to lay
 two views of a surface on top of each other. `tools/object_model_refine.py` brings all
-three jugs to 45 cm by fitting each frame to the model so far. Not enough. A rotation
-measured from the object's own points over the whole window at once is what this needs.
+three jugs to about 45 cm by fitting each frame to the model so far. Not enough.
+
+Fitting each frame more than once was tried and it makes things worse, on eight of the
+thirteen objects. `pour_03` goes from 44.0 cm to 51.8 over six passes. A blurred model
+gives every frame somewhere comfortable to slide to and each pass blurs it further.
+`tools/object_model_refine.py --passes 6` reproduces that.
+
+So more fitting of this kind is a dead end. What is left to try is a rotation that does not
+come from fitting surfaces at all, since a smooth surface carries no information about how
+far it has turned about its own axis.
 
 **3. Contact detection over-calls.** It marks 73.7 per cent of frames where their labels
 mark 46.7, because it holds on while the hand lingers after setting something down. Whether
