@@ -25,6 +25,7 @@ The tools in step 7 of `docs/running.md` then add these.
 | `object_<name>_pose.csv` | The 4 by 4 pose per frame, measured from the window's first frame |
 | `object_<name>_pose.png` | The turn angle, the axis, the translation and three matrices |
 | `object_<name>_pose_moments.png` | Six moments of the recording with the pose drawn under each |
+| `object_<name>_view.csv` | The same path with its axes named right, forward and up |
 | `object_<name>_model.npz` | Every frame pooled into the object's own frame |
 | `object_<name>_model_refined.npz` | The same, with each frame fitted to the model |
 | `object_<name>_cloud_world.ply` | Every point stacked, for CloudCompare or MeshLab |
@@ -51,6 +52,33 @@ head. The room frame stays put. The README explains why that matters.
 
 A robot learning the movement needs the room frame. The device frame is there so anybody
 can check the correction for themselves.
+
+## Axes a viewer can name
+
+The room frame's vertical is gravity. Its two horizontal axes are whatever the odometry
+chose when the session started, from wherever the wearer happened to be facing, so
+`world_x` points a different way in every recording. Watch a clip where the arm sweeps
+left and right, look at the graph beside it. The line climbs an axis labelled y.
+
+`tools/view_frame.py` turns the room about the vertical until the axes face the way the
+wearer was facing when the window opened. It writes `object_<name>_view.csv`.
+
+| Column | Meaning |
+| --- | --- |
+| `frame`, `time_s` | Which frame it is and when it happened |
+| `right_cm` | Across the body, the direction an arm sweeps in |
+| `forward_cm` | Away from the wearer, towards whatever they are working on |
+| `up_cm` | Against gravity |
+| `turned_deg` | How far the object has turned, which this does not change |
+| `axis_right`, `axis_forward`, `axis_up` | The axis it turned about, in these same directions |
+
+All three are measured from the object's position in the window's first frame. Only the
+two horizontal axes move and only by a turn about the vertical, so no distance and no angle
+is different from the trajectory file. The axes acquire names.
+
+The three takes of the grip task are one spoon carried across a table three times. In room
+coordinates their travel lands on whichever axis the odometry picked. Here all three put it
+on `right_cm`, at 31.4, 32.0 and 31.3 cm.
 
 ## The point clouds
 

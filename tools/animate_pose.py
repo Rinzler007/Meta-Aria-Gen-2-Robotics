@@ -9,6 +9,7 @@ let them tip over as the object tips.
     python3 tools/animate_pose.py pour_02            # one mp4
     python3 tools/animate_pose.py                    # every recording
     python3 tools/animate_pose.py pour_02 --still    # a strip of six moments, for a slide
+    python3 tools/animate_pose.py --smooth 9         # a calmer line, see tools/view_frame.py
 
 What you get. A video with two panels. On the left is the recording itself, so you can see
 the real jug. On the right are three arrows drawn at the object's position in the room,
@@ -19,6 +20,15 @@ what we say they mean.
 
 What the three arrows are. They are the three columns of R, which is the object's own x, y
 and z directions seen from the room. Red is the object's x, green its y and blue its z.
+
+Which way the box is pointing. The room's horizontal axes come from the glasses' odometry,
+which picks them from wherever the wearer was facing when the session started, so they mean
+a different direction in every recording. Watching an arm sweep left and right while the
+line climbs an axis labelled y is confusing for no reason. So the box is turned about the
+vertical to face the way the wearer was facing when the window opened. Its axes are
+named right, forward and up. `tools/view_frame.py` explains it and does the same thing for
+the files. It is a turn about the vertical, so no distance and no angle changes. Pass
+`--room` to go back to the odometry's own axes.
 
 One honest point about where the arrows start. We never know which way an object is facing
 when a recording opens, since nothing tells us what counts as the front of a spoon. The
@@ -72,8 +82,14 @@ FPS = 30
 STILL_FRAME_PX = 800
 
 
-def load(label, recording):
-    """Pose, trajectory and the recording, lined up frame by frame."""
+def load(label, recording, start_s=None, room=False, window=0):
+    """Pose, trajectory and the recording, lined up frame by frame.
+
+    Unless `room` is asked for, the path and the orientation are both turned about the
+    vertical into the wearer's own frame, so the box's axes can be called right, forward
+    and up. Conjugating the rotation that way leaves its angle alone, which is why the
+    turned_deg column still matches what is drawn.
+    """
     pose_f = OUT / f"object_{label}_pose.csv"
     traj_f = OUT / f"object_{label}_trajectory.csv"
     if not pose_f.exists() or not traj_f.exists():
@@ -101,10 +117,26 @@ def load(label, recording):
     # frame takes the pose nearest it in time. Matching by row number would drift if either
     # file ever dropped a frame.
     idx = np.array([int(np.argmin(np.abs(pt - t))) for t in tt])
-    return vrs[0], tt, tx, pR[idx], deg[idx]
+    R = pR[idx]
+
+    if not room and start_s is not None:
+        from view_frame import view_rotation, smooth
+        V = view_rotation(recording, start_s)
+        if V is not None:
+            # Measured from where the object started. The odometry's origin is wherever the
+            # session happened to begin, so a reader of the box wants the distance travelled
+            # from the opening frame and not the distance from that.
+            tx = (tx - tx[0]) @ V.T
+            # Each frame's rotation is rewritten in the new axes. The angle is untouched,
+            # since conjugating a rotation leaves its trace alone.
+            R = np.einsum("ij,kjl,ml->kim", V, R, V)
+    if window:
+        from view_frame import smooth
+        tx = smooth(tx, window)
+    return vrs[0], tt, tx, R, deg[idx]
 
 
-def draw_frame(ax3d, tx, pR, k, lims):
+def draw_frame(ax3d, tx, pR, k, lims, names):
     """One moment: the path so far, with the object's three axes where it is now."""
     ax3d.clear()
     cm = tx * 100
@@ -124,10 +156,14 @@ def draw_frame(ax3d, tx, pR, k, lims):
     ax3d.scatter(*here, color="black", s=22)
 
     ax3d.set_xlim(lims[0]); ax3d.set_ylim(lims[1]); ax3d.set_zlim(lims[2])
-    ax3d.set_xlabel("x (cm)", fontsize=9)
-    ax3d.set_ylabel("y (cm)", fontsize=9)
-    ax3d.set_zlabel("z (cm)", fontsize=9)
+    ax3d.set_xlabel(names[0], fontsize=9)
+    ax3d.set_ylabel(names[1], fontsize=9)
+    ax3d.set_zlabel(names[2], fontsize=9)
     ax3d.tick_params(labelsize=7)
+    # Looking along the wearer's forward direction, from a little above it. Then right on
+    # the screen is right in the room. An arm sweeping across the video sweeps across
+    # the box the same way.
+    ax3d.view_init(elev=22, azim=-90)
 
 
 def equal_limits(tx):
@@ -144,11 +180,19 @@ def equal_limits(tx):
     return [(c - half, c + half) for c in centre]
 
 
-def animate(label, recording, dest):
-    got = load(label, recording)
+# What the three directions are called in each of the two frames. The wearer's frame has
+# names a viewer of the video can check. The odometry's own axes have none, so they keep
+# their letters.
+VIEW_NAMES = ("right (cm)", "forward (cm)", "up (cm)")
+ROOM_NAMES = ("x (cm)", "y (cm)", "z (cm)")
+
+
+def animate(label, recording, dest, start_s=None, room=False, window=0):
+    got = load(label, recording, start_s, room, window)
     if got is None:
         return None
     vrs, tt, tx, pR, deg = got
+    names = ROOM_NAMES if room else VIEW_NAMES
 
     provider = data_provider.create_vrs_data_provider(str(vrs))
     rgb = provider.get_stream_id_from_label("camera-rgb")
@@ -174,7 +218,7 @@ def animate(label, recording, dest):
             rgb, first_ns + int(tt[k] * 1e9), TimeDomain.DEVICE_TIME,
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
         im.set_data(frame)
-        draw_frame(ax_3d, tx, pR, k, lims)
+        draw_frame(ax_3d, tx, pR, k, lims, names)
         title.set_text(f"{label}    {tt[k] - tt[0]:5.2f} s    turned {deg[k]:5.1f} degrees")
         return ()
 
@@ -186,12 +230,13 @@ def animate(label, recording, dest):
     return {"frames": len(tt), "seconds": float(tt[-1] - tt[0]), "max_deg": float(deg.max())}
 
 
-def still(label, recording, dest, n=6):
+def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
     """The same thing as one picture, for a slide or an email that cannot carry a video."""
-    got = load(label, recording)
+    got = load(label, recording, start_s, room, window)
     if got is None:
         return None
     vrs, tt, tx, pR, deg = got
+    names = ROOM_NAMES if room else VIEW_NAMES
     provider = data_provider.create_vrs_data_provider(str(vrs))
     rgb = provider.get_stream_id_from_label("camera-rgb")
     first_ns = provider.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
@@ -214,13 +259,18 @@ def still(label, recording, dest, n=6):
 
         axes[1, col].remove()
         ax3d = fig.add_subplot(2, n, n + col + 1, projection="3d")
-        draw_frame(ax3d, tx, pR, k, lims)
+        draw_frame(ax3d, tx, pR, k, lims, names)
         ax3d.set_title(f"turned {deg[k]:.0f} deg", fontsize=10)
-        ax3d.set_xlabel(""); ax3d.set_ylabel(""); ax3d.set_zlabel("")
+        # The full words would collide at this size, so the still keeps their initials.
+        short = [n.split()[0][0] for n in names]
+        ax3d.set_xlabel(short[0], fontsize=8); ax3d.set_ylabel(short[1], fontsize=8)
+        ax3d.set_zlabel(short[2], fontsize=8)
         ax3d.tick_params(labelsize=5)
 
-    fig.suptitle(f"{label}:  the recording above, the object's SE(3) pose below. "
-                 f"Red, green and blue are the object's own x, y and z.", fontsize=12)
+    axes_note = ("r is right, f is forward, u is up, from where the wearer was facing"
+                 if not room else "x, y and z are the odometry's own axes")
+    fig.suptitle(f"{label}:  the recording above, the object's SE(3) pose below. Red, green "
+                 f"and blue are the object's own x, y and z.\n{axes_note}", fontsize=11)
     fig.tight_layout()
     fig.savefig(dest, dpi=95, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -238,6 +288,12 @@ def main():
     ap.add_argument("--moments", type=int, default=6, metavar="N",
                     help="how many moments the still picture holds, default 6. Fewer means "
                          "each one is drawn larger, which is what a slide needs")
+    ap.add_argument("--room", action="store_true",
+                    help="draw in the odometry's own axes, whose horizontal directions mean "
+                         "a different thing in every recording")
+    ap.add_argument("--smooth", type=int, default=0, metavar="N",
+                    help="calm the line by fitting a quadratic through each N frames, for "
+                         "eg. 9. It does not make the position more accurate")
     args = ap.parse_args()
 
     runs = list(csv.DictReader(RUNS.open()))
@@ -252,10 +308,12 @@ def main():
             # overwrite the one the documents point at.
             tail = "" if args.moments == 6 else f"_{args.moments}"
             dest = OUT / f"object_{label}_pose_moments{tail}.png"
-            got = still(label, r["recording"], dest, args.moments)
+            got = still(label, r["recording"], dest, args.moments,
+                        float(r["start_s"]), args.room, args.smooth)
         else:
             dest = VIDEOS / f"{label}_pose.mp4"
-            got = animate(label, r["recording"], dest)
+            got = animate(label, r["recording"], dest,
+                          float(r["start_s"]), args.room, args.smooth)
         if got is None:
             print(f"{label:<16} needs the recording and the pose file, skipped")
             continue
@@ -267,6 +325,9 @@ def main():
     if not args.still:
         print("The recording plays on the left. On the right, three arrows sit at the")
         print("object's place in the room and turn exactly as the pose file says.")
+    if not args.room:
+        print("The box is turned about the vertical to face the way the wearer was facing,")
+        print("so right on the screen is right in the room. tools/view_frame.py explains it.")
     return 0 if done else 1
 
 

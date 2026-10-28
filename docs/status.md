@@ -60,8 +60,8 @@ It is a real position error. The object's position is the centre of whatever poi
 recovered that frame. A different part of the bowl is visible from each angle, so that
 centre moves on its own. That could have explained all of it. Sliding one frame's surface
 onto the next, which ignores the centre, still finds 78 per cent of the jump. Timing is not
-the cause either: the odometry arrives at 10 Hz, the high frequency stream at 750 Hz, and
-swapping them changed nothing. `tools/check_room_frame.py` runs all of this.
+the cause either: the odometry arrives at 10 Hz and the high frequency stream at 750 Hz. Swapping
+them changed nothing. `tools/check_room_frame.py` runs all of this.
 
 **No measure of a demonstration holds across three takes.** Seven were tried, over the
 whole window each run tracked. The spread
@@ -150,7 +150,7 @@ does. So on the frames we over-call the object is following the wrist exactly, w
 what happens when the mask has climbed onto the hand.
 
 It is the tracker losing the avocado. The pipeline's own mask area check fires at frame 41,
-which is 64.67 s, and their labels stop marking contact at 64.57 s, a tenth of a second
+which is 64.67 s. Their labels stop marking contact at 64.57 s, a tenth of a second
 apart. `tools/check_contact_against_pilot.py --stop-at-drift` compares only up to that
 point and the agreement goes from 67.2 per cent to 85.4.
 
@@ -174,9 +174,38 @@ scores it against the object as the tracker had it at that same moment. Over the
 windows the hand chosen start keeps a usable prompt in 9 and the phase aligned start keeps
 one in 7. Three windows lose their prompt and one gains it.
 
-So the cost of phase alignment is two windows out of twelve. It is worth paying, and it
+So the cost of phase alignment is two windows out of twelve. It is worth paying. It
 leaves those three recordings needing a prompt found some other way before the pipeline can
 be switched over.
+
+## Why the line in the video moves the way it does
+
+Two things about the moving graph beside each recording were raised and both turned out to
+be real.
+
+**The axes had no meaning.** The room frame's vertical is gravity, which we checked by
+watching one device axis hold to it across a whole recording with a spread of 0.012. The
+two horizontal axes are whatever the odometry picked when the session started, from
+wherever the wearer was facing. So an arm sweeping left and right lands on `world_x` in one
+recording and `world_y` in the next. A viewer comparing the graph with the video has
+nothing to check it against. `tools/view_frame.py` turns the room about the vertical to
+face the way the wearer was facing when the window opened, which names the axes right,
+forward and up. The three grip takes are one spoon carried across a table three times.
+All three now put that travel on `right`, at 31.4, 32.0 and 31.3 cm. Nothing measured
+changes, since a turn about the vertical leaves every distance alone and conjugating the
+rotation leaves every angle alone, which was checked at 6e-13 degrees.
+
+**The wobble is slow, so filtering barely touches it.** The object's centre jumps 0.55 cm
+between neighbouring frames on average, because that centre is the middle of whatever patch
+of surface the stereo recovered and the patch changes from frame to frame. Fitting a short
+quadratic through each 9 frames halves that jump and costs about 5 per cent of the box the
+object stayed inside, so a video made with `--smooth 9` is far easier to watch.
+
+It does not make the position more accurate. The still bowl sits 0.85 cm from where it
+belongs on an average frame. Smoothing over 15 frames brings that to 0.81. The error is
+slow and it follows the head, correlating +0.85 with how far the head has moved. A filter
+removes the fast part of an error. This error has very little fast part. So the
+smoothing is a drawing choice and the committed columns stay unsmoothed.
 
 ## The gaze interface belongs to the next phase
 
@@ -194,13 +223,13 @@ object and a robot fetches it. The Week 1 report records how it was put to us:
 > This was presented as the phase that follows the initial exploration.
 
 So it was asked for and it was asked for later. It also needs the robot to do the
-fetching, and no robot arm is part of this project. Nothing here is blocked on it and the
+fetching. No robot arm is part of this project. Nothing here is blocked on it and the
 two deliverables do not touch it. It stays off the open list until somebody says the next
 phase has started.
 
 ## The assumption under every carried pose, now checked
 
-The glasses never say how an object is turned. They say how the wrist is turned, and
+The glasses never say how an object is turned. They say how the wrist is turned.
 `tools/object_pose.py` reports that as the object's. The algebra behind it is sound. The
 assumption underneath is physical, that a grip is rigid. Nothing here could test it.
 Our own recordings carry no truth for a held object. The Pilot Dataset poses 42 objects in

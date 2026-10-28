@@ -125,7 +125,8 @@ python3 tools/object_model_refine.py  # the same, with each frame fitted to the 
 python3 tools/grip_from_object.py     # when the hand touched the object
 python3 tools/render_object_cloud.py  # the object and its path, four panels each
 python3 tools/render_pose.py          # the pose, four panels each
-python3 tools/animate_pose.py         # the pose as video, one mp4 per recording
+python3 tools/view_frame.py           # the path in the wearer's axes: right, forward, up
+python3 tools/animate_pose.py --smooth 9   # the pose as video, one mp4 per recording
 python3 tools/object_summary.py       # all runs in one table and figure
 python3 tools/repeatability.py        # whether the three takes of a task agree
 python3 tools/export_ply.py           # the PLY clouds, which are not in git
@@ -206,6 +207,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `object_pose.py` | The object's pose per frame, as a 4 by 4 matrix | yes |
 | `object_pose.py --check` | Verifies those poses are SE(3) and prints the algebra | no |
 | `object_head_motion.py` | How far the glasses moved during each window | yes |
+| `view_frame.py` | The path in the wearer's own axes: right, forward and up | yes |
 | `check_room_frame.py` | How much of the head the room conversion actually removes | yes |
 | `check_room_frame.py --figure` | Draws the still bowl's path in both frames, side by side | yes |
 | `object_model.py` | Pools the per frame surfaces into one model of the object | no |
@@ -215,6 +217,8 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `render_pose.py` | The turn angle, the axis, the translation and the matrices | no |
 | `render_pose.py --formula` | Draws every column of the pose file and where it comes from | no |
 | `animate_pose.py` | An mp4: the video beside the object's pose axes moving | yes |
+| `animate_pose.py --smooth N` | The same with a calmer line, for eg. `--smooth 9` | yes |
+| `animate_pose.py --room` | The same in the odometry's own axes, which have no meaning | yes |
 | `animate_pose.py --still` | The same as one picture of six moments | yes |
 | `animate_pose.py --still --moments N` | The same with N moments, so each one is drawn larger | yes |
 | `object_summary.py` | Every run in one table and one figure | no |
