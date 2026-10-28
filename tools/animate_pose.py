@@ -160,10 +160,13 @@ def draw_frame(ax3d, tx, pR, k, lims, names):
     ax3d.set_ylabel(names[1], fontsize=9)
     ax3d.set_zlabel(names[2], fontsize=9)
     ax3d.tick_params(labelsize=7)
-    # Looking along the wearer's forward direction, from a little above it. Then right on
-    # the screen is right in the room. An arm sweeping across the video sweeps across
-    # the box the same way.
-    ax3d.view_init(elev=22, azim=-90)
+    # Looking along the wearer's forward direction, from a little above it and a little to
+    # one side. Then right on the screen is right in the room, so an arm sweeping across the
+    # video sweeps across the box the same way. Why not look straight down the forward axis ?
+    # Because forward would then point into the screen and vanish, and forward is the
+    # direction the object mostly travels in for `pour_01` and `pick_03`. Fifteen degrees
+    # off is enough to bring it back without tipping right off the horizontal.
+    ax3d.view_init(elev=20, azim=-75)
 
 
 def equal_limits(tx):
