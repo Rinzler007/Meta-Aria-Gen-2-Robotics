@@ -2,31 +2,35 @@
 """Do the three takes of a task produce the same measurement ?
 
 This is the question the recordings were made to answer. Each task was performed three
-times, so a number that means anything should come out roughly the same on all three. A
-number that swings wildly across takes is telling you about the method, not about the task.
+times, so a number that means anything should come out roughly the same on all three.
 
-    python3 tools/repeatability.py
+    python3 tools/repeatability.py              # the whole window each run tracked
+    python3 tools/repeatability.py --phase 21 84  # the same share of every grip
 
 It reads the trajectory and pose files and writes `outputs/repeatability.csv`. Objects
 tracked as a second thing from one recording, for eg. `scoop_01_bowl`, are left out, since
 they are not takes of a task.
 
-**The answer is that no measure holds.** Seven are tried here and the best of them, how
-long the demonstration lasted, still swings 43 per cent across three takes of a task. Net
-displacement is the worst at 130 per cent, because somebody who picks a spoon up and puts
+**Seven measures were tried. None of them holds.** The best is still tens of per cent out across
+three takes. Net displacement is the worst, because somebody who picks a spoon up and puts
 it back has moved it nowhere, so the number collapses towards zero and its spread blows up.
 
-**The measure is not the main problem. The windows are.** Three takes of grip agree to
-3 per cent on the box diagonal, so when the windows line up the measurement is steady. The
-two tasks whose windows start furthest apart inside their grip, scoop at 13 points and pick
-at 10, are the two with the worst box diagonal spread at 66 and 40 per cent. The window
-start is chosen by where a usable prompt point exists, which has nothing to do with the
-phase of the task, so three takes can be cut at a stir, a lift and a carry.
+**Most of the disagreement is the windows, not the measures.** The window start is chosen
+by where a usable prompt point exists, which has nothing to do with the phase of the task,
+so three takes can be cut at a stir, a lift and a carry. Every one of the twelve covers
+21 to 84 per cent of its own grip, so that common stretch can be compared directly.
 
-That is not the whole story either. The three pours start within 1 point of each other and
-still spread 14 per cent, so some of this is the person genuinely pouring differently each
-time. Separating real variation from method noise needs takes cut at the same phase, which
-is what this measurement says to build next.
+Cutting there roughly halves the best measure's worst case. The box diagonal goes from
+66 per cent to 42. Scoop, which was the worst task at 66, drops to 16. Height range
+goes from 110 per cent to 66. Measures that depend on where the window happens to stop,
+for eg. net displacement and total turn, get worse, which is what you would expect from
+chopping the ends off.
+
+So the answer is the box diagonal, over a phase aligned window, at 42 per cent. That is
+usable for telling one task from another and too loose for telling two takes apart.
+Narrowing it further needs the pipeline to cut windows at the same phase. Slicing them
+afterwards, as this does, only shows that it would help.
+
 """
 
 import argparse
@@ -46,8 +50,13 @@ def turn_degrees(R):
     return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
-def measures(label):
-    """Seven ways of saying how big a demonstration was, from the files the pipeline wrote."""
+def measures(label, phase=None, grips=None):
+    """Seven ways of saying how big a demonstration was, from the files the pipeline wrote.
+
+    With `phase` the window is cut to the same share of the grip in every take, for eg.
+    21 to 84 per cent of it, so three takes are compared over the same part of the action.
+    Without it the whole tracked window is used, which is what the pipeline produced.
+    """
     traj = OUT / f"object_{label}_trajectory.csv"
     pose = OUT / f"object_{label}_pose.csv"
     if not traj.exists() or not pose.exists():
@@ -56,10 +65,24 @@ def measures(label):
     po = list(csv.DictReader(pose.open()))
 
     t = np.array([float(r["time_s"]) for r in tr])
-    w = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])] for r in tr])
-    deg = np.array([float(r["turned_deg"]) for r in po])
-    R = np.stack([np.array([float(r[f"m{i}{j}"]) for i in range(3) for j in range(3)]
-                           ).reshape(3, 3) for r in po])
+    keep = np.ones(len(t), bool)
+    if phase and grips and label in grips:
+        held_from, held_s = grips[label]
+        keep = ((t >= held_from + phase[0] / 100 * held_s) &
+                (t <= held_from + phase[1] / 100 * held_s))
+        # Too short a slice says nothing about anything.
+        if keep.sum() < 10:
+            return None
+    t = t[keep]
+
+    w = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
+                  for r in tr])[keep]
+    # The pose file is written at its own rate, so each kept frame takes the nearest pose.
+    pt = np.array([float(r["time_s"]) for r in po])
+    sel = [int(np.argmin(np.abs(pt - x))) for x in t]
+    deg = np.array([float(po[i]["turned_deg"]) for i in sel])
+    R = np.stack([np.array([float(po[i][f"m{a}{b}"]) for a in range(3) for b in range(3)]
+                           ).reshape(3, 3) for i in sel])
     # Every small turn between neighbouring frames, added up. This is to the maximum turn
     # what path length is to net displacement, so it counts a turn that goes and comes back.
     wobble = sum(turn_degrees(R[k - 1].T @ R[k]) for k in range(1, len(R)))
@@ -70,9 +93,21 @@ def measures(label):
         "box_cm": float(np.linalg.norm(w.max(0) - w.min(0)) * 100),
         "path_cm": float(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() * 100),
         "height_cm": float((w[:, 2].max() - w[:, 2].min()) * 100),
-        "max_turn_deg": float(deg.max()),
+        "max_turn_deg": float(deg.max() - deg.min()),
         "total_turn_deg": float(wobble),
     }
+
+
+def grips():
+    """Where each grip starts and how long it lasts, from the grip detection."""
+    f = OUT / "grasp_intervals.csv"
+    if not f.exists():
+        return {}
+    out = {}
+    for r in csv.DictReader(f.open()):
+        if r["held_s"] and float(r["held_s"]) > 0:
+            out[r["recording"]] = (float(r["held_from_s"]), float(r["held_s"]))
+    return out
 
 
 def window_alignment():
@@ -99,7 +134,11 @@ def window_alignment():
 
 
 def main():
-    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--phase", nargs=2, type=float, metavar=("LO", "HI"), default=None,
+                    help="cut every take to the same share of its grip, for eg. 21 84")
+    args = ap.parse_args()
+    g = grips() if args.phase else {}
 
     by_task = collections.defaultdict(dict)
     for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
@@ -107,7 +146,7 @@ def main():
         # A label with a third part is a second object from one recording, never a take.
         if label.count("_") > 1:
             continue
-        m = measures(label)
+        m = measures(label, args.phase, g)
         if m:
             by_task[label.split("_")[0]][label] = m
     if not by_task:
@@ -116,6 +155,10 @@ def main():
     tasks = list(by_task)
     names = list(next(iter(by_task[tasks[0]].values())))
 
+    if args.phase:
+        print(f"Every take cut to {args.phase[0]:.0f} to {args.phase[1]:.0f} per cent of its own grip.")
+    else:
+        print("Every take over the whole window the pipeline tracked.")
     print("How far apart the three takes land, as a percentage of their own average.")
     print("Lower is better. 0 would mean three identical takes.\n")
     print(f"{'measure':<16}" + "".join(f"{t:>9}" for t in tasks) + f"{'worst':>9}")
@@ -140,9 +183,10 @@ def main():
                 print(f"  {task:<6} " + ", ".join(f"{x:.0f}%" for x in f) +
                       f"   spread {max(f) - min(f):.0f} points")
 
-    print("\nNo measure holds across takes. The best is still tens of per cent out, and")
-    print("the tasks whose windows start furthest apart are the ones that agree worst.")
-    print("Cutting three takes at the same phase is what this says to build next.")
+    best = min(rows, key=lambda r: r["worst_pct"])
+    print(f"\nThe steadiest measure here is {best['measure']}, worst {best['worst_pct']:.0f} per cent.")
+    if not args.phase:
+        print("Try --phase 21 84, which cuts every take at the same point in its grip.")
 
     dest = OUT / "repeatability.csv"
     with open(dest, "w", newline="") as fh:

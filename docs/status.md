@@ -62,7 +62,8 @@ onto the next, which ignores the centre, still finds 78 per cent of the jump. Ti
 the cause either: the odometry arrives at 10 Hz, the high frequency stream at 750 Hz, and
 swapping them changed nothing. `tools/check_room_frame.py` runs all of this.
 
-**No measure of a demonstration holds across three takes.** Seven were tried. The spread
+**No measure of a demonstration holds across three takes.** Seven were tried, over the
+whole window each run tracked. The spread
 is how far apart the three takes land, as a percentage of their own average, so lower is
 better. The worst column is the worst of the four tasks.
 
@@ -83,9 +84,13 @@ so three takes can be cut at a stir, a lift and a carry. The two tasks whose win
 furthest apart inside their grip, scoop at 13 points and pick at 10, are the two with the
 worst box diagonal spread.
 
-Some of it is the person. The three pours start within 1 point of each other and still
-spread 14 per cent. Separating real variation from method noise needs takes cut at the same
-phase, which is the next thing to build.
+Cutting every take to the same share of its grip, which all twelve cover between 21 and
+84 per cent, roughly halves it. The box diagonal's worst case goes from 66 per cent to 42
+and scoop drops from 66 to 16. Measures that depend on where the window stops get worse,
+which is what chopping the ends off should do.
+
+So the best this project has is the box diagonal over a phase aligned window, at 42 per
+cent. Good enough to tell one task from another. Too loose to tell two takes apart.
 
 ## Checked against somebody else's labels
 
@@ -148,10 +153,14 @@ object. `--stop-at-drift` honours the area check and is off by default, because 
 recordings it fires without the tracker having failed: a tin carried away from the camera
 halves its mask while being tracked perfectly.
 
-**4. Cut three takes at the same phase of the task.** See the repeatability table above.
-Seven measures were tried and none holds. The windows are most of the reason. Today a
-window starts wherever a usable prompt point exists. It should start at the same point in
-the action every time.
+**4. Cut three takes at the same phase inside the pipeline.** Seven measures were tried
+and none holds. The windows are most of the reason. Slicing the existing trajectories to
+the same share of each grip proves it: the box diagonal's worst case halves from 66 per
+cent to 42. Scoop drops from 66 to 16. `tools/repeatability.py --phase 21 84` runs it.
+
+That slicing happens after the fact. Doing it properly means `tools/auto_window.py`
+choosing the window by phase, which also means the prompt point has to be findable at that
+moment. Those two constraints fight each other today.
 
 **5. Build the gaze interface.** A person looks at an object and the system works out which
 object they mean. `tools/gaze_prompt.py` shows the signal is there and applies it to a
