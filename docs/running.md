@@ -205,6 +205,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `object_pose.py --check` | Verifies those poses are SE(3) and prints the algebra | no |
 | `object_head_motion.py` | How far the glasses moved during each window | yes |
 | `check_room_frame.py` | How much of the head the room conversion actually removes | yes |
+| `check_room_frame.py --figure` | Draws the still bowl's path in both frames, side by side | yes |
 | `object_model.py` | Pools the per frame surfaces into one model of the object | no |
 | `object_model_refine.py` | The same, fitting each frame to the model so far | no |
 | `grip_from_object.py` | When the hand touched the object, from the distance | yes |
@@ -213,9 +214,11 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `render_pose.py --formula` | Draws every column of the pose file and where it comes from | no |
 | `animate_pose.py` | An mp4: the video beside the object's pose axes moving | yes |
 | `animate_pose.py --still` | The same as one picture of six moments | yes |
+| `animate_pose.py --still --moments N` | The same with N moments, so each one is drawn larger | yes |
 | `object_summary.py` | Every run in one table and one figure | no |
 | `repeatability.py` | Whether the three takes of a task agree | no |
 | `repeatability.py --phase LO HI` | The same, over the same stretch of every take | no |
+| `repeatability.py --figure` | Draws the three takes of each task, both ways | no |
 | `export_ply.py` | Rebuilds the PLY clouds, which are not in git | no |
 | `export_video.py` | Exports recordings to mp4s in `videos/` | yes |
 | `propose_prompt.py` | Applies the winning prompt rule to our own recordings | yes |

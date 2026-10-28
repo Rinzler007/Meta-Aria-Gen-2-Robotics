@@ -234,7 +234,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to draw; default is all of them")
     ap.add_argument("--still", action="store_true",
-                    help="write one picture of six moments to outputs/, no video")
+                    help="write one picture of a few moments to outputs/, no video")
+    ap.add_argument("--moments", type=int, default=6, metavar="N",
+                    help="how many moments the still picture holds, default 6. Fewer means "
+                         "each one is drawn larger, which is what a slide needs")
     args = ap.parse_args()
 
     runs = list(csv.DictReader(RUNS.open()))
@@ -244,8 +247,12 @@ def main():
         if args.only and label not in args.only:
             continue
         if args.still:
-            dest = OUT / f"object_{label}_pose_moments.png"
-            got = still(label, r["recording"], dest)
+            # A picture of six moments and a picture of three are different pictures, so
+            # the count goes in the name. Otherwise a run for a slide would quietly
+            # overwrite the one the documents point at.
+            tail = "" if args.moments == 6 else f"_{args.moments}"
+            dest = OUT / f"object_{label}_pose_moments{tail}.png"
+            got = still(label, r["recording"], dest, args.moments)
         else:
             dest = VIDEOS / f"{label}_pose.mp4"
             got = animate(label, r["recording"], dest)

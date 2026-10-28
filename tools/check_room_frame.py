@@ -65,11 +65,59 @@ def correlation(a, b):
     return float(a @ b / np.sqrt((a @ a) * (b @ b)))
 
 
+def draw(label, dev, room, typical, box):
+    """The bowl's path from above, seen from the glasses and seen from the room.
+
+    Why this picture ? The bowl is never touched, so both panels should be a single dot.
+    Drawing them on the same scale is the quickest way to show how much of the wander the
+    conversion takes out and how much of it is still there.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    # Each path is drawn around its own middle, because where the bowl sits in each frame
+    # of reference is a different number and only the spread is being compared.
+    a = (dev[:, :2] - np.median(dev, 0)[:2]) * 100
+    b = (room[:, :2] - np.median(room, 0)[:2]) * 100
+    # One scale for both panels, or the small wander would be blown up to look like the
+    # large one and the picture would say the opposite of what the numbers say.
+    lim = max(np.abs(a).max(), np.abs(b).max()) * 1.1
+
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5))
+    for ax, pts, name in ((axes[0], a, "seen from the glasses"),
+                          (axes[1], b, "in room coordinates")):
+        ax.plot(pts[:, 0], pts[:, 1], color="#BBBBBB", lw=0.8, zorder=1)
+        ax.scatter(pts[:, 0], pts[:, 1], c=np.arange(len(pts)), cmap="viridis", s=14, zorder=2)
+        ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
+        ax.set_aspect("equal")
+        ax.set_xlabel("x (cm)"); ax.set_ylabel("y (cm)")
+        ax.grid(alpha=0.3)
+    axes[0].set_title(f"{name_of(0)}\ntypical frame {typical(dev):.2f} cm out, "
+                      f"{box(dev):.1f} cm box", fontsize=11)
+    axes[1].set_title(f"{name_of(1)}\ntypical frame {typical(room):.2f} cm out, "
+                      f"{box(room):.1f} cm box", fontsize=11)
+    fig.suptitle(f"{label} is never touched, so both of these should be one dot", fontsize=13)
+    dest = OUT / "room_frame_bowl.png"
+    # Saved before anything shows it, since showing a figure closes it and a savefig after
+    # that writes a blank white image.
+    fig.tight_layout()
+    fig.savefig(dest, dpi=110)
+    plt.close(fig)
+    print(f"\nwrote {dest.relative_to(REPO)}")
+
+
+def name_of(i):
+    return ("seen from the glasses", "in room coordinates")[i]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--label", default="scoop_01_bowl",
                     help="a tracked object that never moves, so its right answer is known")
     ap.add_argument("--recording", default="scoop_01")
+    ap.add_argument("--figure", action="store_true",
+                    help="also draw the two paths side by side into outputs/")
     args = ap.parse_args()
 
     traj = OUT / f"object_{args.label}_trajectory.csv"
@@ -139,6 +187,9 @@ def main():
             R, tt = kabsch(cur[m], pa[j[m]])
             cur = cur @ R.T + tt
         surf.append(np.linalg.norm(cur.mean(0) - pb.mean(0)) * 100)
+
+    if args.figure:
+        draw(args.label, dev, room, typical, box)
 
     if cent:
         c, s = float(np.median(cent)), float(np.median(surf))

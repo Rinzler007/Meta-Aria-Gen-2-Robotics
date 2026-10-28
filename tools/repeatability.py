@@ -135,11 +135,82 @@ def window_alignment():
     return out
 
 
+def task_values(name, phase, g):
+    """The chosen measure for every take, grouped by task."""
+    by_task = collections.defaultdict(dict)
+    for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
+        label = r.get("label") or r["recording"]
+        # A label with a third part is a second object from one recording, never a take.
+        if label.count("_") > 1:
+            continue
+        m = measures(label, phase, g)
+        if m:
+            by_task[label.split("_")[0]][label] = m[name]
+    return by_task
+
+
+def draw(phase, name="box_cm"):
+    """Three takes of each task, measured over the whole window and over the same phase.
+
+    What is there to see ? Three dots in a row that sit on top of each other are three
+    takes that agree. Three dots strung out across the panel are three takes that do not.
+    The right hand panel is the same four tasks after every take is cut to the same share
+    of its own grip, so the two panels together say how much of the disagreement was the
+    windows being cut in different places.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    whole = task_values(name, None, {})
+    aligned = task_values(name, phase, grips())
+    tasks = list(whole)
+    colours = {"scoop": "#2C5F2D", "pour": "#065A82", "pick": "#B85042", "grip": "#6D2E46"}
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
+    titles = ("the whole window each run tracked",
+              f"cut to {phase[0]:.0f} to {phase[1]:.0f} per cent of each grip")
+    for ax, data, title in zip(axes, (whole, aligned), titles):
+        worst = 0
+        for i, task in enumerate(tasks):
+            v = np.array(list(data[task].values()))
+            spread = (v.max() - v.min()) / abs(v.mean()) * 100
+            worst = max(worst, spread)
+            ax.plot([v.min(), v.max()], [i, i], color="#CCCCCC", lw=2, zorder=1)
+            ax.scatter(v, [i] * len(v), s=70, color=colours.get(task, "#444444"), zorder=2)
+            # The spread is what the table reports, so it is written beside its own row.
+            ax.text(v.max() + 1.5, i, f"{spread:.0f}% apart", va="center", fontsize=9,
+                    color="#555555")
+        ax.set_yticks(range(len(tasks)))
+        ax.set_yticklabels(tasks)
+        ax.set_xlabel("the box the object stayed inside, diagonal in cm")
+        ax.set_title(f"{title}\nworst {worst:.0f} per cent", fontsize=11)
+        ax.grid(axis="x", alpha=0.3)
+        ax.set_xlim(0, 80)
+    fig.suptitle("Three takes of one task. Dots on top of each other would be three takes "
+                 "that agree.", fontsize=13)
+    dest = OUT / "repeatability.png"
+    # Saved before anything shows it, since showing a figure closes it and a savefig after
+    # that writes a blank white image.
+    fig.tight_layout()
+    fig.savefig(dest, dpi=110)
+    plt.close(fig)
+    print(f"wrote {dest.relative_to(REPO)}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--phase", nargs=2, type=float, metavar=("LO", "HI"), default=None,
                     help="cut every take to the same share of its grip, for eg. 21 84")
+    ap.add_argument("--figure", action="store_true",
+                    help="draw the three takes of each task both ways, into outputs/")
     args = ap.parse_args()
+
+    # The picture is the whole point of the comparison, so it needs both runs at once and
+    # it does its own work rather than reading whichever csv happens to be on disk.
+    if args.figure:
+        return draw(args.phase or (21.0, 84.0))
     g = grips() if args.phase else {}
 
     by_task = collections.defaultdict(dict)
