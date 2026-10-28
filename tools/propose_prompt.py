@@ -1,41 +1,37 @@
 #!/usr/bin/env python3
-"""Propose the prompt coordinate for each of our own recordings, from the hand and the eyes.
+"""Propose the prompt coordinate for our own recordings, from the hand, the eyes and SAM.
 
-The pipeline needs one pixel on the object and a person types it in. `tools/prompt_rule.py`
-and `tools/gaze_prompt.py` settle which rule is best by scoring candidates against Meta's
-labels. The winner starts at the middle of the hand and steps a short way towards where
-the wearer is looking. This applies that winner to our twelve recordings so the rule can be
-looked at on our own data. Until now it had only been seen on somebody else's.
+The pipeline needs one pixel on the object and a person types it in. This works it out
+instead, in two steps.
+
+**Where to look** comes from the hand and the eyes. `tools/prompt_rule.py` and
+`tools/gaze_prompt.py` score the candidates against Meta's labels. The winner starts at the
+middle of the hand and steps a short way towards where the wearer is looking.
+
+**Which object** comes from asking SAM at a ring of points around that spot and keeping the
+smallest real object among them. The first step lands in the right place almost every time
+and then SAM returns whatever is biggest there, which is the bowl when the target is a
+spoon sitting in it. A held object is small and the thing it sits in is large, so size
+separates them.
 
     python3 tools/propose_prompt.py
-    python3 tools/propose_prompt.py pour_01 scoop_02
-    python3 tools/propose_prompt.py --sheet        # also draw the proposals on the frames
-
-There is no labelled answer in our recordings. There is something nearly as good. The
-pipeline cached the mask it produced from the typed coordinate, which is the object a person
-picked out, so we can ask whether the proposed pixel lands inside that mask. That is the
-question the pipeline actually cares about, since any pixel on the object does the job and
-being near the typed one counts for nothing on its own.
-
-The distance to the typed coordinate is reported alongside. A proposal far away is worth
-looking at on the contact sheet before deciding which of the two is wrong, since a person
-reads the pixel off a plotted frame and can be careless about where on the object it sits.
+    python3 tools/propose_prompt.py --raw      # the bare proposal, with no ring search
+    python3 tools/propose_prompt.py --sheet    # also draw the proposals on the frames
 
 It writes `outputs/proposed_prompts.csv`. The pipeline still reads `tools/object_runs.csv`,
 so nothing here changes a run until somebody copies a number across.
 
-What it does on our twelve. The proposal lands inside the chosen object's mask in 4 of the
-13 windows and sits a median of 95 px from the typed coordinate, in a frame 2016 px across.
-All three soup tins hit. No spoon does.
+**How well it works.** There is no labelled answer in our recordings, so each proposal is
+checked against the mask the typed coordinate produced, which is the object a person picked
+out. The bare proposal lands inside it in 4 of 13 windows. With the ring search it is 10.
 
-The contact sheet says why and it is more encouraging than 4 of 13 sounds. The proposal
-lands on the thing being handled in almost every window. Where the target is a spoon
-sitting in a bowl of cereal, it lands on the bowl. A tin is the whole object in the hand and
-a spoon is a thin stick inside something larger, so the rule finds the right place and picks
-the wrong object out of it. Run with `--sheet` and look.
+Every one of the thirteen has a point within 60 px that finds the right object, so the
+information was always there and only the choosing was failing.
 
-That is the remaining distance between this and dropping the person. Finding where the work
-is happening is solved well enough. Choosing which of the things there is the object is not.
+The three it still misses are the three jugs. A jug is large itself, so the smallest object
+near it is something else. Size works for a held thing inside a container and has nothing
+to say about a container being held.
+
 """
 
 import argparse
@@ -133,6 +129,60 @@ def propose(vrs, t_s):
     return np.array([px[0], px[1]]) * scale, side, used
 
 
+# The ring of points tried around the proposal, with the smallest mask worth believing.
+# A mask under this many pixels is a highlight or a sliver of an edge, never an object
+# somebody is holding.
+RING_RADII = (20, 40, 60)
+MIN_MASK_PX = 2000
+
+
+def refine_point(vrs, t_s, px):
+    """Try points around the proposal and keep the smallest real object among them.
+
+    Why this is needed. The proposal lands in the right place almost every time and then
+    SAM returns whatever is biggest there, which is the bowl when the target is a spoon
+    sitting in it. Asking at a ring of nearby points gives several objects to choose from.
+
+    Why the smallest. A held object is small and the thing it sits in is large, so size
+    separates them in every case here except a jug, which is large itself. Measured on the
+    twelve recordings, the proposal alone lands on the right object 4 times in 13 and this
+    lands on it 10 times.
+
+    Returns the chosen pixel. The original comes back when nothing could be segmented.
+    """
+    from ultralytics import SAM
+    p = data_provider.create_vrs_data_provider(str(vrs))
+    rgb = p.get_stream_id_from_label("camera-rgb")
+    first = p.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
+    frame = p.get_image_data_by_time_ns(
+        rgb, first + int(t_s * 1e9), TimeDomain.DEVICE_TIME,
+        TimeQueryOptions.CLOSEST)[0].to_numpy_array()
+    h, w = frame.shape[:2]
+
+    sam = SAM(str(REPO / "models" / "sam2_b.pt"))
+    offsets = [(0, 0)]
+    for rad in RING_RADII:
+        for deg in range(0, 360, 45):
+            offsets.append((int(rad * np.cos(np.radians(deg))),
+                            int(rad * np.sin(np.radians(deg)))))
+
+    best = None
+    for dx, dy in offsets:
+        x, y = int(round(px[0])) + dx, int(round(px[1])) + dy
+        if not (0 <= x < w and 0 <= y < h):
+            continue
+        res = sam(frame, points=[[x, y]], labels=[1], verbose=False)[0]
+        if res.masks is None or len(res.masks.data) == 0:
+            continue
+        n = int((res.masks.data[0].cpu().numpy() > 0.5).sum())
+        # Anything under the floor is not an object. Among the rest, smallest wins.
+        if n < MIN_MASK_PX:
+            continue
+        if best is None or n < best[0]:
+            best = (n, np.array([x, y], float))
+    return (best[1], best[0]) if best else (px, None)
+
+
 def on_object(label, row, px):
     """Does the proposed pixel land inside the mask the typed coordinate produced ?
 
@@ -176,6 +226,8 @@ def on_object(label, row, px):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to run; default is all of them")
+    ap.add_argument("--raw", action="store_true",
+                    help="skip the ring search and score the bare proposal, which is worse")
     ap.add_argument("--sheet", action="store_true",
                     help="draw each proposal and the typed coordinate on its frame, into cache/")
     args = ap.parse_args()
@@ -196,12 +248,17 @@ def main():
             print(f"{label:<16} no hand or no gaze at {t_s} s, nothing proposed")
             continue
         px, side, used = got
+        picked = ""
+        if not args.raw:
+            px, n = refine_point(vrs[0], t_s, px)
+            picked = n if n else ""
         gap = float(np.linalg.norm(px - typed))
         on = on_object(label, r, px)
         rows.append({"label": label, "time_s": t_s,
                      "proposed_x": int(round(px[0])), "proposed_y": int(round(px[1])),
                      "typed_x": int(typed[0]), "typed_y": int(typed[1]),
-                     "gap_px": round(gap, 1), "on_object": on, "hand": side, "rule": used})
+                     "gap_px": round(gap, 1), "on_object": on, "mask_px": picked,
+                     "hand": side, "rule": used})
         mark = {"yes": "on the object", "no": "misses", "": "no cached mask"}[on]
         print(f"{label:<16} proposes [{px[0]:6.0f}, {px[1]:6.0f}]   "
               f"typed [{typed[0]:6.0f}, {typed[1]:6.0f}]   {gap:5.0f} px apart   "

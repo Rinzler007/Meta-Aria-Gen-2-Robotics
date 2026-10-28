@@ -24,7 +24,7 @@ runs offline on saved files. Nothing has to run in real time.
 | One 3D model of the object from many views | 13 of 13 windows |
 | Choosing the window | Automatic |
 | Finding when the hand touches the object | From the object, 67.2% on an outside recording |
-| Choosing which object to track | Manual, one coordinate typed in |
+| Choosing which object to track | Proposed automatically, right in 10 of 13 |
 
 There are twelve recordings, made on 8 October. They cover four tasks with three takes
 each: pouring from a jug, scooping with a spoon, picking up a tin and gripping a spoon
