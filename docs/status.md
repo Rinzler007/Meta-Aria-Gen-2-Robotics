@@ -163,9 +163,25 @@ That slicing happens after the fact. Doing it properly means `tools/auto_window.
 choosing the window by phase, which also means the prompt point has to be findable at that
 moment. Those two constraints fight each other today.
 
-**5. Build the gaze interface.** A person looks at an object and the system works out which
-object they mean. `tools/gaze_prompt.py` shows the signal is there and applies it to a
-still frame. Nothing turns it into a system somebody uses. This is the largest piece left.
+## The gaze interface belongs to the next phase
+
+Two different things get called gaze in this project and only one of them is ours.
+
+**Gaze as a way of placing the prompt** is done. `tools/gaze_prompt.py` measured it on
+Meta's labels and `tools/propose_prompt.py` uses the winning rule, which starts at the
+middle of the hand and steps towards the point the eyes converge on. It reaches 46.3 per
+cent against 39.6 for the hand on its own. That is finished work sitting inside the
+pipeline.
+
+**The gaze driven interface** is the thing where somebody who cannot move looks at an
+object and a robot fetches it. The Week 1 report records how it was put to us:
+
+> This was presented as the phase that follows the initial exploration.
+
+So it was asked for and it was asked for later. It also needs the robot to do the
+fetching, and no robot arm is part of this project. Nothing here is blocked on it and the
+two deliverables do not touch it. It stays off the open list until somebody says the next
+phase has started.
 
 ## The assumption under every carried pose, now checked
 
