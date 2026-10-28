@@ -50,6 +50,18 @@ Through the glasses it appears to travel 13.9 cm, purely because the wearer's he
 In room coordinates that falls to 6.1 cm, with a typical frame out by 0.69 cm. That 0.69 cm
 is the error on every object position here.
 
+**The room conversion removes 70 per cent of the head and no more.** What is left still
+follows the head, correlating +0.85 with how far the head has moved, so the error bar is
+not pure noise. Part of it is driven by the wearer, which means it will not average away
+and it will be worse in a recording where somebody moves about more.
+
+It is a real position error. The object's position is the centre of whatever points stereo
+recovered that frame. A different part of the bowl is visible from each angle, so that
+centre moves on its own. That could have explained all of it. Sliding one frame's surface
+onto the next, which ignores the centre, still finds 78 per cent of the jump. Timing is not
+the cause either: the odometry arrives at 10 Hz, the high frequency stream at 750 Hz, and
+swapping them changed nothing. `tools/check_room_frame.py` runs all of this.
+
 **No measure of a demonstration holds across three takes.** Seven were tried. The spread
 is how far apart the three takes land, as a percentage of their own average, so lower is
 better. The worst column is the worst of the four tasks.

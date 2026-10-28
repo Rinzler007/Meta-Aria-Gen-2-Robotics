@@ -202,6 +202,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `object_pose.py` | The object's pose per frame, as a 4 by 4 matrix | yes |
 | `object_pose.py --check` | Verifies those poses are SE(3) and prints the algebra | no |
 | `object_head_motion.py` | How far the glasses moved during each window | yes |
+| `check_room_frame.py` | How much of the head the room conversion actually removes | yes |
 | `object_model.py` | Pools the per frame surfaces into one model of the object | no |
 | `object_model_refine.py` | The same, fitting each frame to the model so far | no |
 | `grip_from_object.py` | When the hand touched the object, from the distance | yes |
