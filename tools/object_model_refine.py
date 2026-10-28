@@ -1,51 +1,36 @@
 #!/usr/bin/env python3
-"""Build a model of a carried object by correcting the rotation the wrist gives.
+"""Build one 3D model of a carried object, correcting the rotation the wrist gives.
 
-Where this starts. `tools/object_model.py` pools every frame's points into the object's own
-frame using the pose from the wrist and that already works. What it leaves behind is the
-rotation error. The object slides 1.5 to 5 cm inside the grip across a window, which at the
-15 cm between wrist and object is around 20 degrees. Twenty degrees is right about how far
-a jug turned. It is far too rough to lay two views of a jug on top of each other and the
-jugs are where it shows: they pool to 45 to 52 cm where a spoon pools to 12 to 20.
+`tools/object_model.py` pools every frame's points into the object's own frame using the
+wrist's rotation. That works. What it leaves behind is the rotation error. The
+object slides 1.5 to 5 cm inside the grip across a window, which at the 15 cm between wrist
+and object is around 20 degrees. That is far too rough to lay two views of a jug on top of
+each other. The jugs are where it shows.
 
-Why not line consecutive frames up instead. That was tried and it is in the docstring of
-`tools/object_pose.py`. Fitting each frame to the one before it and multiplying the results
-together drifts 94 to 105 degrees around a window and back, because a spoon or a jug is
-smooth enough that a fit can slide along its own surface at no cost. Each fit looks fine on
-its own and a hundred of them in a row are a random walk.
+This fits every frame to the same growing model. The wrist pose puts a frame roughly in
+place, a fit corrects it against everything gathered so far, then the corrected points
+join the model. Nothing is multiplied together, so an error in one frame stays in that frame.
 
-What this does differently. Every frame is fitted to the same growing model. Its neighbour
-never comes into it. The wrist pose puts the frame roughly in place, a fit corrects it against
-everything gathered so far and the corrected points join the model. Nothing is multiplied
-together, so an error in one frame stays in that frame. Nothing carries it into
-the frames after it. That is the whole idea: the drift came from chaining and this does not
-chain.
+Why not fit each frame to the one before it. That was tried and it drifts, for the reason
+in `tools/object_pose.py`. A hundred fits in a row are a random walk.
 
     python3 tools/object_model_refine.py
     python3 tools/object_model_refine.py pour_01 pick_02
 
-It prints the width of the stack, the width from the wrist pose alone and the width after
-the correction, so the three can be read against each other. A model is written to
+It prints three widths so they can be read against each other: the stack, the model using
+the wrist alone and the model after correction. A width is measured across the middle 98
+per cent, so one stray point cannot set it. The model is written to
 `outputs/object_<label>_model_refined.npz` only when it is narrower than both.
 
-How to read the widths. The stack is how wide the per frame clouds are when laid along the
-path the object travelled, so it holds the object and the journey together. The model is
-how wide they are once the pose is taken out, across the middle 98 per cent so that one
-stray point cannot set the number. A model narrower than its stack has separated the shape
-from the path. A model wider has been scattered.
+What it found. The correction earns its place on the objects that turn and changes little
+on the ones that do not. All three jugs come in to about 45 cm. The spoons and the tins
+move a centimetre or two either way, which says the wrist rotation was already good enough
+for them. Nine of the thirteen windows end up narrower than both and are written out.
 
-What it found. The correction earns its place on the objects that turn and changes nothing
-on the ones that do not. Two of the three jugs come in by about 9 cm, `pour_02` from 46.5
-to 37.6 and `pour_03` from 52.1 to 43.7. The spoons and the tins move by a centimetre
-either way, which says the wrist rotation was already good enough for them. Eight of the
-thirteen windows end up narrower than both the stack and the wrist's own answer and are
-written out. The rest are measured and discarded.
+One warning. A frame sits a median of 0.7 to 3.0 mm from the model it was fitted to, far
+tighter than the model is wide. A fit can settle snugly in the wrong place on a smooth
+surface, so a small residual is no evidence the frame landed correctly. Read the width.
 
-The residuals are the warning attached to all of this. A frame sits a median of 0.7 to
-3.0 mm from the model it was fitted to, which is far tighter than the model is wide. A fit
-can settle snugly in the wrong place on a smooth surface, so a small residual is not
-evidence the frame landed correctly. Read the width, which is the thing that would be
-wrong if it had not.
 """
 
 import argparse

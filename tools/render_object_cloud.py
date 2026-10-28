@@ -1,49 +1,31 @@
 #!/usr/bin/env python3
-"""Draw the two deliverables for one recording, so that each can be read on its own.
+"""Draw the two deliverables for one recording, so each can be read on its own.
 
-The problem this fixes. The old figure drew every frame's points at the position the object
-occupied in that frame, all in one picture. A hundred and twenty copies of a soup tin laid
-along the path it travelled makes a smear. You cannot see the tin, you cannot see the path
-and nobody looking at it could say what they were being shown. The shape and the journey
-were tangled together in the same picture.
+The shape of the object and the path it took used to sit in one picture. A hundred and
+twenty copies of a soup tin laid along its path makes a smear in which neither can be seen.
+This draws them apart.
 
-They are two separate deliverables and this draws them separately.
+    python3 tools/render_object_cloud.py                  # every recording, a two by two grid
+    python3 tools/render_object_cloud.py pick_02 pour_01  # just these
+    python3 tools/render_object_cloud.py --row            # the same four panels in one row
 
-    python3 tools/render_object_cloud.py                 # every object run
-    python3 tools/render_object_cloud.py pick_02 pour_01 # just these
-    python3 tools/render_object_cloud.py --row           # one row, for a slide
+The four panels. The top row is the object. The bottom row is where it went.
 
-The default is a two by two grid, which is the shape to read on a screen or in a report.
-A slide gives you a wide strip under the text and nothing else, so `--row` puts the same
-four panels in a single row and writes them beside the grid as `_cloud_row.png`.
-
-The four panels.
-
-**One frame** is the surface the two cameras could see at a single instant. It is thin,
-because there is no depth sensor on these glasses and depth comes from matching what the
-two forward cameras each saw. Neither can see round the back. This panel exists so nobody
-mistakes the next one for something a single frame gave us.
+**One frame** is the surface both cameras could see at a single instant. It is thin and it
+is only ever one side, since depth comes from matching what the two forward cameras each
+saw and neither can see round the back.
 
 **The object** is every frame carried back into the object's own frame, where the object
-stands still and the path falls away. Each frame contributes the face it could see, so
-pooled they cover the object from every angle the demonstration happened to show. This is
-the point cloud deliverable.
+stands still and the path falls away. It is drawn as a density, because a hundred thousand
+dots at any readable size paint a solid block. The dark core is the object. The pale halo
+is stereo noise, which is where the haze in the old picture came from.
 
-It is drawn as a density and not as dots. A hundred thousand dots at any useful size paint
-a solid block. A solid block tells you nothing about where the object actually is.
-Shading by how many points fall in each small cell separates the two things in the cloud.
-The dark core is the object. The pale halo around it is stereo noise, which throws a few
-points a long way out of every one of these clouds. That is where the haze comes from and
-the density view is what makes it possible to see past it.
-
-**The path from above** is the object's centre through the room, which is the trajectory
-deliverable. No surface points at all, so the line is the only thing to read.
-
-**The height against time** is the same path seen from the side, which is where a lift or a
-pour shows up and where a flat carry across a table does not.
+**The path from above** and **the height against time** are the trajectory, drawn with no
+surface points at all. The start is a circle and the finish is a cross.
 
 It needs `tools/object_pose.py` and `tools/object_model.py` to have run, since the object's
-own frame is what the pose defines and the model is what the pooling produces.
+own frame is what the pose defines.
+
 """
 
 import argparse

@@ -1,85 +1,41 @@
 #!/usr/bin/env python3
-"""Decide the hand is holding something by looking at the object, not at the hand.
+"""Find when the hand is touching the object, by measuring the distance between them.
 
-Why this exists. The first grip detection read the shape of the hand, because the shape of
-a hand changes when it closes around something. On our own twelve recordings it agrees 91
-per cent of the time. On somebody else's kitchen recording it scores 46.9 per cent, which
-is guessing and `tools/grip_features.py` shows the problem is not the particular number we
-chose. Every shape we can read off 21 landmarks scores between 50 and 59 per cent there,
-and a fit over all twelve of them together reaches 50.5 per cent on frames it was not
-fitted on. The shape of a hand does not carry whether the hand holds something.
+The object's points are already in room coordinates and the hand tracker gives 21 landmarks
+per hand. The distance from the nearest landmark to the nearest object point says whether
+the hand reaches the object. Below four centimetres counts as contact.
 
-What carries it instead. Two measurements about the object, both physical.
-
-The first is contact. Holding something means touching it. The pipeline puts the object's
-points in room coordinates and the hand tracker gives 21 landmarks per hand, so the
-distance from the nearest landmark to the nearest object point says whether the hand
-reaches the object at all.
-
-The second was meant to be whether the object travels with the hand, since distance alone
-cannot tell holding from touching. While something is gripped it keeps a fixed offset from
-the wrist, so we measure where the object sits as seen from the wrist and how much that
-wanders over a second. It does not work and the number is reported without being used. Over
-one second a hand barely moves, so a hand resting beside a bowl on the table holds just as
-fixed an offset as a hand carrying it. Measured over the thirteen windows the wander runs
-0.5 to 2.3 cm and the static red bowl reads 0.92 cm while a carried tin reads 0.51 cm, so
-the two cases are the wrong way round.
-
-A longer window is the obvious answer and it was tried. `--wander-sweep` measures the same
-quantity at one, two, three, four and six seconds. The static bowl stays below the carried
-tins at every one of them, reading 1.30 cm at six seconds against 1.48 and 1.67 for two of
-the picks. Nothing separates and nothing is going to, because the number is dominated by
-the object's centre shifting as the visible surface changes and not by the arm travelling.
-
-It still rises when a grip actually breaks, which is how `tools/object_pose.py` catches
-scoop_03 at 15.6 cm over a four second window, so it is a check on a grip you already
-believe in and not a way to find one.
-
-Why that should travel better than a hand shape. A distance in centimetres means the same
-thing in our lab and in anybody's kitchen. Its threshold is physical: fingers in contact
-with a surface are a couple of centimetres from it, plus whatever the measurement is worth.
-A flatness threshold is a property of one recording, since it has to be found by splitting
-that recording's own values, so it carries nothing from one recording to the next.
+Why a distance and not the shape of the hand. The first version of this read the shape of
+the hand. On somebody else's recording it performed at chance. A distance in
+centimetres means the same thing in our lab and in anybody's kitchen. A threshold on hand
+shape has to be found inside the recording it is used on, so it carries nothing from one
+recording to the next. `docs/status.md` has the numbers.
 
     python3 tools/grip_from_object.py                 # every recording with an object cloud
     python3 tools/grip_from_object.py pour_01 grip_02
+    python3 tools/grip_from_object.py --wander-sweep  # see the note below
 
-It writes `outputs/grip_from_object.csv`, one row per recording, with the stretches found
-and the distance that separated them.
+It writes `outputs/grip_from_object.csv`, one row per recording.
 
-Where the thresholds come from. The static red bowl in scoop_01 gives this project its
-error bar, a median wander of 0.69 cm with a worst frame of 4.62 cm, which is the most an
-object position is worth. Hand landmarks carry their own error on top. Both thresholds sit
-above that, so a frame that really is a grip is not thrown away by measurement noise. They
-are distances in centimetres, which is the whole point. A flatness threshold has to be
-found inside the recording it is used on. A centimetre is a centimetre anywhere.
+What it finds. The six windows where the object is carried throughout, the three pours and
+the three picks, come out at 97 to 100 per cent of frames in contact in a single stretch.
+Scored against Meta's labels on their kitchen recording it agrees 67.2 per cent of the
+time, which `tools/check_contact_against_pilot.py` runs.
 
-What it cannot do. It needs the object cloud, so it only speaks about an object the
-pipeline is already tracking. It answers whether this object is in this hand. It does not
-find the objects and in a kitchen where somebody touches a dozen things in a minute,
-something has to choose which object to ask about. That is the gap between this and a
-detector that works on a recording nobody has set up.
+Two things it cannot do. It needs the object cloud, so it only speaks about an object the
+pipeline is already tracking. Something else has to choose which object to ask about.
 
 It is also only as good as the reconstruction. Where stereo recovers one end of a spoon and
 the hand grips the other, the nearest object point is the length of the spoon away and the
-contact test fails on an object that is plainly held. The three scoop windows are that case,
-reading 37 to 57 per cent of frames in contact on objects held throughout.
+test fails on an object that is plainly held. The three scoop windows are that case.
 
-What it does on our own thirteen windows. The six where the object is carried for the whole
-window, the three pours and the three picks, come out at 97 to 100 per cent of frames in
-contact in a single stretch, which is right. `grip_01` opens with the spoon lying in a bowl
-and reads 21.9 per cent, which is right in direction. The static red bowl reads 75.8 per
-cent, which is correct for contact and wrong for holding, since the hand works inside that
-bowl for the whole window without ever lifting it.
+A note on the wander column. It measures how far the object drifts in the wrist's own frame,
+which ought to tell holding from merely touching. It does not, so it takes no part in the
+decision. Over a second a hand barely moves, so a hand resting beside a bowl holds as fixed
+an offset as a hand carrying it. `--wander-sweep` shows the same at every window length from
+one second to six. It still rises when a grip actually breaks, so read it as a check on a
+grip you already believe in.
 
-What it does on somebody else's recording. `tools/check_contact_against_pilot.py` runs the
-pipeline on half an avocado in Meta's `cook_0` kitchen sequence and scores the result
-against their contact labels for that same object. Over 137 frames it agrees 67.2 per cent
-of the time and catches 93.8 per cent of the frames they mark, where the hand shape method
-scored 46.9 per cent on the same recording. It calls contact on 73.7 per cent of frames
-against their 46.7, so it holds on after the avocado is set down and the hand is still
-nearby. One window of one recording is not a general result. It is the first time anything
-in this project has beaten guessing on data from outside the lab.
 """
 
 import argparse

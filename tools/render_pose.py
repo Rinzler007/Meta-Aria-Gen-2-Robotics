@@ -1,49 +1,37 @@
 #!/usr/bin/env python3
-"""Draw the SE(3) pose of the object, so the 4 by 4 matrices can actually be looked at.
+"""Draw the SE(3) pose, so the 4 by 4 matrices can be looked at.
 
-`tools/object_pose.py` writes one 4 by 4 matrix per frame into
-`outputs/object_<label>_pose.csv`. A csv of sixteen numbers per row is the right thing to
-hand to a robot and the wrong thing to put in front of a person. This draws it.
+`tools/object_pose.py` writes one matrix per frame into `outputs/object_<label>_pose.csv`.
+Sixteen numbers per row is the right thing to hand a robot and the wrong thing to put in
+front of a person. This draws it.
 
-    python3 tools/render_pose.py                 # every recording
-    python3 tools/render_pose.py pour_02         # just this one
-    python3 tools/render_pose.py --row           # one row, for a slide
-    python3 tools/render_pose.py --formula       # just the algebra, drawn as a picture
+    python3 tools/render_pose.py              # every recording, a two by two grid
+    python3 tools/render_pose.py pour_02      # just this one
+    python3 tools/render_pose.py --row        # the same four panels in one row, for a slide
+    python3 tools/render_pose.py --formula    # the matrix and every column of the pose file
 
-The default is a two by two grid, which is the shape to read on a screen or in a report.
-A slide gives you a wide strip under the text, so `--row` puts the same four panels in a
-single row and writes them beside the grid as `_pose_row.png`.
+The four panels.
 
-`--formula` writes `outputs/se3_formula.png`, which is the matrix and the four pieces of
-algebra drawn out. A formula typed into a slide as a line of words is hard to read and easy
-to get wrong, so it is drawn here once and the slide uses the picture.
+**How far it has turned** since the window's first frame, in degrees. One number out of
+nine, taken from the trace, because a rotation turns by a definite amount whatever axis it
+turns about.
 
-What the pose is. A rigid body in a room has a position and a facing. A 4 by 4 matrix
-holds both:
+**Which way it has turned**, as the three components of a unit vector. Flat lines mean the
+object kept turning about one axis, which is what pouring looks like. Scribble means the
+turn is too small for its axis to mean anything, since an axis is undefined at zero.
 
-    T = [ R  t ]     R is 3 by 3 and says which way the object is turned
-        [ 0  1 ]     t is 3 by 1 and says where it is
+**Where it has moved**, the three components of t, in centimetres.
 
-Why that shape. Writing a point as four numbers ending in 1 makes the turn and the shift
-into a single multiplication, `p' = T p`, so a chain of movements is a product of matrices
-and undoing one is an inverse. Both of those are what you need to move a measurement
-between frames of reference.
+**The matrix itself** at the start, the middle and the end, so the numbers a robot would
+read sit beside the curves that describe them.
 
-What is drawn, in four panels.
+`--formula` writes `outputs/se3_formula.png`, which draws the matrix next to every column
+of the pose file and the algebra each one came from. A formula typed into a slide as a line
+of words is hard to read and easy to get wrong, so it is drawn once here.
 
-**How far it has turned** is the angle of the rotation since the window's first frame, in
-degrees. One number out of nine, taken from the trace, because a rotation turns by a
-definite amount whatever axis it turns about.
+To see the pose moving instead, `tools/animate_pose.py` plays the recording beside the
+object's axes turning in the room.
 
-**Which way it has turned** is the axis of that rotation, as the three components of a unit
-vector. A flat line means the object kept turning about the same axis, which is what
-pouring from a jug looks like. Scribble means the turn is too small for its axis to mean
-anything, since an axis is undefined at zero rotation.
-
-**Where it has moved** is the translation, the three components of t, in centimetres.
-
-**The matrix itself** is printed at the start, the middle and the end of the window, so the
-numbers a robot would read are on the page next to the curves that describe them.
 """
 
 import argparse

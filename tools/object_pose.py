@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pose of the held object in the room, frame by frame, as a 4 by 4 matrix.
+"""Pose of the object in the room, frame by frame, as a 4 by 4 matrix.
 
-The pipeline gives the object's centre in each frame. A centre is three numbers and says
-where something is without saying which way up it is. For pouring that is the whole task,
-since a jug carried flat and a jug tipped out trace the same path.
+The pipeline gives the object's centre in each frame. A centre says where something is
+without saying which way up it is. For pouring that is the whole task, since a jug carried
+flat and a jug tipped out trace the same path.
 
 A pose is both together:
 
@@ -11,59 +11,45 @@ A pose is both together:
         [ 0  1 ]      t is a 3 by 1 position, where the object is
 
 These compose by multiplying and reverse by inverting, which is what moves a measurement
-between frames of reference. The glasses give us two already. Their own pose in the room
-comes from VIO. The wrist pose relative to the glasses comes from the hand tracker, so
+between frames of reference. The glasses give us two of them already. Their own pose in the
+room comes from VIO. The wrist pose relative to the glasses comes from the hand tracker:
 
     T_room_wrist = T_room_device @ T_device_wrist
 
-is one multiplication of data that is already in the recording.
+    python3 tools/object_pose.py
+    python3 tools/object_pose.py pour_01 pour_02
+    python3 tools/object_pose.py --check     # proves these are rigid body transforms
 
-Why the object's rotation comes from the wrist. While the object is gripped it sits at a
+It writes `outputs/object_<recording>_pose.csv` and needs the recordings, since the wrist
+poses live in them. `docs/deliverables.md` describes every column.
+
+**Where each half comes from.** The position is the centre of the object's own points,
+which the pipeline has already put into room coordinates. The rotation comes from the
+wrist, for the reason below.
+
+**Why the wrist's rotation is the object's.** While the object is gripped it sits at a
 fixed offset X from the wrist, so its motion since the first frame is
 
     X^-1 @ (T_wrist(0)^-1 @ T_wrist(k)) @ X
 
-Conjugating a rotation by a fixed transform leaves the angle alone, so the object turns by
-exactly the same angle as the wrist does even though nobody knows X. That is what makes
-this worth reporting. Nobody has to guess at it.
+Conjugating a rotation leaves the angle alone, so the object turns by exactly the same
+angle as the wrist even though nobody knows X. `--check` tests that on the real matrices.
 
-Why the rotation does not come from the object's own points. Lining each frame up with the
-one before it and composing the results does not work on this data. Chaining those fits
-forward through a window and back again should return to where it started. It finishes
-94 to 105 degrees and more than half a metre away. Each fit looks good alone, with a median
-residual under 2 mm, while a spoon or a jug is smooth enough that a fit slides along its own
-surface without penalty. Over a hundred frames that becomes a random walk.
+**Why not from the object's own points.** Lining each frame up with the one before it and
+composing the results drifts. Chain those fits forward through a window and back again
+and they should return to where they started. It finishes 94 to 105 degrees away, because a spoon or
+a jug is smooth enough that a fit slides along its own surface at no cost.
 
-    python3 tools/object_pose.py
-    python3 tools/object_pose.py pour_01 pour_02
+**Objects that never move** get one constant pose and need no hand at all. A thing whose
+own motion stays under STATIC_CM counts as resting. Resting objects here measure about
+6 cm and carried ones 15 cm and upwards, so the line has room on both sides.
 
-It writes `outputs/object_<recording>_pose.csv` and needs the recordings, since the wrist
-poses live in them.
+**The grip check rejects, it does not confirm.** A held object sits at a fixed offset from
+the wrist, so drift in that offset shows the grip breaking. That is how scoop_03 is caught
+at 15.6 cm, where its window straddles the spoon being put down. A small number proves
+nothing: during scoop_01 the hand works inside the red bowl, so the bowl holds a nearly
+fixed offset too and passes the same test.
 
-Where the position comes from. The pipeline already puts the object's own points into room
-coordinates, so the centre of those points is the object's position and no offset is
-needed to get it. The pose written here is that position carrying the wrist's rotation.
-
-Objects that never move are handled separately and need no hand at all. If something stays
-put then its pose is one constant matrix. The only useful question is how far the
-measurement wanders when the right answer is known to be zero. The red bowl in scoop_01
-answers that. Seen from the glasses it appears to travel through a box 13.9 cm across,
-purely because the wearer's head moves. Converted into room coordinates that falls to
-6.1 cm, with a median wander of 0.69 cm and a worst frame of 4.62 cm. Those are the error
-bars for every object position this project reports.
-
-How a held object is told from a resting one. By whether it moves. Anything whose own
-motion stays inside the static error gets a constant pose. Anything that exceeds it is treated as
-carried and takes the wrist's rotation. The cut sits at STATIC_CM below, drawn
-from these recordings, where resting objects measure about 6 cm and carried ones 15 cm and
-upwards.
-
-What the grip check does and does not tell you. A held object sits at a fixed offset from
-the wrist, so drift in that offset shows the grip breaking, which is how scoop_03 is caught
-at 15.6 cm where its window straddles the spoon being put down. A small number does not
-prove the object was held. During scoop_01 the hand works inside the red bowl, so the bowl
-holds a nearly fixed offset from the wrist too and passes the same test. Use it to reject,
-never to confirm.
 """
 
 import argparse

@@ -4,7 +4,11 @@ Everything here is run from a shell with the virtual environment active. These a
 commands that made the recordings in `recordings/`, so this is a record of what works.
 Nobody copied it out of the documentation.
 
-`$ARIA` points at the repository itself and the client SDK samples live under `vendor/`.
+Steps 1 to 7 take you from an unpaired laptop to a recording you can run the pipeline on.
+That is all this project needs. Everything after step 7 is live streaming, which nothing
+here uses.
+
+`$ARIA` points at the repository itself. The client SDK samples live under `vendor/`.
 
 ## Step 1: set up the shell
 
@@ -88,10 +92,18 @@ python3 -m pip install -r "$ARIA/requirements.txt"
 cd "$ARIA/notebooks" && jupyter notebook
 ```
 
-There is nothing to edit by hand any more. The first cell of each notebook works the
-repository out from its own location and then reads `recordings/`, so launching jupyter
-from the `notebooks` folder is the whole of it. To use a different recording, change
-the filename in the cell that sets `vrs_file_path` and leave the folder alone.
+Each notebook works the repository out from its own location and then reads
+`recordings/`, so launching jupyter from the `notebooks` folder is the whole of it. To
+point the pipeline at your new recording, set `RECORDING` in the configuration cell near
+the top. `docs/running.md` covers the rest of that cell.
+
+---
+
+# Live streaming
+
+**Nothing in this project uses any of the following.** Everything here runs offline on
+saved files, so steps 1 to 7 are the whole job. These five sections are kept because
+working them out took a while and somebody may want them later.
 
 ## Step 8: live streaming over the cable
 
