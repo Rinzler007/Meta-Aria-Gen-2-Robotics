@@ -157,6 +157,7 @@ ln -s "$PWD/reference/pilot_cook_0/cook_0.vrs" recordings/cook0_pilot.vrs
 python3 tools/run_all_objects.py --runs tools/pilot_runs.csv \
     --notebook notebooks/_pilot_scratch.ipynb
 python3 tools/check_contact_against_pilot.py cook0_avocado reference/pilot_cook_0
+python3 tools/check_depth_against_pilot.py
 ```
 
 ## Working on one recording
@@ -219,6 +220,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `grip_features.py <pilot>` | Scores every hand shape, to see if a better one exists | no, reads the pilot data |
 | `check_against_pilot.py <pilot>` | Scores the hand shape grip detection | no, reads the pilot data |
 | `check_contact_against_pilot.py` | Scores the object distance contact detection | no, reads the pilot data |
+| `check_depth_against_pilot.py` | Scores our stereo depth against Meta's depth maps | no, reads the pilot data |
 
 ## Things that will bite you
 

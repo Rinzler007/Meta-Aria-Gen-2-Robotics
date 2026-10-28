@@ -40,7 +40,7 @@ Windows run from 87 to 324 frames, covering one demonstration from grasp to rele
 | Frames with a 3D position | 2,909 |
 | Points per object | 63,889 to 555,816 |
 | Position error, measured on a still object | 0.69 cm typical, 6.1 cm box |
-| Depth, against the glasses' own hand positions | three of four points within 8 mm |
+| Depth, against Meta's depth ground truth | 3.5 cm median over 53,842 points |
 | Hand movement, room against glasses | 1.41 times, range 1.26 to 1.78 |
 | SE(3) pose, every property verified | 3,035 frames |
 | Object model width, against a 25 to 77 cm stack | 14 to 24 cm, jugs 47 to 52 |
@@ -118,8 +118,20 @@ objects in `cook_0` and every one is static furniture: storage, windows, lamps, 
 tables. It can check static object work. It carries nothing for a handheld object, so the
 carried poses remain unchecked.
 
-Depth has its own independent check, against the hand positions the glasses compute on
-their own chip. That covers depth alone.
+Depth now has a real check. `tools/check_depth_against_pilot.py` compares our
+reconstruction of the avocado against Meta's depth map for the same frames. Our depth
+agrees to a median of 3.5 cm over 53,842 points in 120 frames.
+
+Treat that as an upper bound. The avocado is small, held and moving, which is the hardest
+thing in the frame for either method. Our mask also takes in some pixels at the object's
+edge, where the true depth jumps to whatever is behind it. Checking a static part of the
+scene would need the stereo stage pulled out of the notebook, which has not been done.
+
+Two things came out of building that check. Their depth maps store range along the ray and
+not depth along z, which is written down nowhere we could find and shows up as an error
+growing to 9 cm at the edge of the image. And their camera poses disagree with ours by
+13 cm over five seconds, because theirs are globally optimised while ours come from the
+on-device VIO. The check therefore uses no pose at all and works inside the camera frame.
 
 ## Working with the Pilot Dataset
 
@@ -127,7 +139,7 @@ their own chip. That covers depth alone.
 | --- | --- |
 | `hand_object_interaction/` | Grip detection. Also where to place the prompt coordinate |
 | `scene/3d_bounding_box.csv` | Static object poses only |
-| `depth/depth` | Stereo depth across a whole frame. Not used yet |
+| `depth/depth` | Stereo depth. Checked, see above |
 
 Twelve sequences exist and four handle objects: `cook_0`, `clean_0` and `eat_0` through
 `eat_3`. One costs about 2.1 GB, almost all of it the recording. `cook_0` is the one

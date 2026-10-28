@@ -75,8 +75,8 @@ the object in that frame and follows the outline through the rest of the window.
 
 **Getting depth.** Distance comes from comparing the two front cameras, the way two eyes
 judge distance. They sit 14.23 cm apart and point outward by 40.05 degrees, so the
-rectified geometry is built here. Checked against the hand positions the glasses work out
-themselves, three of four points agreed within 8 mm.
+rectified geometry is built here. Checked against Meta's own depth maps for the same
+frames, it agrees to a median of 3.5 cm over 53,842 points.
 
 **The object.** Every 3D point falling inside the outline belongs to the object.
 
