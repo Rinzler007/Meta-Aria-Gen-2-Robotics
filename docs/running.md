@@ -23,6 +23,7 @@ python3 tools/repeatability.py --phase 21 84   # the same, over the same stretch
 python3 tools/object_pose.py --check  # proves the poses are real rigid body transforms
 python3 tools/render_object_cloud.py  # redraws the object figures
 python3 tools/export_ply.py           # rebuilds the PLY clouds, which are not in git
+python3 tools/check_documents.py      # checks these documents against the repository
 ```
 
 You can also read both notebooks without running them. Their cell outputs are committed on
@@ -198,6 +199,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `find_prompt.py <recording>` | Searches for usable prompt points, writes a contact sheet | yes |
 | `run_all_objects.py [names]` | Runs the pipeline over everything in `object_runs.csv` | yes |
 | `check_tracking.py <recording>` | Draws frames with the tracked outline on them | no, reads the cache |
+| `check_documents.py` | Checks these documents against the repository they describe | no |
 | `grasp_intervals.py` | When the hand closed on something, from the hand's shape | yes |
 | `auto_window.py` | Proposes each window from the grip detection | no |
 | `auto_window.py --phase LO HI` | Proposes the same share of every grip, for eg. 21 to 84 | no |
@@ -230,6 +232,8 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `check_contact_against_pilot.py` | Scores the object distance contact detection | no, reads the pilot data |
 | `check_contact_against_pilot.py --stop-at-drift` | The same, stopping where the mask drifts | no, reads the pilot data |
 | `check_depth_against_pilot.py` | Scores our stereo depth against Meta's depth maps | no, reads the pilot data |
+| `check_pose_against_hot3d.py` | Checks the wrist rotation assumption against motion capture | no, reads HOT3D |
+| `check_pose_against_hot3d.py --sweep` | The same at several grip firmnesses | no, reads HOT3D |
 
 ## Things that will bite you
 

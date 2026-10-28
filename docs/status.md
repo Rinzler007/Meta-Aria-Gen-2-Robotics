@@ -40,7 +40,7 @@ Windows run from 87 to 324 frames, covering one demonstration from grasp to rele
 | Frames with a 3D position | 2,909 |
 | Points per object | 63,889 to 555,816 |
 | Position error, measured on a still object | 0.69 cm typical, 6.1 cm box |
-| Depth, against Meta's depth ground truth | 3.5 cm median over 53,842 points |
+| Depth, against Meta's depth ground truth | 3.46 cm median over 53,842 points |
 | Hand movement, room against glasses | 1.41 times, range 1.26 to 1.78 |
 | SE(3) pose, every property verified | 3,035 frames |
 | The rotation assumption, against motion capture | 0.26 deg median, 1,661 frames |
@@ -227,7 +227,7 @@ code would not run on it unchanged.
 
 Depth has its own check. `tools/check_depth_against_pilot.py` compares our
 reconstruction of the avocado against Meta's depth map for the same frames. Our depth
-agrees to a median of 3.5 cm over 53,842 points in 120 frames.
+agrees to a median of 3.46 cm over 53,842 points in 120 frames.
 
 Treat that as an upper bound. The avocado is small, held and moving, which is the hardest
 thing in the frame for either method. Our mask also takes in some pixels at the object's
