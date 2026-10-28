@@ -50,18 +50,30 @@ Through the glasses it appears to travel 13.9 cm, purely because the wearer's he
 In room coordinates that falls to 6.1 cm, with a typical frame out by 0.69 cm. That 0.69 cm
 is the error on every object position here.
 
-**Whether the three takes of a task agree depends on what you measure.** Lower is better.
+**No measure of a demonstration holds across three takes.** Seven were tried. The spread
+is how far apart the three takes land, as a percentage of their own average, so lower is
+better. The worst column is the worst of the four tasks.
 
-| Task | Box diagonal | Net displacement |
-| --- | --- | --- |
-| grip | 3% | 130% |
-| pour | 14% | 99% |
-| scoop | 66% | 111% |
-| pick | 40% | 32% |
+| Measure | scoop | pour | pick | grip | worst |
+| --- | --- | --- | --- | --- | --- |
+| How long it lasted | 14% | 26% | 43% | 33% | 43% |
+| Total turn | 51% | 29% | 46% | 49% | 51% |
+| Box diagonal | 66% | 14% | 40% | 3% | 66% |
+| Path length | 28% | 36% | 79% | 35% | 79% |
+| Height range | 110% | 41% | 67% | 8% | 110% |
+| Largest turn | 111% | 25% | 48% | 44% | 111% |
+| Net displacement | 111% | 99% | 32% | 130% | 130% |
 
-Net displacement is the wrong measure for a whole demonstration, since picking a spoon up
-and putting it back moves it nowhere. The box diagonal survives that. Grip and pour agree
-closely. Scoop and pick do not. Finding one measure that holds for all four tasks is open.
+The measure is not the main problem. Three takes of grip agree to 3 per cent on the box
+diagonal, so when the windows line up the measurement is steady. The window start is chosen
+by where a usable prompt point exists, which has nothing to do with the phase of the task,
+so three takes can be cut at a stir, a lift and a carry. The two tasks whose windows start
+furthest apart inside their grip, scoop at 13 points and pick at 10, are the two with the
+worst box diagonal spread.
+
+Some of it is the person. The three pours start within 1 point of each other and still
+spread 14 per cent. Separating real variation from method noise needs takes cut at the same
+phase, which is the next thing to build.
 
 ## Checked against somebody else's labels
 
@@ -104,8 +116,10 @@ the object moves with the hand ought to separate those. It does not, and
 `tools/grip_from_object.py --wander-sweep` is the measurement. The untouched bowl reads
 among the steadiest at every window length from one second to six.
 
-**4. Settle what a demonstration should be measured on.** See the repeatability table
-above. The measure matters more than the window does.
+**4. Cut three takes at the same phase of the task.** See the repeatability table above.
+Seven measures were tried and none holds. The windows are most of the reason. Today a
+window starts wherever a usable prompt point exists. It should start at the same point in
+the action every time.
 
 **5. Build the gaze interface.** A person looks at an object and the system works out which
 object they mean. `tools/gaze_prompt.py` shows the signal is there and applies it to a
