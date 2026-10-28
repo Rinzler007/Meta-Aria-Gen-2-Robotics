@@ -140,14 +140,19 @@ far it has turned about its own axis.
 frames where their labels mark 46.7. Two explanations were tested and the second one is
 right.
 
-It is not that the rule holds on while the hand lingers. Over the frames we over-call, the
-object moves 11.2 cm while the hand moves 11.9, a ratio of 0.97, which is the same ratio as
-on the frames we get right. The object is moving with the hand throughout, which is only
-possible if the mask has slid onto the hand.
+The first explanation is that the rule holds on while the hand lingers beside an object it
+has already let go of. That would show up as the hand moving while the object stays put.
+`tools/check_contact_against_pilot.py` measures both. Over the 41 frames we over-call the
+object gets 8.0 cm from where it started and the wrist gets 8.1 cm, a ratio of 0.99. Over
+the 60 frames where we and their labels agree the object gets 16.0 cm and the wrist 8.8, a
+ratio of 1.81, because an object held at the end of a hand swings further than the wrist
+does. So on the frames we over-call the object is following the wrist exactly, which is
+what happens when the mask has climbed onto the hand.
 
-It is the tracker losing the avocado. The pipeline's own mask area check fires at 64.67 s
-and their labels stop marking contact at 64.57 s, a tenth of a second apart. Measuring only
-up to that point takes the agreement from 67.2 per cent to 85.4.
+It is the tracker losing the avocado. The pipeline's own mask area check fires at frame 41,
+which is 64.67 s, and their labels stop marking contact at 64.57 s, a tenth of a second
+apart. `tools/check_contact_against_pilot.py --stop-at-drift` compares only up to that
+point and the agreement goes from 67.2 per cent to 85.4.
 
 So the contact rule is sound and the fix belongs upstream, in keeping the mask on the
 object. `--stop-at-drift` honours the area check and is off by default, because on our own

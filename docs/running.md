@@ -225,6 +225,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `grip_features.py <pilot>` | Scores every hand shape, to see if a better one exists | no, reads the pilot data |
 | `check_against_pilot.py <pilot>` | Scores the hand shape grip detection | no, reads the pilot data |
 | `check_contact_against_pilot.py` | Scores the object distance contact detection | no, reads the pilot data |
+| `check_contact_against_pilot.py --stop-at-drift` | The same, stopping where the mask drifts | no, reads the pilot data |
 | `check_depth_against_pilot.py` | Scores our stereo depth against Meta's depth maps | no, reads the pilot data |
 
 ## Things that will bite you
