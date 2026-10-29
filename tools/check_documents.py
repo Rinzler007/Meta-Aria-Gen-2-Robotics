@@ -10,8 +10,9 @@ This reads every document and checks four things that can be checked mechanicall
 What it checks. Every `tools/<name>.py` a document names exists. Every tool in `tools/` is
 listed in the table in `docs/running.md`, so nothing in the repository is undocumented.
 Every `outputs/<file>` a document names exists, leaving out the ones written with a
-`<name>` placeholder. And every flag a document shows beside a tool appears in that tool's
-own `--help`.
+`<name>` placeholder. Every kind of committed output is named in a document, so nothing
+lands in `outputs/` that a reader cannot look up. And every flag a document shows beside a
+tool appears in that tool's own `--help`.
 
 What it cannot check. Whether a number in a document matches what the tool prints. That
 still needs somebody to run the tool and read it, which is why the numbers in
@@ -49,7 +50,24 @@ for p, t in text.items():
         if not (REPO/"outputs"/m).exists():
             problems.append(f"{p.name}: names outputs/{m} which does not exist")
 
-# 4. every flag a document shows must appear in that tool's --help
+# 4. every kind of committed output must be named in a document. A file nobody can look up
+#    is a file nobody will trust, and the per recording ones all carry a name of the same
+#    shape, so they collapse to one entry each.
+committed = subprocess.run(["git", "ls-files", "outputs/"], cwd=REPO,
+                           capture_output=True, text=True).stdout.splitlines()
+kinds = set()
+for f in committed:
+    base = Path(f).name
+    base = re.sub(r"^object_.+?_(?=(trajectory|clouds|pose|cloud|model|view))",
+                  "object_<name>_", base)
+    base = re.sub(r"^(contact_vs_pilot)_.+?\.csv$", r"\1_<name>.csv", base)
+    kinds.add(base)
+for k in sorted(kinds):
+    stem = k.replace("object_<name>_", "").replace("_<name>", "").rsplit(".", 1)[0]
+    if stem not in alltext and k not in alltext:
+        problems.append(f"no document names the committed output outputs/{k}")
+
+# 5. every flag a document shows must appear in that tool's --help
 # The tools are asked for their own help with whatever interpreter is running us,
 # so this works inside the virtual environment and outside it alike.
 VENV = sys.executable

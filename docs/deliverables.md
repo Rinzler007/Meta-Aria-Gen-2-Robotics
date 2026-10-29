@@ -196,6 +196,30 @@ The first three are the right sizes for those objects. The bowl barely changes, 
 never moves, so its stack was already the object. The jugs are two to three times too wide,
 which `docs/status.md` explains.
 
+## Everything else in outputs/
+
+The files above are written once per recording. These are written once for the whole set.
+They are the measurements and the checks that stand behind the deliverables.
+
+| File | What it holds | Written by |
+| --- | --- | --- |
+| `object_summary.csv`, `.png` | Every run in one table and one figure | `object_summary.py` |
+| `object_head_motion.csv` | How far the glasses moved during each window | `object_head_motion.py` |
+| `grasp_intervals.csv`, `.png` | When the hand closed on something, from its shape | `grasp_intervals.py` |
+| `grip_from_object.csv` | When the hand touched the object, from the distance | `grip_from_object.py` |
+| `grip_features.csv` | Every hand shape scored, to show none does better | `grip_features.py` |
+| `repeatability.csv` | Whether three takes agree over the whole window | `repeatability.py` |
+| `repeatability_phase.csv` | The same over the same share of every grip | `repeatability.py --phase` |
+| `repeatability.png` | Those two side by side, three dots per task | `repeatability.py --figure` |
+| `proposed_prompts.csv` | Where the rule puts the prompt, with whether it lands | `propose_prompt.py` |
+| `proposed_prompts_phase.csv` | The same at the phase aligned window start | `propose_prompt.py --phase` |
+| `room_frame_bowl.png` | The still bowl in both frames, on one scale | `check_room_frame.py --figure` |
+| `se3_formula.png` | Every column of the pose file beside the matrix it came from | `render_pose.py --formula` |
+| `contact_vs_pilot_<name>.csv` | Our contact against Meta's labels, frame by frame | `check_contact_against_pilot.py` |
+| `depth_vs_pilot.csv` | Our stereo depth against Meta's depth maps | `check_depth_against_pilot.py` |
+| `wrist_world_frame_summary.csv`, `.png` | The hand measured across all twelve recordings | `wrist_world_frame.ipynb` |
+| `wrist_scoop_01_device_vs_room.png` | One hand path drawn in both frames | `wrist_world_frame.ipynb` |
+
 ## Two warnings about using this data
 
 **Do not use path length.** Adding up the distance between consecutive frames measures how
