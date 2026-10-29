@@ -128,6 +128,16 @@ reference/hot3d/
 # because those are ours alone.
 reports/*.pptx
 
+# The three moment version of the pose stills. The committed six moment picture is the one
+# the documents point at. These hold the same recording cut into fewer, larger panels,
+# because that is what a slide needs, and the deck carries its own copy of whichever one it
+# uses. Rebuilding one needs the recording, so this is not quite the row figures below, and
+# carrying thirteen of them is still 4.9 MB of something nothing in here refers to.
+#
+#     python3 tools/animate_pose.py --still --moments 3 --smooth 9 pour_02
+#
+outputs/*_pose_moments_3.png
+
 # The row versions of the figures. They hold the same four panels as the committed grid
 # figure, laid out as a wide strip because that is the shape a slide leaves under the text.
 # Only whichever recording goes on a slide needs one. The --row flag rebuilds any of them from
