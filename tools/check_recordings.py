@@ -342,13 +342,17 @@ def manifest(repo, dest):
     # The Drive links live in their own file so that a link can be added or corrected
     # without touching this code, so the slide table and this manifest read the same
     # list. A recording with no link gets an empty cell. A broken link would be worse.
-    links = {}
+    links, pose_links = {}, {}
     link_file = rec_dir.parent / "tools" / "video_links.csv"
     if link_file.exists():
-        links = {r["recording"]: r["url"] for r in csv.DictReader(link_file.open())}
+        # Two links per recording. One plays the clip on its own and the other plays it
+        # beside the object's axes turning, which is what `tools/animate_pose.py` writes.
+        rows_in = list(csv.DictReader(link_file.open()))
+        links = {r["recording"]: r["url"] for r in rows_in}
+        pose_links = {r["recording"]: r.get("pose_url", "") for r in rows_in}
 
     table = [["Recording", "Task", "Duration", "Acting hand", "Hand tracking",
-              "Pose", "Head", "Status", "Video"]]
+              "Pose", "Head", "Status", "Video", "Pose video"]]
 
     notes = []
     for f in files:
@@ -389,9 +393,11 @@ def manifest(repo, dest):
             status = "usable" if not problems else "check: " + "; ".join(problems)
 
         url = links.get(stem, "")
+        pose_url = pose_links.get(stem, "")
         table.append([f"`{f.name}`", task, f"{m['duration_s']:.1f} s", a or "-",
                       hand_txt, pose_txt, head_txt, status,
-                      f"[watch]({url})" if url else "-"])
+                      f"[watch]({url})" if url else "-",
+                      f"[watch]({pose_url})" if pose_url else "-"])
         print(f"  measured {f.name}")
 
     # Each column is as wide as its widest cell, so every pipe lines up down the page.
@@ -429,8 +435,10 @@ def manifest(repo, dest):
         "bench from walking across a room and that matters because a wrist path spanning "
         "metres is the wearer walking about. Reaching never spans that far.",
         "",
-        "**Video** links the mp4 export on Drive. The links come from "
-        "`tools/video_links.csv`, which is also what the weekly slides read.",
+        "**Video** links the mp4 export on Drive. **Pose video** links the same clip "
+        "playing beside the object's own axes turning, which `tools/animate_pose.py` "
+        "writes. Both come from `tools/video_links.csv`, which is also what the weekly "
+        "slides read.",
         "",
     ]
 
