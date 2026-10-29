@@ -38,7 +38,6 @@ from pathlib import Path
 
 import numpy as np
 from pycocotools import mask as cocomask
-from scipy.spatial import cKDTree
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))

@@ -26,7 +26,7 @@ import numpy as np
 import cv2
 
 from projectaria_tools.core import data_provider
-from projectaria_tools.core.sensor_data import TimeDomain, TimeQueryOptions
+from projectaria_tools.core.sensor_data import TimeDomain
 
 # The twelve usable October recordings. grip_03 is left out because the device never
 # tracked the hand holding the spoon in it, which `docs/recordings.md` explains.

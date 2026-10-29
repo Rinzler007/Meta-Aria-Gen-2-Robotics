@@ -18,7 +18,6 @@ It runs on a fresh clone with no recordings, because the npz files are committed
 
 import argparse
 import re
-import sys
 from pathlib import Path
 
 import numpy as np

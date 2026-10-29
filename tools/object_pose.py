@@ -54,7 +54,6 @@ fixed offset too and passes the same test.
 
 import argparse
 import csv
-import re
 from pathlib import Path
 
 import numpy as np

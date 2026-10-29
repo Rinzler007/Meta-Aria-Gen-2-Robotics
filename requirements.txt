@@ -28,6 +28,16 @@ numpy==2.5.3
 pandas==3.0.5
 matplotlib==3.11.2
 
+# Nearest neighbour searches and the smoothing filter. cKDTree is what matches one frame's
+# surface onto the next in the model fitting and what measures hand to object distance, and
+# savgol_filter is what calms the line in the pose videos.
+scipy==1.17.1
+
+# Reading frames back out of an mp4, which tools/check_tracking.py does to draw the tracked
+# outline on them. The ffmpeg half is a separate package and imageio is useless without it.
+imageio==2.37.4
+imageio-ffmpeg==0.6.0
+
 # We use Pillow to write the exported frames out as jpegs.
 pillow==11.3.0
 

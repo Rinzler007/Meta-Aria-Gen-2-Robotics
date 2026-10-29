@@ -34,7 +34,7 @@ import matplotlib.pyplot as plt
 
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import (
-    TimeDomain, TimeQueryOptions, VioStatus, TrackingQuality)
+    TimeDomain, TimeQueryOptions)
 
 
 # A held object sits in this band for our recordings. The spoon lands near 5,000 and the
