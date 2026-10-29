@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Ask whether the shape of a hand can tell you that the hand is holding something.
 
-Why ask. Our grip detection reads one number off the 21 hand landmarks, the flatness, and
-splits each recording into holding and not holding. It agrees with our own twelve
+Why ask. Our grip detection reads one number off the 21 hand landmarks, the flatness.
+It splits each recording into holding and not holding. It agrees with our own twelve
 recordings 91 per cent of the time. On somebody else's recording it scores 46.9 per cent,
 which is guessing. See `tools/check_against_pilot.py` for that result.
 

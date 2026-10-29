@@ -223,7 +223,7 @@ They are the measurements and the checks that stand behind the deliverables.
 ## Two warnings about using this data
 
 **Do not use path length.** Adding up the distance between consecutive frames measures how
-steady the object's centre is, not how far the object went. A spoon's centre moves about
+steady the object's centre is. It does not measure how far the object went. A spoon's centre moves about
 0.2 cm between frames and a translucent jug's about 1.9 cm, so the jug totals 287 cm while
 staying inside a 21 cm box. Net displacement and the box diagonal use only positions, so
 neither accumulates this.

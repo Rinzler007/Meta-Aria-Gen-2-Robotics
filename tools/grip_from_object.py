@@ -81,8 +81,8 @@ MIN_HOLD_S = 0.3
 # wander is reported and takes no part in the decision, for the reason given above.
 WANDER_S = 1.0
 
-# The pipeline's own drift check. A mask more than this many times its opening size, or
-# less than the reciprocal, is no longer describing the object it started on. These are the
+# The pipeline's own drift check. A mask grown past this many times its opening size is no
+# longer describing the object it started on. Neither is one shrunk below the reciprocal. These are the
 # numbers the notebook uses, repeated here so the two agree.
 DRIFT_HIGH, DRIFT_LOW = 2.5, 0.5
 

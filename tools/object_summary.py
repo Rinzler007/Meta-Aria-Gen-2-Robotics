@@ -148,8 +148,8 @@ def main():
     png = OUT / "object_summary.png"
     fig.savefig(png, dpi=150)
 
-    # Print the table so a run of this script is also a readable report, not only two
-    # files appearing in outputs/.
+    # Print the table so a run of this script is also a readable report. Two files
+    # appearing in outputs/ on their own would not be.
     print(f"{'recording':<12} {'frames':>6} {'points':>9} {'net dev':>8} {'net room':>9} "
           f"{'diag dev':>9} {'diag room':>10} {'ratio':>6} {'head':>6}")
     for r in rows:

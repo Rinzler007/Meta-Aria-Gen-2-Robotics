@@ -3,7 +3,7 @@
 
 Why a second external check. The first grip detection read the shape of the hand and scored
 46.9 per cent on Meta's `cook_0`, which is guessing. `tools/grip_features.py` shows that no
-hand shape does better there, so the signal had to come from somewhere else, and
+hand shape does better there, so the signal had to come from somewhere else.
 `tools/grip_from_object.py` takes it from the distance between the hand and the object the
 pipeline is tracking. That change has to be scored outside our own lab too or it is the
 same mistake again.
@@ -199,10 +199,10 @@ def main():
     print(f"we say contact over   : {fmt(ours_spans)}")
 
     # Why do we over-call ? Two stories fit the percentages above and they need separating.
-    # Either the rule holds on while the hand lingers beside an object it has let go of, or
-    # our mask has slid off the object and onto the hand. The two look different in the
-    # movement: a lingering hand moves while the object stays put, and a mask that has
-    # climbed onto the hand makes the object follow the hand exactly.
+    # One is that the rule holds on while the hand lingers beside an object it has let go
+    # of. The other is that our mask has slid off the object and onto the hand. The two look different in the
+    # movement: a lingering hand moves while the object stays put. A mask
+    # that has climbed onto the hand makes the object follow the hand exactly.
     room = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                      for r in rows])
     hand_t = np.array([h[0] for h in hands])
@@ -232,7 +232,7 @@ def main():
         from one end of a run to the other does not. `docs/deliverables.md` warns about
         exactly this.
 
-        Both sides are measured over the same runs, and a run is dropped when the nearer
+        Both sides are measured over the same runs. A run is dropped when the nearer
         hand changes inside it, since the distance between a left wrist and a right wrist is
         not a movement either of them made.
         """

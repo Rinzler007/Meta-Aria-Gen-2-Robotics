@@ -217,8 +217,8 @@ def check(labels):
                                    float(np.abs(back_R - np.eye(3)).max()),
                                    float(np.abs(back_t).max()))
 
-        # Composition. The movement from frame a to frame b is T(a) inverse times T(b), and
-        # going a to b then b to c has to equal going a to c. This is the property that lets
+        # Composition. The movement from frame a to frame b is T(a) inverse times T(b).
+        # Going a to b then b to c has to equal going a to c. This is the property that lets
         # poses chain at all, so it is worth testing on the real matrices.
         if len(mats) >= 3:
             for _ in range(20):
@@ -238,8 +238,8 @@ def check(labels):
         # Conjugation preserves the angle. This is the argument the whole pose rests on.
         # While the object is gripped it sits at some fixed offset X from the wrist that
         # nobody knows, so the object's movement is X inverse times the wrist's movement
-        # times X. Conjugating leaves the trace alone, so it leaves the angle alone, and
-        # the object therefore turns by exactly the same angle as the wrist however X is
+        # times X. Conjugating leaves the trace alone, so it leaves the angle alone.
+        # The object therefore turns by exactly the same angle as the wrist however X is
         # chosen. That is what makes the wrist's rotation worth reporting as the object's.
         for R, t, deg, _ in mats:
             worst["conjugation"] = max(worst["conjugation"],

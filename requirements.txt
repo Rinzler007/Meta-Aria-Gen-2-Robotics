@@ -1,6 +1,5 @@
 # These are the versions that were actually installed in the environment the four
-# notebooks were run in. We read them out of pip list rather than writing down what
-# we thought they ought to be, so every pin below is a version that has really
+# notebooks were run in. Each pin was read out of pip list, so every pin below is a version that has really
 # worked on this pipeline.
 
 # The Aria reader. This is what opens a .vrs file, hands us the sensor streams and
@@ -29,7 +28,7 @@ pandas==3.0.5
 matplotlib==3.11.2
 
 # Nearest neighbour searches and the smoothing filter. cKDTree is what matches one frame's
-# surface onto the next in the model fitting and what measures hand to object distance, and
+# surface onto the next in the model fitting and what measures hand to object distance.
 # savgol_filter is what calms the line in the pose videos.
 scipy==1.17.1
 

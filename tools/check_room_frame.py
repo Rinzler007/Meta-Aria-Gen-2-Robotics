@@ -14,12 +14,12 @@ bowl in `scoop_01` is never touched, so every centimetre it appears to move is e
 **The conversion works and it is not complete.** Seen from the glasses the bowl wanders
 2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to 0.85 cm and
 6.1 cm, so most of the head is gone. The typical frame, which is the median, is out by
-0.69 cm, and that is the error bar this project quotes on every object position. What is
+0.69 cm. That is the error bar this project quotes on every object position. What is
 left still follows the head, correlating +0.85 with how far the head has moved. A
 conversion that had removed the head entirely would leave something that does not care
 where the head is.
 
-**What is left is a real position error, not a trick of the averaging.** The object's
+**What is left is a real position error. It is not a trick of the averaging.** The object's
 position is the centre of whatever points stereo recovered that frame. A different part of
 the bowl is visible from each angle, so that centre moves even when nothing else does.
 That could have explained all of it. It does not. Sliding one frame's surface onto the next
@@ -80,7 +80,7 @@ def draw(label, dev, room, typical, box):
     # of reference is a different number and only the spread is being compared.
     a = (dev[:, :2] - np.median(dev, 0)[:2]) * 100
     b = (room[:, :2] - np.median(room, 0)[:2]) * 100
-    # One scale for both panels, or the small wander would be blown up to look like the
+    # One scale for both panels. On two scales the small wander would be blown up to look like the
     # large one and the picture would say the opposite of what the numbers say.
     lim = max(np.abs(a).max(), np.abs(b).max()) * 1.1
 

@@ -21,7 +21,7 @@ inside the camera frame: our points go back to the device frame using the same t
 the pipeline used to leave it, which cancels exactly, then into the camera with the fixed
 calibration. Nothing time varying enters.
 
-**Their depth is range along the ray, not depth along z.** That is not written down
+**Their depth is range along the ray. It is not depth along z.** That is not written down
 anywhere we could find. It shows up as an error that grows with distance from the centre of
 the image, reaching 9 cm at the edge against 0.4 cm in the middle, which is exactly the
 `sqrt(1 + (r/f)^2)` you would expect. Comparing our range against theirs flattens it.

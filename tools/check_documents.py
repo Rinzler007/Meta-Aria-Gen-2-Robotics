@@ -51,7 +51,7 @@ for p, t in text.items():
             problems.append(f"{p.name}: names outputs/{m} which does not exist")
 
 # 4. every kind of committed output must be named in a document. A file nobody can look up
-#    is a file nobody will trust, and the per recording ones all carry a name of the same
+#    is a file nobody will trust. The per recording ones all carry a name of the same
 #    shape, so they collapse to one entry each.
 committed = subprocess.run(["git", "ls-files", "outputs/"], cwd=REPO,
                            capture_output=True, text=True).stdout.splitlines()

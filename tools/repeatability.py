@@ -17,7 +17,7 @@ takes of a task.
 three takes. Net displacement is the worst, because somebody who picks a spoon up and puts
 it back has moved it nowhere, so the number collapses towards zero and its spread blows up.
 
-**Most of the disagreement is the windows, not the measures.** The window start is chosen
+**Most of the disagreement is the windows. The measures are not the main problem.** The window start is chosen
 by where a usable prompt point exists, which has nothing to do with the phase of the task,
 so three takes can be cut at a stir, a lift and a carry. Every one of the twelve covers
 21 to 84 per cent of its own grip, so that common stretch can be compared directly.
@@ -208,7 +208,7 @@ def main():
     args = ap.parse_args()
 
     # The picture is the whole point of the comparison, so it needs both runs at once and
-    # it does its own work rather than reading whichever csv happens to be on disk.
+    # it does its own work. Reading whichever csv is on disk would not do.
     if args.figure:
         return draw(args.phase or (21.0, 84.0))
     g = grips() if args.phase else {}

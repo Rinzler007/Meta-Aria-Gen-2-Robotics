@@ -188,8 +188,8 @@ def main():
         # gaze point asks how far along that line the object actually is.
         if hj is not None and abs(hand_t[hj] - t) <= MATCH_S:
             # The hand-only rule that `tools/prompt_rule.py` found to be the best of its
-            # kind, scored here as well. It is the number the gaze rules have to beat, and
-            # scoring it on these exact frames is the only way the comparison is fair. The
+            # kind, scored here as well. It is the number the gaze rules have to beat.
+            # Scoring it on these exact frames is the only way the comparison is fair. The
             # two tools match different frames, since this one also needs a gaze sample, so
             # quoting the other tool's figure would be comparing two different sets.
             lm = hand_lm[hj]

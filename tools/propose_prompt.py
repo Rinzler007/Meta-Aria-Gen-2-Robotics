@@ -35,13 +35,13 @@ to say about a container being held.
 
 **Why `--phase` is here.** `tools/repeatability.py` showed that three takes of a task agree
 far better when every take is cut to the same share of its own grip. Doing that inside the
-pipeline means the window start moves, and the window start is where the prompt has to be
+pipeline means the window start moves. The window start is where the prompt has to be
 findable. So the two constraints were written down as fighting each other. This flag asks
 `tools/auto_window.py` for the phase aligned start and runs the proposal there.
 
 **What it costs.** Over the same twelve windows the hand chosen start lands on the right
-object 9 times and the phase aligned start lands on it 7. Three windows lose their prompt,
-`scoop_02`, `pour_02` and `grip_01`, and `pour_03` gains one. So phase alignment costs two
+object 9 times and the phase aligned start lands on it 7. Three windows lose their prompt:
+`scoop_02`, `pour_02` and `grip_01`. One gains it, `pour_03`. So phase alignment costs two
 windows out of twelve, which is the price of comparing three takes over the same stretch of
 the action.
 
@@ -200,7 +200,7 @@ def on_object(label, row, px, t_s=None):
     """Does the proposed pixel land inside the mask the typed coordinate produced ?
 
     The pipeline caches the masks it propagated through each window, one per frame. The
-    frame at `t_s` holds the object as the tracker had it at that moment, and that mask is
+    frame at `t_s` holds the object as the tracker had it at that moment. That mask is
     the closest thing our own recordings have to a correct answer, since a person looked at
     this object and chose it.
 
@@ -210,8 +210,8 @@ def on_object(label, row, px, t_s=None):
     first frame would ask whether a pixel lands on an object that has since left the spot.
     We find the frame at that moment and use its mask.
 
-    Returns "yes" or "no". An empty string comes back when the window has never been run, or
-    when the moment asked about falls outside it, which is the honest answer in both cases.
+    Returns "yes" or "no". An empty string comes back when the window has never been run. The same
+    answer covers a moment that falls outside it, which is honest in both cases.
     """
     start_s = float(row["start_s"])
     duration_s = float(row.get("duration_s") or 4.0)
@@ -240,8 +240,8 @@ def on_object(label, row, px, t_s=None):
         tr = [(float(r["time_s"]), int(r["frame"])) for r in csv.DictReader(traj.open())]
         times = np.array([a for a, _ in tr])
         j = int(np.argmin(np.abs(times - t_s)))
-        # A moment more than a frame away from anything tracked is outside this window, and
-        # the nearest mask would then describe a different part of the action entirely.
+        # A moment more than a frame away from anything tracked is outside this window.
+        # The nearest mask would then describe a different part of the action entirely.
         if abs(times[j] - t_s) > 0.05:
             return ""
         key = f"m{tr[j][1]:04d}"
