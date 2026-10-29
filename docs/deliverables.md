@@ -61,16 +61,17 @@ chose when the session started, from wherever the wearer happened to be facing, 
 left and right, look at the graph beside it. The line climbs an axis labelled y.
 
 `tools/view_frame.py` turns the room about the vertical until the axes face the way the
-wearer was facing when the window opened. It writes `object_<name>_view.csv`.
+wearer was facing when the window opened. It writes `object_<name>_view.csv`. The axes keep
+the names x, y and z. What changes is that they now point somewhere a person can name.
 
 | Column | Meaning |
 | --- | --- |
 | `frame`, `time_s` | Which frame it is and when it happened |
-| `right_cm` | Across the body, the direction an arm sweeps in |
-| `forward_cm` | Away from the wearer, towards whatever they are working on |
-| `up_cm` | Against gravity |
+| `x_cm` | Across the body to the wearer's right, the direction an arm sweeps in |
+| `y_cm` | Away from the wearer, towards whatever they are working on |
+| `z_cm` | Against gravity |
 | `turned_deg` | How far the object has turned, which this does not change |
-| `axis_right`, `axis_forward`, `axis_up` | The axis it turned about, in these same directions |
+| `axis_x`, `axis_y`, `axis_z` | The axis it turned about, in these same directions |
 
 All three are measured from the object's position in the window's first frame. Only the
 two horizontal axes move and only by a turn about the vertical, so no distance and no angle
@@ -78,7 +79,7 @@ is different from the trajectory file. The axes acquire names.
 
 The three takes of the grip task are one spoon carried across a table three times. In room
 coordinates their travel lands on whichever axis the odometry picked. Here all three put it
-on `right_cm`, at 31.4, 32.0 and 31.3 cm.
+on `x_cm`, at 31.4, 32.0 and 31.3 cm.
 
 ## The point clouds
 

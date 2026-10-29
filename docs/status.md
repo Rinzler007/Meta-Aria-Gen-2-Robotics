@@ -183,14 +183,41 @@ be switched over.
 Two things about the moving graph beside each recording were raised and both turned out to
 be real.
 
+**The jug is the worst object we have and it is the glass that does it.** The line beside a
+pouring clip wanders far more than any other. The cause is measurable. In a single frame the
+points recovered inside the jug's outline span 43 to 45 cm, where a jug is about 20 cm tall.
+They are spread over 30 cm of depth. Every other object comes out at 10 to 18 cm, which
+is its real size. The jug is transparent, so the stereo matches through it and brings back
+the rim, the cereal inside, the table seen through the walls and the table around it. The
+reported position is the average of that mixture. The mixture changes every frame, so
+the centre jumps 1.4 to 2.3 cm against 0.4 to 1.0 for everything else.
+
+Three ways of repairing it afterwards were tried and all three are worse.
+
+| What was tried | What happened |
+| --- | --- |
+| A median or trimmed centre in place of the mean | Worse. `pour_03` goes from 2.25 cm to 3.56 |
+| Keeping only points near the front surface | Fixes the size, 43 cm to 20. The jump rises to 2.63 cm |
+| Matching each frame's surface onto the next | Much worse. It drifts, ending 249 cm out on `scoop_01` |
+
+The gate is the interesting one. Cutting to the near face does recover the jug's real size and
+it takes the pooled model from 47 to 41 cm, so the stray points really are behind the jug. The
+jump still rises, because what is left is a thin sliver of a transparent surface whose
+membership changes from frame to frame. Picking a better average of these points cannot work.
+The points themselves are wrong. Fixing that means depth that does not see through glass.
+
+Smoothing helps the picture. Over 9 frames the pour jump falls from 1.45, 1.39 and 2.25 cm to
+0.62, 0.59 and 0.92, keeping 95 to 97 per cent of the box. The pours stay the noisiest of the
+four tasks by about half again.
+
 **The axes had no meaning.** The room frame's vertical is gravity, which we checked by
 watching one device axis hold to it across a whole recording with a spread of 0.012. The
 two horizontal axes are whatever the odometry picked when the session started, from
 wherever the wearer was facing. So an arm sweeping left and right lands on `world_x` in one
 recording and `world_y` in the next. A viewer comparing the graph with the video has
 nothing to check it against. `tools/view_frame.py` turns the room about the vertical to
-face the way the wearer was facing when the window opened, which names the axes right,
-forward and up. The three grip takes are one spoon carried across a table three times.
+face the way the wearer was facing when the window opened, which points x to the
+wearer's right, y away from them and z up. The three grip takes are one spoon carried across a table three times.
 All three now put that travel on `right`, at 31.4, 32.0 and 31.3 cm. Nothing measured
 changes, since a turn about the vertical leaves every distance alone and conjugating the
 rotation leaves every angle alone, which was checked at 6e-13 degrees.

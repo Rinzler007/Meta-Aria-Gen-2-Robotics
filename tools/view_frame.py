@@ -10,9 +10,12 @@ climbs the axis labelled y. Nothing is wrong with the measurement. The label is 
 What this does about it. It turns the room about the vertical until the axes line up with
 the way the wearer was facing when the window opened.
 
-    right    across the body, the direction the arm sweeps in
-    forward  away from the wearer, towards whatever they are working on
-    up       against gravity
+    x  across the body, to the wearer's right, the direction an arm sweeps in
+    y  away from the wearer, towards whatever they are working on
+    z  against gravity
+
+They keep the ordinary names x, y and z. What changes is that they now point somewhere a
+person can name, so x means the same direction in every recording.
 
 Only the horizontal pair moves and only by a turn about the vertical, so nothing measured
 changes. Distances are the same, the turn angle is the same, the shape of the path is the
@@ -24,8 +27,8 @@ same. The axes simply acquire names.
 
 **Does it work ?** The three takes of the grip task are one spoon carried across a table
 three times. In room coordinates their travel lands on whichever axis the odometry chose.
-In this frame all three put it on `right`, at 31.4, 32.0 and 31.3 cm. Three takes of one
-action agreeing to within a centimetre is the check that the names mean something.
+In this frame all three put it on `x`, at 31.4, 32.0 and 31.3 cm. Three takes of one action
+agreeing to within a centimetre is the check that the axes now mean something.
 
 **About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because the
 object's position is the centre of whatever patch of surface the stereo recovered that frame
@@ -166,17 +169,17 @@ def run_one(label, row, window):
             rot[r["frame"]] = R @ M @ R.T
 
     dest = OUT / f"object_{label}_view.csv"
-    fields = ["frame", "time_s", "right_cm", "forward_cm", "up_cm", "turned_deg",
-              "axis_right", "axis_forward", "axis_up"]
+    fields = ["frame", "time_s", "x_cm", "y_cm", "z_cm", "turned_deg",
+              "axis_x", "axis_y", "axis_z"]
     with dest.open("w", newline="") as fh:
         wr = csv.DictWriter(fh, fieldnames=fields)
         wr.writeheader()
         for i, r in enumerate(rows):
             out = {"frame": r["frame"], "time_s": r["time_s"],
-                   "right_cm": f"{v[i][0] * 100:.2f}",
-                   "forward_cm": f"{v[i][1] * 100:.2f}",
-                   "up_cm": f"{v[i][2] * 100:.2f}",
-                   "turned_deg": "", "axis_right": "", "axis_forward": "", "axis_up": ""}
+                   "x_cm": f"{v[i][0] * 100:.2f}",
+                   "y_cm": f"{v[i][1] * 100:.2f}",
+                   "z_cm": f"{v[i][2] * 100:.2f}",
+                   "turned_deg": "", "axis_x": "", "axis_y": "", "axis_z": ""}
             M = rot.get(r["frame"])
             if M is not None:
                 deg = turn_degrees(M)
@@ -188,7 +191,7 @@ def run_one(label, row, window):
                     n = np.linalg.norm(a)
                     if n > 1e-9:
                         a = a / n
-                        out["axis_right"], out["axis_forward"], out["axis_up"] = (
+                        out["axis_x"], out["axis_y"], out["axis_z"] = (
                             f"{a[0]:.4f}", f"{a[1]:.4f}", f"{a[2]:.4f}")
             wr.writerow(out)
     rng = np.ptp(v, axis=0) * 100
@@ -204,7 +207,8 @@ def main():
     args = ap.parse_args()
 
     done = []
-    print(f"{'recording':<16} {'right':>8} {'forward':>9} {'up':>8}   the way it mostly went")
+    print(f"{'recording':<16} {'x, right':>9} {'y, forward':>11} {'z, up':>7}   "
+          f"the way it mostly went")
     for r in csv.DictReader(RUNS.open()):
         label = r.get("label") or r["recording"]
         if args.only and label not in args.only:
@@ -215,7 +219,7 @@ def main():
             continue
         a, b, c = got["range"]
         which = ["right and left", "forward and back", "up and down"][int(np.argmax(got["range"]))]
-        print(f"{label:<16} {a:7.1f}cm {b:8.1f}cm {c:7.1f}cm   {which}")
+        print(f"{label:<16} {a:8.1f}cm {b:10.1f}cm {c:6.1f}cm   {which}")
         done.append(got)
 
     if not done:

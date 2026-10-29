@@ -163,7 +163,7 @@ def draw_frame(ax3d, tx, pR, k, lims, names):
     # Looking along the wearer's forward direction, from a little above it and a little to
     # one side. Then right on the screen is right in the room, so an arm sweeping across the
     # video sweeps across the box the same way. Why not look straight down the forward axis ?
-    # Because forward would then point into the screen and vanish, and forward is the
+    # Because forward would then point into the screen and vanish. Forward is the
     # direction the object mostly travels in for `pour_01` and `pick_03`. Fifteen degrees
     # off is enough to bring it back without tipping right off the horizontal.
     ax3d.view_init(elev=20, azim=-75)
@@ -183,11 +183,12 @@ def equal_limits(tx):
     return [(c - half, c + half) for c in centre]
 
 
-# What the three directions are called in each of the two frames. The wearer's frame has
-# names a viewer of the video can check. The odometry's own axes have none, so they keep
-# their letters.
-VIEW_NAMES = ("right (cm)", "forward (cm)", "up (cm)")
-ROOM_NAMES = ("x (cm)", "y (cm)", "z (cm)")
+# The axes are called x, y and z in both frames, since those are the names anybody expects
+# on a graph. What differs is where they point. In the wearer's frame x is to their right,
+# y is away from them and z is up. That holds in every recording. In the odometry's own
+# frame only z means anything. The other two point wherever the session happened to
+# start. The subtitle under each picture says which of the two it is.
+AXIS_NAMES = ("x (cm)", "y (cm)", "z (cm)")
 
 
 def animate(label, recording, dest, start_s=None, room=False, window=0):
@@ -195,7 +196,7 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
     if got is None:
         return None
     vrs, tt, tx, pR, deg = got
-    names = ROOM_NAMES if room else VIEW_NAMES
+    names = AXIS_NAMES
 
     provider = data_provider.create_vrs_data_provider(str(vrs))
     rgb = provider.get_stream_id_from_label("camera-rgb")
@@ -214,7 +215,9 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
         rgb, first_ns + int(tt[0] * 1e9), TimeDomain.DEVICE_TIME,
         TimeQueryOptions.CLOSEST)[0].to_numpy_array()
     im = ax_img.imshow(f0)
-    title = fig.suptitle("", fontsize=13)
+    title = fig.suptitle("", fontsize=12)
+    frame_note = ("x is to the wearer's right, y is away from them, z is up" if not room
+                  else "x, y and z are the odometry's own axes")
 
     def step(k):
         frame = provider.get_image_data_by_time_ns(
@@ -222,7 +225,8 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
         im.set_data(frame)
         draw_frame(ax_3d, tx, pR, k, lims, names)
-        title.set_text(f"{label}    {tt[k] - tt[0]:5.2f} s    turned {deg[k]:5.1f} degrees")
+        title.set_text(f"{label}    {tt[k] - tt[0]:5.2f} s    turned {deg[k]:5.1f} degrees"
+                       f"\n{frame_note}")
         return ()
 
     VIDEOS.mkdir(exist_ok=True)
@@ -239,7 +243,7 @@ def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
     if got is None:
         return None
     vrs, tt, tx, pR, deg = got
-    names = ROOM_NAMES if room else VIEW_NAMES
+    names = AXIS_NAMES
     provider = data_provider.create_vrs_data_provider(str(vrs))
     rgb = provider.get_stream_id_from_label("camera-rgb")
     first_ns = provider.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
@@ -264,14 +268,14 @@ def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
         ax3d = fig.add_subplot(2, n, n + col + 1, projection="3d")
         draw_frame(ax3d, tx, pR, k, lims, names)
         ax3d.set_title(f"turned {deg[k]:.0f} deg", fontsize=10)
-        # The full words would collide at this size, so the still keeps their initials.
-        short = [n.split()[0][0] for n in names]
-        ax3d.set_xlabel(short[0], fontsize=8); ax3d.set_ylabel(short[1], fontsize=8)
-        ax3d.set_zlabel(short[2], fontsize=8)
+        # The units would collide at this size, so the still keeps the letters alone.
+        ax3d.set_xlabel("x", fontsize=8); ax3d.set_ylabel("y", fontsize=8)
+        ax3d.set_zlabel("z", fontsize=8)
         ax3d.tick_params(labelsize=5)
 
-    axes_note = ("r is right, f is forward, u is up, from where the wearer was facing"
-                 if not room else "x, y and z are the odometry's own axes")
+    axes_note = ("x is to the wearer's right, y is away from them, z is up"
+                 if not room else "x, y and z are the odometry's own axes, "
+                                  "whose horizontal pair points wherever the session began")
     fig.suptitle(f"{label}:  the recording above, the object's SE(3) pose below. Red, green "
                  f"and blue are the object's own x, y and z.\n{axes_note}", fontsize=11)
     fig.tight_layout()

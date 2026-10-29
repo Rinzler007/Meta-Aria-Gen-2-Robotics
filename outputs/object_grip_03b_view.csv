@@ -1,4 +1,4 @@
-frame,time_s,right_cm,forward_cm,up_cm,turned_deg,axis_right,axis_forward,axis_up
+frame,time_s,x_cm,y_cm,z_cm,turned_deg,axis_x,axis_y,axis_z
 0,4.86,0.00,0.00,0.00,0.00,,,
 1,4.8933,0.30,0.40,0.11,5.23,-0.6567,0.7526,-0.0482
 2,4.9267,0.11,0.30,0.13,8.87,-0.6583,0.7527,-0.0045
