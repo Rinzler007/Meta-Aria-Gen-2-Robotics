@@ -55,8 +55,16 @@ MIN_TAIL = 15
 
 
 def tag_for(label, start_s, duration_s):
-    """The cache name the pipeline builds, so we read the frames it already exported."""
-    return f"{label}_{int(start_s * 10)}_{int(duration_s * 10)}"
+    """The cache name the pipeline built, so we read the frames it already exported.
+
+    Caches made before the window length joined the name are called after the start alone,
+    so we accept either. Returning the one that is actually on disk means a recording run
+    before that change can still be worked on.
+    """
+    full = f"{label}_{int(start_s * 10)}_{int(duration_s * 10)}"
+    if (CACHE / f"masks_{full}.npz").exists():
+        return full
+    return f"{label}_{int(start_s * 10)}"
 
 
 def load_masks(path, H, W):
