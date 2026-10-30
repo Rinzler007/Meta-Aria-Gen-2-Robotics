@@ -58,6 +58,7 @@ sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 
 import object_model as om
+from shared import kabsch, width_cm
 
 # How many rounds of fitting each frame gets. The wrist already puts the frame within about
 # twenty degrees, so this is a correction and not a search and a handful of rounds is
@@ -83,23 +84,6 @@ MIN_POINTS = 30
 # How many times every frame is fitted. One, because more makes it worse, which is measured
 # and explained in the docstring. `--passes` is kept so that result can be reproduced.
 PASSES = 1
-
-
-def kabsch(a, b):
-    """The rotation and translation that best carries points `a` onto points `b`.
-
-    This is the closed form least squares answer and it is worth saying why the last step is
-    there. The singular value decomposition gives the best orthogonal matrix and an
-    orthogonal matrix can be a reflection as well as a rotation. A reflection would fit a
-    mirrored copy of the object onto itself and score beautifully while being physically
-    impossible, so when the determinant comes out negative we flip the smallest singular
-    direction, which is the cheapest correction that lands back on a true rotation.
-    """
-    ca, cb = a.mean(axis=0), b.mean(axis=0)
-    U, _S, Vt = np.linalg.svd((a - ca).T @ (b - cb))
-    d = np.sign(np.linalg.det(Vt.T @ U.T))
-    R = Vt.T @ np.diag([1.0, 1.0, d]) @ U.T
-    return R, cb - R @ ca
 
 
 def fit_to_model(pts, tree, model):
@@ -207,17 +191,6 @@ def refine(name, passes=PASSES):
             break
 
     return wrist_pooled, model, residuals, corrected, widths
-
-
-def width_cm(pts):
-    """How wide a cloud is across the middle 98 per cent, as a diagonal in centimetres.
-
-    Why the middle 98 and not all of it ? Because a single reconstructed point a metre off
-    the object would set the number on its own and the question here is how big the object
-    came out and not how far the worst stray point landed.
-    """
-    lo, hi = np.percentile(pts, [1, 99], axis=0)
-    return float(np.linalg.norm(hi - lo) * 100)
 
 
 def main():

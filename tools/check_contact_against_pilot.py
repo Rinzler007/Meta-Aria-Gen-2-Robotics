@@ -37,12 +37,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from pycocotools import mask as cocomask
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
 import grip_from_object as gfo
+from shared import decode_mask
 
 CONTACT_CATEGORY = 3
 # How much of our object a contact mask has to cover before we accept they are talking
@@ -50,14 +50,6 @@ CONTACT_CATEGORY = 3
 # ours covers the part stereo reconstructed and the camera could see, so a large overlap is
 # not available even when both are right about the same avocado.
 MIN_OVERLAP = 0.10
-
-
-def decode(entry):
-    """Their masks are run length encoded, which `pycocotools` turns back into pixels."""
-    seg = dict(entry["segmentation"])
-    if isinstance(seg["counts"], str):
-        seg["counts"] = seg["counts"].encode()
-    return cocomask.decode(seg)
 
 
 def main():
@@ -149,7 +141,7 @@ def main():
                 # here, since both sides are yes or no per pixel and smoothing a mask would
                 # invent pixels that belong to neither object.
                 for e in contact[label_id[label_t[j]]]:
-                    m = decode(e).astype(bool)
+                    m = decode_mask(e).astype(bool)
                     yi = (np.arange(H) * m.shape[0] // H).clip(0, m.shape[0] - 1)
                     xi = (np.arange(W) * m.shape[1] // W).clip(0, m.shape[1] - 1)
                     big = m[np.ix_(yi, xi)]

@@ -46,24 +46,16 @@ import collections
 import json
 from pathlib import Path
 
+
 import numpy as np
-from pycocotools import mask as cocomask
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.mps import utils as mps_utils
+from shared import decode_mask
 
 HAND_CATEGORY = 1
 CONTACT_CATEGORY = 3
 # A sample has to be this close in time to a labelled frame to be paired with it.
 MATCH_S = 0.05
-
-
-def decode(entry):
-    """Their masks are run length encoded, which `pycocotools` turns back into pixels."""
-    seg = dict(entry["segmentation"])
-    # The counts arrive as text out of JSON and the decoder wants bytes.
-    if isinstance(seg["counts"], str):
-        seg["counts"] = seg["counts"].encode()
-    return cocomask.decode(seg)
 
 
 def main():
@@ -98,7 +90,7 @@ def main():
 
     # Their frames were scaled down before anybody drew on them, so a pixel projected at the
     # camera's own size has to be scaled the same way before it can be compared.
-    scale = decode(next(iter(held.values()))[0]).shape[1] / rgb_cal.get_image_size()[0]
+    scale = decode_mask(next(iter(held.values()))[0]).shape[1] / rgb_cal.get_image_size()[0]
 
     def project_device(point):
         """A point in the device frame to a pixel in their label coordinates."""
@@ -155,7 +147,7 @@ def main():
         if abs(gaze_t[gj] - t) > MATCH_S:
             continue
         g = gaze[gj]
-        masks = [decode(e) for e in entries]
+        masks = [decode_mask(e) for e in entries]
         total += 1
 
         # The ceiling, measured the same way `tools/prompt_rule.py` measures it, so the two
@@ -165,7 +157,7 @@ def main():
         if hj is not None and abs(hand_t[hj] - t) <= MATCH_S and img_id in hands_lbl:
             checked += 1
             on_hand += inside(project_device(hand_lm[hj].mean(axis=0)),
-                              [decode(e) for e in hands_lbl[img_id]])
+                              [decode_mask(e) for e in hands_lbl[img_id]])
 
         # The gaze as the tracker reports it, converged point and all. This is the rule that
         # needs no hand at all, which is the one worth having.

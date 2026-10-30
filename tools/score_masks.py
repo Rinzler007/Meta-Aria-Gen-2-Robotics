@@ -41,9 +41,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from pycocotools import mask as cocomask
+from shared import decode_mask, load_masks
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 CACHE = REPO / "cache"
 OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
@@ -59,19 +60,6 @@ MATCH_S = 0.05
 MIN_CHAIN = 0.10
 
 
-def decode(entry):
-    """Their masks are run length encoded, which `pycocotools` turns back into pixels."""
-    seg = dict(entry["segmentation"])
-    if isinstance(seg["counts"], str):
-        seg["counts"] = seg["counts"].encode()
-    return cocomask.decode(seg)
-
-
-def load_masks(path, H, W):
-    z = np.load(path)
-    return [np.unpackbits(z[k])[: H * W].reshape(H, W).astype(bool) for k in sorted(z.files)]
-
-
 def iou(a, b):
     """Pixels both outlines agree on, over pixels either of them claims."""
     union = (a | b).sum()
@@ -84,7 +72,7 @@ def stretch(entry, H, W):
     Nearest neighbour is right here, since both sides are yes or no per pixel and smoothing
     a mask would invent pixels that belong to neither object.
     """
-    m = decode(entry).astype(bool)
+    m = decode_mask(entry).astype(bool)
     yi = (np.arange(H) * m.shape[0] // H).clip(0, m.shape[0] - 1)
     xi = (np.arange(W) * m.shape[1] // W).clip(0, m.shape[1] - 1)
     return m[np.ix_(yi, xi)]

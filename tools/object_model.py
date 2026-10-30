@@ -37,9 +37,13 @@ import csv
 import re
 from pathlib import Path
 
+import sys
+
 import numpy as np
+from shared import width_cm
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 
 
@@ -109,17 +113,6 @@ def build(name):
     if not pooled:
         return None
     return np.vstack(pooled), pt, pR, pp
-
-
-def width_cm(pts):
-    """How wide a cloud is across the middle 98 per cent, as a diagonal in centimetres.
-
-    Why the middle 98 and not all of it ? Because one reconstructed point a metre off the
-    object would set the number on its own and what we want to know is how big the object
-    came out and not how far the worst stray point landed.
-    """
-    lo, hi = np.percentile(pts, [1, 99], axis=0)
-    return float(np.linalg.norm(hi - lo) * 100)
 
 
 def main():

@@ -31,9 +31,10 @@ import collections
 import json
 from pathlib import Path
 
+
 import numpy as np
-from pycocotools import mask as cocomask
 from projectaria_tools.core import data_provider
+from shared import decode_mask
 
 HAND_CATEGORY = 1
 CONTACT_CATEGORY = 3
@@ -57,13 +58,6 @@ def rules(lm):
     for cm in (2, 4):
         out[f"{cm:+d} cm towards the glasses"] = c + towards * (cm / 100)
     return out
-
-
-def decode(entry):
-    seg = dict(entry["segmentation"])
-    if isinstance(seg["counts"], str):
-        seg["counts"] = seg["counts"].encode()
-    return cocomask.decode(seg)
 
 
 def main():
@@ -95,7 +89,7 @@ def main():
 
     # The labels were drawn on frames scaled down from the camera's own size, so a
     # projected pixel is scaled the same way before being compared against them.
-    any_mask = decode(next(iter(held.values()))[0])
+    any_mask = decode_mask(next(iter(held.values()))[0])
     scale = any_mask.shape[1] / rgb_cal.get_image_size()[0]
 
     def project(p_dev):
@@ -132,12 +126,12 @@ def main():
         j = int(np.argmin(np.abs(st - t)))
         if abs(st[j] - t) > MATCH_S:
             continue
-        masks = [decode(e) for e in entries]
+        masks = [decode_mask(e) for e in entries]
         total += 1
         lm = samples[j][1]
         if img_id in hands_lbl:
             checked += 1
-            on_hand += inside(project(lm.mean(axis=0)), [decode(e) for e in hands_lbl[img_id]])
+            on_hand += inside(project(lm.mean(axis=0)), [decode_mask(e) for e in hands_lbl[img_id]])
         for name, pt in rules(lm).items():
             hit[name] += inside(project(pt), masks)
 

@@ -210,6 +210,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `object_pose.py --check` | Verifies those poses are SE(3) and prints the algebra | no |
 | `object_head_motion.py` | How far the glasses moved during each window | yes |
 | `view_frame.py` | The path in the wearer's own axes: right, forward and up | yes |
+| `shared.py` | The few helpers more than one tool needs. Nothing runs it directly | no |
 | `check_room_frame.py` | How much of the head the room conversion actually removes | yes |
 | `check_room_frame.py --figure` | Draws the still bowl's path in both frames, side by side | yes |
 | `object_model.py` | Pools the per frame surfaces into one model of the object | no |

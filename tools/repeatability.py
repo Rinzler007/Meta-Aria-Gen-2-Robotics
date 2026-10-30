@@ -42,14 +42,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from shared import turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
-
-
-def turn_degrees(R):
-    """How far a rotation turns, whatever axis it turns about."""
-    return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
 def measures(label, phase=None, grips=None):

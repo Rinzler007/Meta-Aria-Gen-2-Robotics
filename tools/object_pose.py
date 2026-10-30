@@ -68,12 +68,16 @@ import argparse
 import csv
 from pathlib import Path
 
+import sys
+
 import numpy as np
 
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus, TrackingQuality
+from shared import turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
@@ -87,13 +91,6 @@ WINDOW_S = 4.0
 # both sides. Twelve recordings are where it comes from. Nothing derives it, so treat it as
 # a rule of thumb and look at the number beside it.
 STATIC_CM = 10.0
-
-
-def turn_degrees(R):
-    """How far a rotation turns, whatever axis it turns about."""
-    # The trace of a rotation is 1 + 2 cos(theta). The clip is there because rounding can
-    # push the argument a hair outside the range arccos accepts.
-    return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
 def turn_axis(R):

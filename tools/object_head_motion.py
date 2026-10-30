@@ -21,12 +21,16 @@ import csv
 import re
 from pathlib import Path
 
+import sys
+
 import numpy as np
 
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus, TrackingQuality
+from shared import our_labels
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 
@@ -76,19 +80,6 @@ def head_motion(vrs, t_from, t_to):
         head_path_cm=float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() * 100),
     )
 
-
-
-def our_labels():
-    """The labels this project's own recordings produce, read from tools/object_runs.csv.
-
-    Why filter at all ? Because `outputs/` also holds runs of the pipeline on somebody
-    else's recording, which `tools/pilot_runs.csv` sets up so that the grip detection can
-    be scored against outside labels. Those are not our demonstrations and they have no
-    business in a table that reports what our twelve recordings did. A tool that globs the
-    folder would quietly fold them in.
-    """
-    runs = REPO / "tools" / "object_runs.csv"
-    return {r.get("label") or r["recording"] for r in csv.DictReader(runs.open())}
 
 
 def main():

@@ -16,12 +16,16 @@ import csv
 import re
 from pathlib import Path
 
+import sys
+
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from shared import our_labels
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 
 # Each task gets its own colour so the figure can be read by task. Reading it by row would
@@ -60,19 +64,6 @@ def measures(p):
         diag_dev_cm=diag_d, diag_room_cm=diag_w,
     )
 
-
-
-def our_labels():
-    """The labels this project's own recordings produce, read from tools/object_runs.csv.
-
-    Why filter at all ? Because `outputs/` also holds runs of the pipeline on somebody
-    else's recording, which `tools/pilot_runs.csv` sets up so that the grip detection can
-    be scored against outside labels. Those are not our demonstrations and they have no
-    business in a table that reports what our twelve recordings did. A tool that globs the
-    folder would quietly fold them in.
-    """
-    runs = REPO / "tools" / "object_runs.csv"
-    return {r.get("label") or r["recording"] for r in csv.DictReader(runs.open())}
 
 
 def main():

@@ -42,8 +42,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from shared import turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 HOT3D = REPO / "reference" / "hot3d"
 
 # An object further than this from a wrist is not in that hand.
@@ -66,11 +68,6 @@ def quat_to_R(w, x, y, z):
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w),   2*(x*z+y*w)],
                      [2*(x*y+z*w),   1-2*(x*x+z*z), 2*(y*z-x*w)],
                      [2*(x*z-y*w),   2*(y*z+x*w),   1-2*(x*x+y*y)]])
-
-
-def turn_degrees(R):
-    """How far a rotation turns, whatever axis it turns about."""
-    return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
 def load(seq):

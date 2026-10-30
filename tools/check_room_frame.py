@@ -45,19 +45,11 @@ from scipy.spatial import cKDTree
 
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus
+from shared import kabsch
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
-
-
-def kabsch(a, b):
-    """The rotation and shift that best lays points `a` onto points `b`."""
-    ca, cb = a.mean(0), b.mean(0)
-    U, _, Vt = np.linalg.svd((a - ca).T @ (b - cb))
-    # A negative determinant would be a reflection, which no real movement can be.
-    d = np.sign(np.linalg.det(Vt.T @ U.T))
-    R = Vt.T @ np.diag([1.0, 1.0, d]) @ U.T
-    return R, cb - R @ ca
 
 
 def correlation(a, b):

@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from shared import load_masks
 
 REPO = Path(__file__).resolve().parent.parent
 CACHE = REPO / "cache"
@@ -65,11 +66,6 @@ def tag_for(label, start_s, duration_s):
     if (CACHE / f"masks_{full}.npz").exists():
         return full
     return f"{label}_{int(start_s * 10)}"
-
-
-def load_masks(path, H, W):
-    z = np.load(path)
-    return [np.unpackbits(z[k])[: H * W].reshape(H, W).astype(bool) for k in sorted(z.files)]
 
 
 def first_drift(sizes, start=0):
