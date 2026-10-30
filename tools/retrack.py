@@ -3,7 +3,7 @@
 
 The fault this goes after. SAM 2 is given one pixel on the object in the first frame and
 follows it from there. When it slips, nothing puts it back. On Meta's kitchen recording it
-slides off the avocado part way through, and everything measured after that is a distance
+slides off the avocado part way through. Everything measured after that is a distance
 to whatever the outline landed on. `docs/status.md` calls this the one fault behind most of
 what is still open, because it is why contact detection over-calls and why every run has to
 be checked by eye.
@@ -45,7 +45,7 @@ DRIFT_HIGH, DRIFT_LOW = 2.5, 0.5
 DRIFT_BASELINE = 10
 
 # How many times we are willing to re-point in one window. Each one costs a pass of SAM 2
-# over what is left of the window, and a window that needs more than a few is a window
+# over what is left of the window. A window needing more than a few is one
 # where the tracker never had the object in the first place.
 MAX_REPOINTS = 4
 
