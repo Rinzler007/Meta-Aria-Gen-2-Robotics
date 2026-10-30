@@ -27,6 +27,18 @@ poses live in them. `docs/deliverables.md` describes every column.
 which the pipeline has already put into room coordinates. The rotation comes from the
 wrist, for the reason below.
 
+**Two blocks of numbers. The difference matters.** The `room_m` columns are the pose as
+it stands in the room, so they carry how the object was held at the very first frame. The
+`m` columns are that same pose measured from the first frame of the window, so they start
+at the identity and say how far it has turned since.
+
+Read the `m` columns and you learn the movement. Read the `room_m` columns and you also
+learn the starting attitude. The second is what a robot needs, because an arm told only
+that a jug rotated 94 degrees still has to be told which way the jug was facing when the
+pouring began. It is also what lets two takes of one task be compared, since both are then
+written in the same frame. Measured from their own first frames, three takes of scooping
+start as much as 114 degrees apart and every one of them reads as the identity.
+
 **Why the wrist's rotation is the object's.** While the object is gripped it sits at a
 fixed offset X from the wrist, so its motion since the first frame is
 
@@ -155,7 +167,7 @@ def check(labels):
 
     worst = {k: 0.0 for k in
              ("orthogonal", "determinant", "first frame", "angle", "axis length",
-              "inverse", "composition", "conjugation")}
+              "inverse", "composition", "conjugation", "room block")}
     frames = 0
     rng = np.random.default_rng(0)
 
@@ -171,6 +183,23 @@ def check(labels):
             mats.append((m[:, :3], m[:, 3], float(row["turned_deg"]),
                          [row[f"axis_{a}"] for a in "xyz"]))
         frames += len(mats)
+
+        # The two blocks have to describe one pose. Take the room block and measure it
+        # from its own first frame. What comes out must be the relative block, to the
+        # last decimal the file stores. This is what stops the two drifting apart silently.
+        if "room_m00" in rows[0]:
+            def four(row, pre):
+                a = np.eye(4)
+                a[:3, :4] = np.array([float(row[f"{pre}{i}{j}"])
+                                      for i in range(3) for j in range(4)]).reshape(3, 4)
+                return a
+            inv0 = np.linalg.inv(four(rows[0], "room_m"))
+            for row, (R, tt, _d, _a) in zip(rows, mats):
+                want = np.eye(4)
+                want[:3, :3], want[:3, 3] = R, tt
+                worst["room block"] = max(
+                    worst["room block"],
+                    float(np.abs(inv0 @ four(row, "room_m") - want).max()))
 
         # A fixed transform to conjugate by. It stands in for the unknown offset X between
         # the wrist and the object, which is the thing nobody can measure.
@@ -264,6 +293,8 @@ def check(labels):
         ("inverse", "T^-1 T = I, T^-1 = [R^T, -R^T t]", 1e-5, "undoing a movement"),
         ("composition", "T(a->b) T(b->c) = T(a->c)", 1e-5, "movements chain by multiplying"),
         ("conjugation", "angle(X^-1 R X) = angle(R)", 1e-4, "the object turns as far as the wrist"),
+        ("room block", "room(0)^-1 room(k) = m(k)", 1e-5,
+         "the room pose and the relative one agree"),
     ]
     print(f"{'property':<36} {'worst':>10} {'allowed':>10}       why it matters")
     failed = []
@@ -361,6 +392,9 @@ def main():
             hold[:3, 3] = np.median(cx, axis=0)
             obj = [hold.copy() for _ in obj]
 
+        # The pose as it stands in the room, before anything is measured from anything else.
+        # This is the one a robot needs, because it says how the object was held at the
+        # start and not only how far it has turned since.
         inv0 = np.linalg.inv(obj[0])
         rel = [inv0 @ T for T in obj]
 
@@ -369,13 +403,15 @@ def main():
             w = csv.writer(f)
             w.writerow(["frame", "time_s", "turned_deg", "axis_x", "axis_y", "axis_z",
                         "grip_wander_cm"]
-                       + [f"m{i}{j}" for i in range(3) for j in range(4)])
-            for k, (t, T) in enumerate(zip(ts, rel)):
+                       + [f"m{i}{j}" for i in range(3) for j in range(4)]
+                       + [f"room_m{i}{j}" for i in range(3) for j in range(4)])
+            for k, (t, T, A) in enumerate(zip(ts, rel, obj)):
                 ax = turn_axis(T[:3, :3])
                 w.writerow([k, round(t, 4), round(turn_degrees(T[:3, :3]), 2)]
                            + [("" if np.isnan(v) else round(float(v), 5)) for v in ax]
                            + ["" if np.isnan(wander) else round(wander, 2)]
-                           + [round(float(v), 6) for v in T[:3, :4].ravel()])
+                           + [round(float(v), 6) for v in T[:3, :4].ravel()]
+                           + [round(float(v), 6) for v in A[:3, :4].ravel()])
 
         turn = np.array([turn_degrees(T[:3, :3]) for T in rel])
         if resting:
