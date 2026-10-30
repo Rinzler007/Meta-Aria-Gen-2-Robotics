@@ -10,6 +10,10 @@ Looking at the frames is the only check for that, so this makes looking cost one
 
     python3 tools/check_tracking.py pour_01
     python3 tools/check_tracking.py pour_01 --frames 0 30 60 119
+    python3 tools/check_tracking.py grip_02 --frames 0 60 --zoom --out outputs/outline_shrinks.png
+
+`--zoom` crops each panel around the outline and writes two panels side by side, which is
+the shape a slide wants. The default sheet is for working. This is for showing somebody.
 
 It reads the cached masks and the exported frames, so it needs a run that has already
 happened. It never recomputes anything.
@@ -45,6 +49,8 @@ def main():
     ap.add_argument("recording")
     ap.add_argument("--frames", type=int, nargs="*", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--zoom", action="store_true",
+                    help="crop each panel around the outline, for a slide")
     a = ap.parse_args()
 
     tag = find_tag(a.recording)
@@ -60,20 +66,34 @@ def main():
     picks = a.frames or [0, 8, 16, 30, 60, 90, 110, len(keys) - 1]
     picks = [p for p in picks if 0 <= p < len(keys)]
 
-    cols = 4
+    cols = len(picks) if a.zoom else 4
     rows = (len(picks) + cols - 1) // cols
-    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3.5 * rows))
+    size = (5.4, 5.0) if a.zoom else (4, 3.5)
+    fig, axes = plt.subplots(rows, cols, figsize=(size[0] * cols, size[1] * rows))
     for ax, k in zip(np.atleast_1d(axes).ravel(), picks):
         m = np.unpackbits(z[keys[k]])[:H * W].reshape(H, W).astype(bool)
-        ax.imshow(iio.imread(frames[k]))
-        ax.contour(m, levels=[0.5], colors="lime", linewidths=1.3)
-        ax.set_title(f"frame {k}   {int(m.sum()):,} px", fontsize=9)
+        img = iio.imread(frames[k])
+        box = slice(None), slice(None)
+        if a.zoom and m.any():
+            # Crop around the outline so a small one fills the panel. The same crop is used
+            # on every panel of a zoomed sheet, taken from the first, so the two pictures
+            # are at the same scale and a shrinking outline really looks like it shrank.
+            ys, xs = np.where(np.unpackbits(z[keys[picks[0]]])[:H * W].reshape(H, W).astype(bool))
+            cy, cx, r = int(ys.mean()), int(xs.mean()), 360
+            box = (slice(max(0, cy - r), min(H, cy + r)),
+                   slice(max(0, cx - r), min(W, cx + r)))
+        ax.imshow(img[box])
+        ax.contour(m[box], levels=[0.5], colors="#D62728" if a.zoom else "lime",
+                   linewidths=3.0 if a.zoom else 1.3)
+        ax.set_title(f"frame {k}   {int(m.sum()):,} px", fontsize=12 if a.zoom else 9)
         ax.axis("off")
     # Any axes left over from an uneven grid would otherwise show an empty white box.
     for ax in np.atleast_1d(axes).ravel()[len(picks):]:
         ax.axis("off")
 
-    fig.suptitle(tag, fontsize=12)
+    title = (f"{a.recording}: the red outline is what the tracker is following"
+             if a.zoom else tag)
+    fig.suptitle(title, fontsize=13 if a.zoom else 12)
     fig.tight_layout()
     out = Path(a.out) if a.out else CACHE / f"tracking_{tag}.png"
     fig.savefig(out, dpi=90)
