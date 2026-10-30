@@ -135,7 +135,7 @@ equals the distance the object travelled in `object_<name>_trajectory.csv`, to 0
 nine of the thirteen recordings. The rest differ because hand samples arrive at 30 Hz while
 frames arrive at their own rate. A resting object also gets one fixed pose on purpose.
 
-The second half is the assumption the whole pose rests on, and
+The second half is the assumption the whole pose rests on.
 `tools/check_pose_against_hot3d.py` is what tests it. A gripped object turns as far as the
 wrist to a median of 0.26 degrees.
 
