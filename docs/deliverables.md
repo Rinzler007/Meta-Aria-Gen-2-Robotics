@@ -124,8 +124,26 @@ is an inverse. That is how a measurement moves between frames of reference.
 | `grip_wander_cm` | How far the object drifts inside the hand across the window |
 | `m00` … `m23` | The top three rows of T, read across. The fourth row is always 0 0 0 1 |
 
+**The two halves come from different places and it matters.** The translation is the
+object's own position, taken from the 3D points the stereo recovered inside its outline.
+The rotation is the wrist's, because the glasses never report which way an object is
+facing. So the pose says where the object is from measuring the object. It says which way
+the object is turned from measuring the hand holding it.
+
+You can check the first half for yourself. The length of the translation in this file
+equals the distance the object travelled in `object_<name>_trajectory.csv`, to 0.000 cm on
+nine of the thirteen recordings. The rest differ because hand samples arrive at 30 Hz while
+frames arrive at their own rate. A resting object also gets one fixed pose on purpose.
+
+The second half is the assumption the whole pose rests on, and
+`tools/check_pose_against_hot3d.py` is what tests it. A gripped object turns as far as the
+wrist to a median of 0.26 degrees.
+
 Every pose is measured from the window's first frame, so row zero is the identity with no
-translation. `tools/render_pose.py --formula` draws every one of these columns beside the
+translation. That also means the translation is written in the first frame's own
+directions, so its three numbers are not the room's x, y and z. Its length is the distance
+travelled. That is why the check above compares lengths. For a position in named
+directions use `object_<name>_view.csv`. `tools/render_pose.py --formula` draws every one of these columns beside the
 matrix it came from.
 
 ### Seeing a pose
