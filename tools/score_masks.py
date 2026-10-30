@@ -227,8 +227,8 @@ def draw(label, tag, track, H, W):
     early = min(track) if track else 0
     late = min(len(ours), len(frames)) - 30
     fig, axes = plt.subplots(1, 2, figsize=(11, 5.2))
-    for ax, k, title in ((axes[0], early, "at the start, on the avocado"),
-                         (axes[1], late, "later, after the avocado is put down")):
+    for ax, k, title in ((axes[0], early, "at the start: on the object"),
+                         (axes[1], late, "later: the object has been put down")):
         img = cv2.cvtColor(cv2.imread(str(frames[k])), cv2.COLOR_BGR2RGB)
         ys, xs = np.where(ours[k])
         if len(ys) == 0:
@@ -240,7 +240,8 @@ def draw(label, tag, track, H, W):
         ax.contour(ours[k][y0:y1, x0:x1], levels=[0.5], colors="#D62728", linewidths=3.0)
         ax.set_title(title, fontsize=12)
         ax.axis("off")
-    fig.suptitle(f"{label}: the red outline is what our tracker is following", fontsize=13)
+    fig.suptitle("Red is the outline our tracker is following, in Meta's kitchen recording",
+                 fontsize=13)
     dest = OUT / "tracker_follows_the_hand.png"
     # Saved before anything shows it, since showing a figure closes it and a savefig after
     # that writes a blank white image.
