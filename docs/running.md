@@ -200,6 +200,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `run_all_objects.py [names]` | Runs the pipeline over everything in `object_runs.csv` | yes |
 | `check_tracking.py <recording>` | Draws frames with the tracked outline on them | no, reads the cache |
 | `check_tracking.py --zoom` | Two frames side by side, cropped on the outline, for a slide | no, reads the cache |
+| `check_tracking.py --retrack-at N` | Adds a panel showing frame N as `retrack.py` left it | no, reads the cache |
 | `retrack.py <label>` | Re-points the outline at the object when its area says it has slipped | yes |
 | `score_masks.py <label> <pilot>` | Scores our outline against Meta's labelled object | no, reads the pilot data |
 | `grasp_intervals.py` | When the hand closed on something, from the hand's shape | yes |

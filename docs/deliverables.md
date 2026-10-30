@@ -235,6 +235,7 @@ They are the measurements and the checks that stand behind the deliverables.
 | `room_frame_bowl.png` | The still bowl in both frames, on one scale | `check_room_frame.py --figure` |
 | `tracker_follows_the_hand.png` | Where the outline goes when the object is put down | `score_masks.py --figure` |
 | `outline_shrinks.png` | The tracked outline at the start of a clip beside it later on | `check_tracking.py --zoom` |
+| `outline_story.png` | The same, with a third panel showing where re-pointing sends it | `check_tracking.py --retrack-at` |
 | `se3_formula.png` | Every column of the pose file beside the matrix it came from | `render_pose.py --formula` |
 | `contact_vs_pilot_<name>.csv` | Our contact against Meta's labels, frame by frame | `check_contact_against_pilot.py` |
 | `depth_vs_pilot.csv` | Our stereo depth against Meta's depth maps | `check_depth_against_pilot.py` |

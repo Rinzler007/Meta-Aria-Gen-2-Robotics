@@ -35,7 +35,10 @@ CACHE = REPO / "cache"
 
 def find_tag(recording):
     """Cache names carry the window, so one recording can have more than one run behind it."""
-    hits = sorted(CACHE.glob(f"masks_{recording}_*.npz"))
+    # A re-pointed run is written beside the original under its own name. It is a second
+    # version of the same window, so it must never be mistaken for the window itself.
+    hits = [p for p in sorted(CACHE.glob(f"masks_{recording}_*.npz"))
+            if not p.stem.endswith("_retrack")]
     if not hits:
         raise SystemExit(f"no cached masks for {recording}. Run the notebook on it first.")
     # The most recent run is the one the committed outputs came from, so that is the one
@@ -51,6 +54,9 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--zoom", action="store_true",
                     help="crop each panel around the outline, for a slide")
+    ap.add_argument("--retrack-at", type=int, default=None, metavar="N",
+                    help="add a panel showing frame N as tools/retrack.py left it, so the "
+                         "original outline and the re-pointed one sit side by side")
     a = ap.parse_args()
 
     tag = find_tag(a.recording)
@@ -66,8 +72,22 @@ def main():
     picks = a.frames or [0, 8, 16, 30, 60, 90, 110, len(keys) - 1]
     picks = [p for p in picks if 0 <= p < len(keys)]
 
-    cols = len(picks) if a.zoom else 4
-    rows = (len(picks) + cols - 1) // cols
+    # A panel drawn from the re-pointed run, so one picture can carry the whole story: the
+    # outline where it started, where it drifted to, then where re-pointing sent it.
+    extra = None
+    if a.retrack_at is not None:
+        rt = CACHE / f"masks_{tag}_retrack.npz"
+        if not rt.exists():
+            raise SystemExit(f"no {rt.name}. Run tools/retrack.py on this recording first.")
+        rz = np.load(rt)
+        rk = sorted(rz.files)
+        if not 0 <= a.retrack_at < len(rk):
+            raise SystemExit(f"frame {a.retrack_at} is outside the re-pointed run")
+        extra = (a.retrack_at, np.unpackbits(rz[rk[a.retrack_at]]))
+
+    n_panels = len(picks) + (1 if extra else 0)
+    cols = n_panels if a.zoom else 4
+    rows = (n_panels + cols - 1) // cols
     size = (5.4, 5.0) if a.zoom else (4, 3.5)
     fig, axes = plt.subplots(rows, cols, figsize=(size[0] * cols, size[1] * rows))
     for ax, k in zip(np.atleast_1d(axes).ravel(), picks):
@@ -87,8 +107,19 @@ def main():
                    linewidths=3.0 if a.zoom else 1.3)
         ax.set_title(f"frame {k}   {int(m.sum()):,} px", fontsize=12 if a.zoom else 9)
         ax.axis("off")
+    if extra is not None:
+        k, packed = extra
+        m = packed[:H * W].reshape(H, W).astype(bool)
+        ax = np.atleast_1d(axes).ravel()[len(picks)]
+        ax.imshow(iio.imread(frames[k])[box])
+        ax.contour(m[box], levels=[0.5], colors="#D62728" if a.zoom else "lime",
+                   linewidths=3.0 if a.zoom else 1.3)
+        ax.set_title(f"frame {k} after we point it back   {int(m.sum()):,} px",
+                     fontsize=12 if a.zoom else 9)
+        ax.axis("off")
+
     # Any axes left over from an uneven grid would otherwise show an empty white box.
-    for ax in np.atleast_1d(axes).ravel()[len(picks):]:
+    for ax in np.atleast_1d(axes).ravel()[n_panels:]:
         ax.axis("off")
 
     title = (f"{a.recording}: the red outline is what the tracker is following"

@@ -239,6 +239,14 @@ them completely, which is exactly where our outline wanders. So `cook_0` can say
 hold on to an object while somebody is holding it. It cannot say whether we hold on after
 they let go.
 
+**The same thing happens on our own recordings.** `grip_02` is a spoon in a bowl of cereal.
+Its outline starts at 6,285 pixels on the spoon and shrinks to 950 by frame 60.
+`tools/retrack.py` then puts it on the bowl's rim at 11,940. The outline area reads far
+healthier afterwards, with the median going from 3,191 to 12,091 and the frames under half
+the opening size falling from 108 to 8, while the outline is on the wrong object. Area says
+nothing about identity, which is the point `tools/check_tracking.py` has always made.
+`outputs/outline_story.png` draws the three moments.
+
 **Re-pointing made that unjudgeable stretch worse.** All four re-points were taken from the
 right hand and the gaze. The avocado is in the left hand. Once it is put down the wearer
 looks at the knife in the right hand, so the rule pointed there and the outline became the
