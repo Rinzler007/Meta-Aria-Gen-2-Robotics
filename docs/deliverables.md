@@ -226,6 +226,7 @@ They are the measurements and the checks that stand behind the deliverables.
 | `grasp_intervals.csv`, `.png` | When the hand closed on something, from its shape | `grasp_intervals.py` |
 | `grip_from_object.csv` | When the hand touched the object, from the distance | `grip_from_object.py` |
 | `grip_features.csv` | Every hand shape scored, to show none does better | `grip_features.py` |
+| `object_rotation.csv` | The turn from the object's shape beside the turn from the wrist | `object_rotation.py` |
 | `repeatability.csv` | Whether three takes agree over the whole window | `repeatability.py` |
 | `repeatability_phase.csv` | The same over the same share of every grip | `repeatability.py --phase` |
 | `repeatability.png` | Those two side by side, three dots per task | `repeatability.py --figure` |

@@ -178,6 +178,44 @@ So the cost of phase alignment is two windows out of twelve. It is worth paying.
 leaves those three recordings needing a prompt found some other way before the pipeline can
 be switched over.
 
+## Reading the rotation off the object itself
+
+Every orientation this project reports comes from the wrist. HOT3D shows objects carrying
+their own axes, which invites the question of why we cannot do the same. The answer is that
+HOT3D knows its objects in advance. Each one is from a fixed set of about thirty that were
+3D scanned before any recording. The room is fitted with motion capture that follows those
+particular objects. We have an ordinary kitchen, objects nobody scanned and one pair
+of glasses.
+
+What we can do without any of that is read the turn off the object's own reconstructed
+shape. `tools/object_rotation.py` lays each frame's patch of surface onto the shape built
+from the frames before it, takes the turn that lines them up and adds the patch to the
+shape. Nothing in it comes from the hand, which is what makes it a fair test of the wrist.
+
+**It does not work on our data.** Over the twelve recordings the turn from the shape differs
+from the turn from the wrist by 8 to 51 degrees, median per recording. The best are the
+pours at 8.4 and 10.9 degrees. The worst are a soup tin at 51.4 and a spoon at 47.5.
+
+**The bowl settles it.** `scoop_01_bowl` is never touched and never turns, so the right
+answer is nought for every frame. The shape reads 24.4 degrees. A round bowl carries no
+feature that could say it had rotated, so the fit lines the patches up in whatever way is
+most comfortable and calls the difference a turn. That 24 degrees is the method's noise
+floor on an object that is doing nothing at all.
+
+**The fits look excellent while being wrong**, which is the thing worth remembering. Before
+any guard was added the median distance left between a frame and the shape was 0.09 cm,
+while the turn was out by 82 degrees. A thin patch of a smooth surface lines up beautifully
+in many positions. The quality of a fit says nothing about whether it found the right one.
+
+A limit on how far an object may turn between neighbouring frames, 15 degrees at thirty
+frames a second, stops the catastrophic slips. It took `scoop_01` from a runaway 179 degrees
+to 117 against a true 42, so it converts a collapse into an ordinary wrong answer.
+
+So the wrist stays. Not because nobody looked for an alternative, but because the surface
+our stereo recovers is too thin and too noisy to pin an orientation down. Doing this
+properly needs a model of the object from somewhere other than the recording, which is
+exactly what HOT3D has and we do not.
+
 ## Re-pointing the outline when it slips
 
 The outline sliding off its object is the fault behind most of what is still open, so

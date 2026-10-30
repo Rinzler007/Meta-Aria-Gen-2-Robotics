@@ -212,6 +212,7 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `check_room_frame.py --figure` | Draws the still bowl's path in both frames, side by side | yes |
 | `object_model.py` | Pools the per frame surfaces into one model of the object | no |
 | `object_model_refine.py` | The same, fitting each frame to the model so far | no |
+| `object_rotation.py` | The turn read off the object's own shape, with no wrist involved | no |
 | `grip_from_object.py` | When the hand touched the object, from the distance | yes |
 | `render_object_cloud.py` | The object and its path, four panels per recording | no |
 | `render_pose.py` | The turn angle, the axis, the translation and the matrices | no |
