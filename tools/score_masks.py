@@ -45,6 +45,7 @@ from pycocotools import mask as cocomask
 
 REPO = Path(__file__).resolve().parent.parent
 CACHE = REPO / "cache"
+OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 
 CONTACT_CATEGORY = 3
@@ -129,6 +130,8 @@ def main():
     ap.add_argument("label")
     ap.add_argument("folder", help="their sequence folder")
     ap.add_argument("--runs", default="tools/pilot_runs.csv")
+    ap.add_argument("--figure", action="store_true",
+                    help="draw the frame where the two outlines part company, into outputs/")
     args = ap.parse_args()
 
     rows = {r.get("label") or r["recording"]: r
@@ -200,7 +203,51 @@ def main():
         print(f"frames where the outline was lost: {(a < 0.05).sum()} to {(b < 0.05).sum()}")
     print("\nOverlap over union. One is a perfect match. Under a twentieth means the")
     print("outline is somewhere else and only clipping the object by accident.")
+
+    if args.figure:
+        draw(args.label, tag, track, H, W)
     return 0
+
+
+def draw(label, tag, track, H, W):
+    """One frame where the outline is right beside one where it has gone to another object.
+
+    A sentence saying the tracker followed the hand onto the knife takes a paragraph to
+    land. The same thing drawn takes a second, which is why this picture exists.
+    """
+    import cv2
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    frames = sorted((CACHE / f"frames_{tag}").glob("*.jpg"))
+    ours = load_masks(CACHE / f"masks_{tag}_retrack.npz", H, W)
+    # The first frame of the window, where a person placed the prompt by eye, against a
+    # frame from after their labels run out, which is where the tracker goes wrong.
+    early = min(track) if track else 0
+    late = min(len(ours), len(frames)) - 30
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.2))
+    for ax, k, title in ((axes[0], early, "at the start, on the avocado"),
+                         (axes[1], late, "later, after the avocado is put down")):
+        img = cv2.cvtColor(cv2.imread(str(frames[k])), cv2.COLOR_BGR2RGB)
+        ys, xs = np.where(ours[k])
+        if len(ys) == 0:
+            continue
+        cy, cx, r = int(ys.mean()), int(xs.mean()), 430
+        y0, y1 = max(0, cy - r), min(H, cy + r)
+        x0, x1 = max(0, cx - r), min(W, cx + r)
+        ax.imshow(img[y0:y1, x0:x1])
+        ax.contour(ours[k][y0:y1, x0:x1], levels=[0.5], colors="#D62728", linewidths=3.0)
+        ax.set_title(title, fontsize=12)
+        ax.axis("off")
+    fig.suptitle(f"{label}: the red outline is what our tracker is following", fontsize=13)
+    dest = OUT / "tracker_follows_the_hand.png"
+    # Saved before anything shows it, since showing a figure closes it and a savefig after
+    # that writes a blank white image.
+    fig.tight_layout()
+    fig.savefig(dest, dpi=110)
+    plt.close(fig)
+    print(f"\nwrote {dest.relative_to(REPO)}")
 
 
 if __name__ == "__main__":

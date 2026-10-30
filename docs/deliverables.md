@@ -233,6 +233,7 @@ They are the measurements and the checks that stand behind the deliverables.
 | `proposed_prompts.csv` | Where the rule puts the prompt, with whether it lands | `propose_prompt.py` |
 | `proposed_prompts_phase.csv` | The same at the phase aligned window start | `propose_prompt.py --phase` |
 | `room_frame_bowl.png` | The still bowl in both frames, on one scale | `check_room_frame.py --figure` |
+| `tracker_follows_the_hand.png` | Where the outline goes when the object is put down | `score_masks.py --figure` |
 | `se3_formula.png` | Every column of the pose file beside the matrix it came from | `render_pose.py --formula` |
 | `contact_vs_pilot_<name>.csv` | Our contact against Meta's labels, frame by frame | `check_contact_against_pilot.py` |
 | `depth_vs_pilot.csv` | Our stereo depth against Meta's depth maps | `check_depth_against_pilot.py` |
