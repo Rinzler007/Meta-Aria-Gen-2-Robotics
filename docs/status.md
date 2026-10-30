@@ -178,6 +178,46 @@ So the cost of phase alignment is two windows out of twelve. It is worth paying.
 leaves those three recordings needing a prompt found some other way before the pipeline can
 be switched over.
 
+## Re-pointing the outline when it slips
+
+The outline sliding off its object is the fault behind most of what is still open, so
+`tools/retrack.py` tries the obvious repair. It watches the outline's area the way the
+pipeline already does. At the first frame where the area says the outline has left, it works
+out where the object should be from the hand and the eyes, points SAM 2 there and carries
+on.
+
+`tools/score_masks.py` was written to judge it. It is the first thing here that measures the
+outline itself against Meta's labels, which mark the object a hand is touching frame by
+frame. Everything else we score measures a consequence of the outline being right.
+
+**On the stretch that can be judged, the tracker was already nearly right.** Over the 38
+frames where their labels cover the avocado, the pipeline's outline is on it in 92 per cent
+and lost in 3 frames. Re-pointing takes that to 100 per cent and no frames lost. Three
+frames is a real improvement and it is a small one.
+
+**The stretch where the tracker actually fails cannot be judged at all.** Their labels only
+mark objects a hand is touching. The avocado is put down partway through and vanishes from
+them completely, which is exactly where our outline wanders. So `cook_0` can say whether we
+hold on to an object while somebody is holding it. It cannot say whether we hold on after
+they let go.
+
+**Re-pointing made that unjudgeable stretch worse.** All four re-points were taken from the
+right hand and the gaze. The avocado is in the left hand. Once it is put down the wearer
+looks at the knife in the right hand, so the rule pointed there and the outline became the
+knife. The repair followed the hand to a different object, which is the fault it was meant
+to cure wearing a different hat.
+
+**Two numbers reported earlier in this work were wrong and are corrected here.** The first
+version of the scorer compared our outline against whichever labelled object it matched
+best, so switching to the knife scored perfectly: it read 33 per cent on the object before
+and 100 per cent after. The second version followed one object but let the chain hop to a
+neighbour when the first one vanished, which did the same thing more quietly. Only the
+third version, which stops when the truth stops, gives the 92 and 100 above.
+
+So the idea is unproven. It needs two things. One is an anchor on where the object was last
+seen, in place of one on where the hand is now. The other is a recording where the object
+stays labelled after it is put down, which `cook_0` is not.
+
 ## Why the line in the video moves the way it does
 
 Two things about the moving graph beside each recording were raised and both turned out to

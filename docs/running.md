@@ -199,6 +199,8 @@ recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`. It tak
 | `find_prompt.py <recording>` | Searches for usable prompt points, writes a contact sheet | yes |
 | `run_all_objects.py [names]` | Runs the pipeline over everything in `object_runs.csv` | yes |
 | `check_tracking.py <recording>` | Draws frames with the tracked outline on them | no, reads the cache |
+| `retrack.py <label>` | Re-points the outline at the object when its area says it has slipped | yes |
+| `score_masks.py <label> <pilot>` | Scores our outline against Meta's labelled object | no, reads the pilot data |
 | `grasp_intervals.py` | When the hand closed on something, from the hand's shape | yes |
 | `auto_window.py` | Proposes each window from the grip detection | no |
 | `auto_window.py --phase LO HI` | Proposes the same share of every grip, for eg. 21 to 84 | no |
