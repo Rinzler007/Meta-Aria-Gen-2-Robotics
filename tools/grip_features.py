@@ -104,7 +104,7 @@ def features(lm):
 def separation(high, low):
     """The chance a value drawn from `high` reads above one drawn from `low`, as a percentage.
 
-    This is the area under the ROC curve and it is worth saying why we want it here. A
+    This is the area under the ROC curve. Why we want it here: a
     threshold score would depend on where we put the threshold and we have no principled
     place to put one on somebody else's recording. This number asks the threshold-free
     question: are the holding frames higher than the idle ones at all ? If the answer is

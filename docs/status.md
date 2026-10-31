@@ -36,9 +36,6 @@ The pipeline produced both deliverables for every recording while holding on to 
 
 ## The flaw that review caught and what fixed it
 
-This is written down because it was the most serious thing wrong with the project and
-because somebody outside it found it.
-
 **What was wrong.** The pose was stored measured from the window's first frame only. That
 makes the first frame the identity matrix by construction, so every recording claimed to
 start with the object perfectly square to the room. The turning after that was real. The
@@ -95,7 +92,7 @@ moves. Converting to room coordinates brings that down to **6.1 cm**, with a typ
 out by **0.69 cm**. That 0.69 cm is the honest error on every object position in this
 project.
 
-Two things are worth saying about it. The room conversion removes about 70 per cent of the
+Two things follow. The room conversion removes about 70 per cent of the
 head and stops there. And what is left still follows the head, correlating **+0.85** with
 how far the head has moved. So this error will average away slowly. It will be larger
 in a recording where somebody walks about more.
@@ -215,7 +212,7 @@ answer is zero for every frame. The shape method reads **24.4 degrees**. A round
 carries no feature that could record a rotation, so the fit lines the patches up in
 whatever way is most comfortable and calls the difference a turn.
 
-**The fits look excellent while being wrong**, which is the part worth remembering. Before
+**The fits look excellent while being wrong.** Before
 any guard was added, the median gap between a frame and the model was 0.09 cm while the
 turn was out by 82 degrees. A thin patch of a smooth surface lines up beautifully in many
 positions. A good fit is weak evidence that the fit is the right one.
@@ -341,7 +338,7 @@ avocado is small, held and moving, which is the hardest thing in the frame for e
 method. Our outline also takes in some pixels at the object's edge where the true depth
 jumps to whatever sits behind it.
 
-Two things came out of building that check and both are worth knowing. Meta's depth maps
+Two things came out of building that check. Meta's depth maps
 store range along the ray and not depth along z, which is written down nowhere we could
 find and shows up as an error growing to 9 cm at the edge of the image. And their camera
 poses disagree with ours by 13 cm over five seconds, because theirs are globally optimised

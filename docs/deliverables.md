@@ -160,7 +160,7 @@ numbers were as loose as they were.
 `tools/object_pose.py --check` verifies the two blocks agree, by measuring the room block
 from its own first frame and confirming it reproduces the relative block.
 
-One consequence is worth flagging. The translation in the `m` block is written in the first
+One consequence follows. The translation in the `m` block is written in the first
 frame's own directions, so its three numbers are something other than the room's x, y and
 z. Its length is the distance travelled, which is why the check above compares lengths. For
 a position in directions a person can name, read `object_<name>_view.csv`.

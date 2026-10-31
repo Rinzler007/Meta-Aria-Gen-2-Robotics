@@ -239,7 +239,7 @@ def verdict(m):
         problems.append("no vio stream")
     elif v["bad_after_settle"] > 0:
         # Rejections inside the settling window are startup. Rejections after it are a
-        # tracker that genuinely struggled and that is worth knowing about.
+        # tracker that genuinely struggled.
         problems.append(f"{v['bad_after_settle']} poses rejected after the first "
                         f"{VIO_SETTLE_S:.0f} s, so tracking struggled mid recording")
 

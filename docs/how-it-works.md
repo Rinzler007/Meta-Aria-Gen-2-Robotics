@@ -1,8 +1,8 @@
 # How a recording becomes a path through the room
 
-*Start with [the README](../README.md). This document is step 2 of the three in its "Start here".*
+*Start with [the README](../README.md).*
 
-This is the story of what happens to one recording. Read it before you read any code.
+This is what happens to one recording, from raw video to a path through the room.
 `docs/running.md` tells you which commands to type. This tells you what those commands are
 actually doing.
 
@@ -109,7 +109,7 @@ wearer's own sleeve. Two filters cut it down to the object.
 previous frame. An object cannot teleport between two frames 33 milliseconds apart.
 
 **The second filter is the outline from step 2.** A point is kept when it falls inside the
-outline. There is a wrinkle worth knowing, because it trips people up: the outline was
+outline. There is a wrinkle here that trips people up: the outline was
 drawn on the **colour** camera's image while the 3D points came from the **two forward**
 cameras, which are mounted elsewhere on the frame. So each point is first projected into
 the colour camera to find out which pixel it would land on. That pixel is then tested
@@ -127,7 +127,7 @@ where they belong.
 
 ## Step 6: getting out of the wearer's head and into the room
 
-This is the step the whole project turns on. It is the one worth understanding properly.
+This is the step the whole project turns on.
 
 The glasses track their own position and orientation in the room the whole time, using
 their cameras and their motion sensors. That technique is called **VIO**, for visual
@@ -203,7 +203,6 @@ function `check` holds the nine proofs.
 
 ## So which numbers come from the object and which from the hand ?
 
-This is the question people ask first, so here it is in one table.
 
 | What you read in the output | Where it came from |
 | --- | --- |
@@ -215,7 +214,7 @@ This is the question people ask first, so here it is in one table.
 | The moving line in the videos | **The object** |
 | The three moving arrows in the videos | **The wrist** |
 
-The short version worth remembering: **position is measured, orientation is borrowed.**
+The short version: **position is measured, orientation is borrowed.**
 
 ## How accurate is all of this
 
@@ -230,8 +229,6 @@ The short version worth remembering: **position is measured, orientation is borr
 where they go wrong.
 
 ## The parts to be suspicious of
-
-Being straight about the weak points is more useful than a clean summary.
 
 **The outline is followed and never re-checked.** Once SAM 2 is tracking, the only alarm is
 the outline's area. Area is a weak signal: a spoon and the bowl it is sitting in can cover

@@ -2,8 +2,6 @@
 
 Advanced Project II, Stony Brook University.
 
-**This file is the way in.** It says what the project is, then points at everything else.
-
 ## The story in one paragraph
 
 A person puts on a pair of camera glasses and does an everyday kitchen job with their
@@ -18,9 +16,9 @@ somebody picks it up, nobody sticks a marker on it and nobody draws around it by
 
 ## Start here
 
-Read these three things in this order and you will understand the project.
+Read these three things in this order.
 
-1. **The rest of this file**, which takes about four minutes.
+1. **The rest of this file.**
 2. **`docs/how-it-works.md`**, which is the journey of one recording from raw video to a
    path through the room. Every step also says which file and which notebook cell does that
    step, so it can be read with the code open beside it.
@@ -28,27 +26,27 @@ Read these three things in this order and you will understand the project.
 
 ## Navigation
 
-Find your question on the left. Everything in the repository is reachable from here.
+Find your question on the left.
 
-| What you want | Where to go |
-| --- | --- |
-| What the project is and why | This file |
-| **How it works, step by step, with the code named** | **`docs/how-it-works.md`** |
-| What is inside the output files, column by column | `docs/deliverables.md` |
-| Which command to type, in what order | `docs/running.md` |
-| What all 32 tools are for, grouped by job | `docs/running.md`, the section "The 32 tools" |
-| How accurate it is and what is still broken | `docs/status.md` |
-| The flaw review caught and how it was fixed | `docs/status.md`, the section "The flaw that review caught" |
-| Things we tried that failed, so you skip them | `docs/status.md`, "Things we tried that did not work" |
-| Which recordings exist, with a video of each | `docs/recordings.md` |
-| How to make a new recording with the glasses | `docs/glasses_runbook.md` |
-| The week by week history of the project | `reports/` |
-| **The pipeline itself, as readable code** | **`notebooks/object_pipeline.ipynb`** |
-| One result file per recording | `outputs/` |
+| What you want                                       | Where to go                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| What the project is and why                         | This file                                                   |
+| **How it works, step by step, with the code named** | **`docs/how-it-works.md`**                                  |
+| What is inside the output files, column by column   | `docs/deliverables.md`                                      |
+| Which command to type, in what order                | `docs/running.md`                                           |
+| What all 32 tools are for, grouped by job           | `docs/running.md`, the section "The 32 tools"               |
+| How accurate it is and what is still broken         | `docs/status.md`                                            |
+| The flaw review caught and how it was fixed         | `docs/status.md`, the section "The flaw that review caught" |
+| Things we tried that failed, so you skip them       | `docs/status.md`, "Things we tried that did not work"       |
+| Which recordings exist, with a video of each        | `docs/recordings.md`                                        |
+| How to make a new recording with the glasses        | `docs/glasses_runbook.md`                                   |
+| The week by week history of the project             | `reports/`                                                  |
+| **The pipeline itself, as readable code**           | **`notebooks/object_pipeline.ipynb`**                       |
+| One result file per recording                       | `outputs/`                                                  |
 
 ## Where the code lives
 
-There are two kinds of code here and the difference matters.
+There are two kinds of code here.
 
 **The pipeline is the notebook.** `notebooks/object_pipeline.ipynb` is the thing that turns
 a recording into results. It is a notebook on purpose, so each step's output sits directly
@@ -60,16 +58,16 @@ score the work against outside data. They are grouped by job in `docs/running.md
 
 This is the map from the eight steps in `docs/how-it-works.md` to the code that does each.
 
-| Step | What happens | Where it lives |
-| --- | --- | --- |
-| 1 | Somebody points at the object, once | `tools/object_runs.csv`, helped by `tools/find_prompt.py` |
-| 2 | SAM 2 draws the outline and carries it forward | notebook cell 10, alarm in cell 12 |
-| 3 | The two cameras give distance | notebook cell 14 |
-| 4 | A pixel plus a distance becomes a 3D point | notebook cell 18 |
-| 5 | Keep only the points on the object | notebook cell 18 |
-| 6 | Convert out of the head and into the room | notebook cells 18 and 20 |
-| 7 | Take the orientation from the wrist | `tools/object_pose.py` |
-| 8 | Write it down as one 4 by 4 matrix | `tools/object_pose.py` |
+| Step | What happens                                   | Where it lives                                            |
+| ---- | ---------------------------------------------- | --------------------------------------------------------- |
+| 1    | Somebody points at the object, once            | `tools/object_runs.csv`, helped by `tools/find_prompt.py` |
+| 2    | SAM 2 draws the outline and carries it forward | notebook cell 10, alarm in cell 12                        |
+| 3    | The two cameras give distance                  | notebook cell 14                                          |
+| 4    | A pixel plus a distance becomes a 3D point     | notebook cell 18                                          |
+| 5    | Keep only the points on the object             | notebook cell 18                                          |
+| 6    | Convert out of the head and into the room      | notebook cells 18 and 20                                  |
+| 7    | Take the orientation from the wrist            | `tools/object_pose.py`                                    |
+| 8    | Write it down as one 4 by 4 matrix             | `tools/object_pose.py`                                    |
 
 Six helpers that more than one tool needs live in `tools/shared.py`. Nothing else is shared,
 so every other tool can be read on its own.
@@ -78,13 +76,13 @@ so every other tool can be read on its own.
 
 Point the pipeline at one recording and it fills `outputs/` with these.
 
-| File | What it holds |
-| --- | --- |
-| `object_<name>_trajectory.csv` | Where the object was, frame by frame |
-| `object_<name>_pose.csv` | The same, plus which way it was facing, as a 4 by 4 matrix |
-| `object_<name>_clouds.npz` | The object's 3D points, kept frame by frame |
-| `object_<name>_cloud.png` | A picture of the object and the path it took |
-| `object_<name>_pose_moments.png` | The recording, with the object's axes drawn underneath |
+| File                             | What it holds                                              |
+| -------------------------------- | ---------------------------------------------------------- |
+| `object_<name>_trajectory.csv`   | Where the object was, frame by frame                       |
+| `object_<name>_pose.csv`         | The same, plus which way it was facing, as a 4 by 4 matrix |
+| `object_<name>_clouds.npz`       | The object's 3D points, kept frame by frame                |
+| `object_<name>_cloud.png`        | A picture of the object and the path it took               |
+| `object_<name>_pose_moments.png` | The recording, with the object's axes drawn underneath     |
 
 Open `outputs/object_pour_02_pose_moments.png` to see one. The top row is the recording and
 the bottom row is the object's pose at that same moment, so you can watch the jug tip over

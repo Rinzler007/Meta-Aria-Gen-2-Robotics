@@ -147,8 +147,8 @@ def main():
             on_hand += inside(project_device(hand_lm[hj].mean(axis=0)),
                               [decode_mask(e) for e in hands_lbl[img_id]])
 
-        # The gaze as the tracker reports it, converged point and all. This is the rule that
-        # needs no hand at all, which is the one worth having.
+        # The gaze as the tracker reports it, converged point and all. This is the rule
+        # that needs no hand at all.
         px = mps_utils.get_gaze_vector_reprojection(
             g, "camera-rgb", cal, rgb_cal, depth_m=float(g.depth))
         if px is not None:

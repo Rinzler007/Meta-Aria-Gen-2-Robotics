@@ -11,7 +11,7 @@ something that plays anywhere and can go on a Drive link in the reports and the 
 Files land in `videos/`, which `.gitignore` excludes, since they are derived from the
 recordings and would otherwise put hundreds of megabytes into git.
 
-Every frame carries its timestamp in the corner, which is load bearing. Every result in
+Every frame carries its timestamp in the corner. Every result in
 this repository is quoted against a time within a recording, for eg. the carry in
 `scoop_01` running from 7.2 to 7.8 s, so a video without a clock cannot be checked against
 any of it.
@@ -91,7 +91,7 @@ def export(vrs_path, dest, scale=SCALE, crf=CRF):
         "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
         # yuv420p is the pixel format that every player and every browser can handle.
         "-pix_fmt", "yuv420p",
-        # Lets a player start without downloading the whole file first, which matters on
+        # Lets a player start without downloading the whole file first, which helps on
         # a Drive link.
         "-movflags", "+faststart",
         str(dest),
