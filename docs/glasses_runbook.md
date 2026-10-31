@@ -1,5 +1,7 @@
 # Working the glasses
 
+*Start with [the README](../README.md). This is needed only when making a new recording.*
+
 Everything here is run from a shell with the virtual environment active. These are the
 commands that made the recordings in `recordings/`, so this is a record of what works.
 Nobody copied it out of the documentation.

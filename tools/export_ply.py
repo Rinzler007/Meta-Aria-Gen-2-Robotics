@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild the PLY point clouds from the committed npz files.
 
-These stay out of git on purpose. The npz already holds every point, kept frame by frame,
+These stay out of git on purpose. The npz already holds every point, kept frame by frame
 and the PLY is the same points with the frames concatenated into one list. Carrying both
 would store the same 66 MB twice. Every re-run rewrites them, so git would keep a fresh
 full copy of both each time.

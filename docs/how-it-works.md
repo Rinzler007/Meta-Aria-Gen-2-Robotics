@@ -1,5 +1,7 @@
 # How a recording becomes a path through the room
 
+*Start with [the README](../README.md). This document is step 2 of the three in its "Start here".*
+
 This is the story of what happens to one recording. Read it before you read any code.
 `docs/running.md` tells you which commands to type. This tells you what those commands are
 actually doing.
@@ -13,7 +15,7 @@ centimetres, in that frame ?
 You cannot. The glasses cannot either. A video is flat. It tells you where things are
 left to right and up and down. The third direction, how far away, is simply missing.
 
-There is a second problem hiding behind the first. The camera is on somebody's head, and
+There is a second problem hiding behind the first. The camera is on somebody's head and
 heads move. Suppose you did know the jug was 50 cm in front of the glasses. The wearer then
 turns to look at the sink. Now the same motionless jug is 80 cm away and off to the
 left. The jug has gone nowhere. A robot given those numbers would chase a jug that was
@@ -30,6 +32,10 @@ the first frame of the window we care about.
 
 That is the only moment a human is involved. One click, one recording.
 
+**In the code:** the number lives in `tools/object_runs.csv` as the `prompt` column and
+the notebook picks it up as `PROMPT` in cell 3. `tools/find_prompt.py` is what helps you
+find one.
+
 ## Step 2: the computer draws around it and keeps drawing
 
 That single point goes to **SAM 2**, which is Meta's segmentation model. Segmentation means
@@ -39,6 +45,9 @@ around whatever object that point landed on.
 The useful part is that SAM 2 understands video. It carries the outline forward frame by
 frame on its own, so the spoon stays outlined while the hand moves it across the table.
 This is the slow step, so the outlines are saved to `cache/` and reused.
+
+**In the code:** notebook cell 10 runs the tracking. Cell 12 is the drift alarm that
+watches the outline's area.
 
 We now know **which pixels** are the object in every frame. We still have no idea how far
 away it is.
@@ -73,6 +82,11 @@ had to slide is the disparity. Distance follows from similar triangles:
 A near point jumps a lot and comes out close. A far point barely jumps and comes out far.
 This one formula is the entire reason two cameras can measure depth and one camera cannot.
 
+**In the code:** notebook cell 14 builds the rectified frame. Look for `R_LR`, `t_LR`,
+`baseline` and `R_rect_l`, which are the same symbols used above. The block matcher is
+`cv2.StereoSGBM_create` in the same cell. The line `dep = RECT_FOCAL * baseline / disp` in
+cell 18 is the formula itself.
+
 ## Step 4: a pixel with a distance becomes a point in space
 
 A pixel is two numbers. A pixel plus its distance is three numbers, which is a real point
@@ -82,6 +96,9 @@ centimetres.
 At this moment the point is measured **from the glasses**. Its coordinates say "32 cm to
 the right of the wearer's nose and 48 cm in front". That frame of reference is called the
 **device frame**. It rides along on the wearer's head.
+
+**In the code:** cell 18, the two lines reading `p_rect = ...` then `p_dev = ...`. That
+second line is the whole of step 4.
 
 ## Step 5: keeping only the points that are on the object
 
@@ -104,6 +121,10 @@ from the middle of the others is thrown away, because stereo matching tends to f
 an object's silhouette and on anything shiny. It fails by placing points far behind
 where they belong.
 
+**In the code:** cell 18. The first filter is the `SEARCH_RADIUS` test against
+`last_centre`. The second is the projection into the colour camera using `R_rgb` and
+`t_rgb`, followed by the lookup into the outline.
+
 ## Step 6: getting out of the wearer's head and into the room
 
 This is the step the whole project turns on. It is the one worth understanding properly.
@@ -122,6 +143,10 @@ together and the head cancels out:
 
 The room frame stays still while people walk about in it. Everything we deliver is in it.
 
+**In the code:** cell 18 collects the glasses' own poses into `vio_M` and cell 20 is
+where a point becomes a room coordinate. `tools/check_room_frame.py` measures whether it
+worked.
+
 **How much does this matter ?** We measured it. Across the twelve recordings the hand
 covers **1.41 times more ground** in the room than the glasses alone report. The reason is
 that during a reach the head turns to follow the hand, so the raw recording only ever
@@ -139,7 +164,7 @@ through exactly the same angle. Turn your wrist 30 degrees and the spoon in it t
 degrees.
 
 There is a proper argument underneath that. It is short. While the grip holds, the
-object sits at some fixed offset from the wrist. We have no idea what that offset is, and
+object sits at some fixed offset from the wrist. We have no idea what that offset is and
 it turns out we do not need to know, because the mathematics of rotations says the turn
 angle survives an unknown offset untouched. The formal name for this is that the angle is
 **invariant under conjugation**. The practical meaning is that the wrist's turn angle is
@@ -151,6 +176,9 @@ firm grip the object's turn matched the wrist's turn to a median of **0.26 degre
 
 This is also why `grip_wander_cm` is a column in the output. It reports how much the object
 slid inside the hand, so a reader can see when the assumption was under strain.
+
+**In the code:** `tools/object_pose.py`, the function `wrist_poses`.
+`tools/check_pose_against_hot3d.py` is the test against motion capture.
 
 ## Step 8: writing it down as one matrix
 
@@ -169,6 +197,9 @@ pose as it stands in the room, so they keep how the object was held at the very 
 `m` columns are measured from the window's first frame, so they answer "how far has it
 turned since the demonstration began". `tools/object_pose.py --check` proves both sets are
 real rigid body transforms on all 3,035 frames.
+
+**In the code:** `tools/object_pose.py`. The function `main` assembles the matrix and the
+function `check` holds the nine proofs.
 
 ## So which numbers come from the object and which from the hand ?
 

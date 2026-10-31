@@ -13,7 +13,7 @@ Head travel per window is what explains the difference.
 
     python3 tools/object_head_motion.py
 
-It needs the recordings, so it does not run on a fresh clone. Its output is committed, and
+It needs the recordings, so it does not run on a fresh clone. Its output is committed and
 `tools/object_summary.py` picks it up when it is there.
 """
 

@@ -9,7 +9,7 @@ instead, in two steps.
 towards where the wearer is looking.
 
 **Which object** comes from asking SAM at a ring of points around that spot and keeping the
-smallest real object among them. The first step lands in the right place almost every time,
+smallest real object among them. The first step lands in the right place almost every time
 and SAM then returns whatever is biggest there, which is the bowl when the target is a spoon
 sitting in it. A held object is small and the thing it sits in is large, so size separates
 them.

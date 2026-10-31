@@ -1,5 +1,7 @@
 # What comes out and how to read it
 
+*Start with [the README](../README.md). For how these files get made, read `docs/how-it-works.md`.*
+
 This file is the reference for the output files. Somebody working on the robot side should
 be able to use our results from this page alone, with no need to read our code.
 
@@ -112,7 +114,7 @@ robotics writes down "an object is here, turned this way".
         [ 0  1 ]      t is 3 by 1, where the object is
 
 Writing a point as four numbers ending in 1 turns a rotation and a shift into one
-multiplication, `p' = T p`. A chain of movements then becomes a product of matrices, and
+multiplication, `p' = T p`. A chain of movements then becomes a product of matrices and
 undoing one becomes an inverse. That is how a measurement travels between frames of
 reference.
 
@@ -136,7 +138,7 @@ the distance the object travelled in `object_<name>_trajectory.csv`, to 0.000 cm
 the thirteen recordings. The rest differ because hand samples arrive at 30 Hz while frames
 arrive at their own rate. A resting object gets one fixed pose on purpose.
 
-The second half is the assumption the whole pose rests on, and
+The second half is the assumption the whole pose rests on and
 `tools/check_pose_against_hot3d.py` is what tests it. A gripped object turns as far as the
 wrist to a median of 0.26 degrees. `docs/how-it-works.md` step 7 explains why that holds.
 
@@ -236,7 +238,7 @@ wide, which `docs/status.md` explains.
 
 ## Everything else in outputs/
 
-The files above are written once per recording. These are written once for the whole set,
+The files above are written once per recording. These are written once for the whole set
 and they are the measurements and the checks standing behind the deliverables.
 
 | File | What it holds | Written by |

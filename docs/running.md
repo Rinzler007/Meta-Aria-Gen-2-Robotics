@@ -1,5 +1,7 @@
 # Running this repository
 
+*Start with [the README](../README.md). For what these commands are doing, read `docs/how-it-works.md`.*
+
 Which commands to type, in what order. `docs/how-it-works.md` explains what they are doing.
 
 ## Setup

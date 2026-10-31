@@ -1,5 +1,7 @@
 # Where this project stands
 
+*Start with [the README](../README.md). For how the pipeline works, read `docs/how-it-works.md`.*
+
 What works, how good it is, what is still open and what we tried that failed.
 
 ## What we were asked for
@@ -31,6 +33,44 @@ Thirteen objects get tracked, because `scoop_01` carries a second one. Each wind
 from 87 to 324 frames, covering one demonstration from grasp to release.
 
 The pipeline produced both deliverables for every recording while holding on to its object.
+
+## The flaw that review caught and what fixed it
+
+This is written down because it was the most serious thing wrong with the project and
+because somebody outside it found it.
+
+**What was wrong.** The pose was stored measured from the window's first frame only. That
+makes the first frame the identity matrix by construction, so every recording claimed to
+start with the object perfectly square to the room. The turning after that was real. The
+orientation it started from was thrown away.
+
+**Why that matters.** A robot told a jug turned 94 degrees still has to be told which way
+the jug was pointing when the pouring began. Without it, the instruction is unusable. It
+also made two takes of one task impossible to compare, since both were written from their
+own separate starting points while both read as the identity.
+
+**How much was being discarded.** This is measurable, because the room frame data was there
+all along. Here is how far apart the three takes of each task really begin.
+
+| Task | How far apart the three takes actually start |
+| --- | --- |
+| Scooping | 113.9 degrees |
+| Picking | 85.3 degrees |
+| Gripping | 70.5 degrees |
+| Pouring | 23.1 degrees |
+
+Every one of those was being written as zero.
+
+**The fix.** `tools/object_pose.py` now writes both. The `room_m` columns are the pose as it
+stands in the room, keeping the starting orientation. The `m` columns are the old relative
+block, which is still the right thing to read for "how far has it turned since". A ninth
+property was added to `tools/object_pose.py --check`, confirming that measuring the room
+block from its own first frame reproduces the relative block, which holds to 1.8e-06 across
+all 3,035 frames.
+
+**One thing it explained.** The repeatability numbers below were looser than they should
+have been partly for this reason. Three takes of scooping that begin 113.9 degrees apart,
+every one recorded as the identity, cannot agree about rotation.
 
 ## How good the numbers are
 
@@ -206,7 +246,7 @@ became the knife. The repair followed the hand to a different object, which is t
 fault wearing a disguise.
 
 The same thing happens on our own recordings. `grip_02` is a spoon in a bowl of cereal. Its
-outline starts at 6,285 pixels on the spoon and shrinks to 950 by frame 60, and
+outline starts at 6,285 pixels on the spoon and shrinks to 950 by frame 60 and
 `tools/retrack.py` then puts it on the bowl's rim at 11,940. The area reads far healthier
 afterwards while the outline is on the wrong object. `outputs/outline_story.png` draws the
 three moments.
@@ -290,7 +330,7 @@ the open list until somebody says the next phase has started.
 ## What has never been checked
 
 **The object's position against outside ground truth.** HOT3D settles the rotation. The
-position is untouched, because checking it means running our stereo on their recordings,
+position is untouched, because checking it means running our stereo on their recordings
 and HOT3D uses the older glasses with one RGB camera and two monochrome where ours has
 four. Our depth code would not run on it unchanged.
 
