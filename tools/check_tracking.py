@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Draw frames from an object pipeline run with the tracked mask outlined over them.
+"""Draw frames from a pipeline run with the tracked outline over them.
 
-The notebook checks the mask for drift on area alone. Area catches the two loud failures,
-a mask collapsing to nothing and a mask swallowing the table and it is blind to the quiet
-one. A mask that slides off a spoon and onto a bowl of similar size keeps its area while
-tracking the wrong thing entirely and SAM's own confidence stays at 1.00 throughout.
+The pipeline checks the outline for drift on area alone. Area catches the two loud
+failures, an outline collapsing to nothing and an outline swallowing the table. The quiet
+one gets past it: an outline that slides off a spoon onto a bowl of similar size keeps its
+area while tracking the wrong thing. SAM's own confidence stays at 1.00 throughout.
 
 Looking at the frames is the only check for that, so this makes looking cost one command.
 
@@ -12,11 +12,11 @@ Looking at the frames is the only check for that, so this makes looking cost one
     python3 tools/check_tracking.py pour_01 --frames 0 30 60 119
     python3 tools/check_tracking.py grip_02 --frames 0 60 --zoom --out outputs/outline_shrinks.png
 
-`--zoom` crops each panel around the outline and writes two panels side by side, which is
-the shape a slide wants. The default sheet is for working. This is for showing somebody.
+`--zoom` crops each panel around the outline and puts two side by side, which is the shape
+a slide wants. The default sheet is for working.
 
-It reads the cached masks and the exported frames, so it needs a run that has already
-happened. It never recomputes anything.
+It reads the cached outlines and the exported frames, so it needs a run that has already
+happened. It recomputes nothing.
 """
 
 import argparse

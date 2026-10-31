@@ -4,8 +4,9 @@
 This is the question the recordings were made to answer. Each task was performed three
 times, so a number that means anything should come out roughly the same on all three.
 
-    python3 tools/repeatability.py              # the whole window each run tracked
+    python3 tools/repeatability.py                # the whole window each run tracked
     python3 tools/repeatability.py --phase 21 84  # the same share of every grip
+    python3 tools/repeatability.py --figure       # draws the three takes of each task
 
 It reads the trajectory and pose files. The plain run writes `outputs/repeatability.csv`
 and the phase run writes `outputs/repeatability_phase.csv`, because two numbers measured
@@ -13,26 +14,17 @@ over different stretches of a recording should never share a file. Objects track
 second thing from one recording, for eg. `scoop_01_bowl`, are left out, since they are not
 takes of a task.
 
-**Seven measures were tried. None of them holds.** The best is still tens of per cent out across
-three takes. Net displacement is the worst, because somebody who picks a spoon up and puts
-it back has moved it nowhere, so the number collapses towards zero and its spread blows up.
+**Seven measures were tried and the best is still tens of per cent out.** Net displacement
+is the worst, because somebody who picks a spoon up and puts it back has moved it nowhere,
+so the number collapses towards zero and its spread blows up.
 
-**Most of the disagreement is the windows. The measures are not the main problem.** The window start is chosen
-by where a usable prompt point exists, which has nothing to do with the phase of the task,
-so three takes can be cut at a stir, a lift and a carry. Every one of the twelve covers
-21 to 84 per cent of its own grip, so that common stretch can be compared directly.
+**Most of the disagreement is the windows.** The window start is chosen by where a usable
+prompt point exists, which has nothing to do with the phase of the task, so three takes can
+be cut at a stir, a lift and a carry. Every one of the twelve covers 21 to 84 per cent of
+its own grip, so that common stretch can be compared directly.
 
-Cutting there roughly halves the best measure's worst case. The box diagonal goes from
-66 per cent to 42. Scoop, which was the worst task at 66, drops to 16. Height range
-goes from 110 per cent to 66. Measures that depend on where the window happens to stop,
-for eg. net displacement and total turn, get worse, which is what you would expect from
-chopping the ends off.
-
-So the answer is the box diagonal, over a phase aligned window, at 42 per cent. That is
-usable for telling one task from another and too loose for telling two takes apart.
-Narrowing it further needs the pipeline to cut windows at the same phase. Slicing them
-afterwards, as this does, only shows that it would help.
-
+Cutting there roughly halves the best measure's worst case, from 66 per cent to 42.
+`docs/status.md` has the whole table and what it means.
 """
 
 import argparse

@@ -5,11 +5,10 @@ The object's points are already in room coordinates and the hand tracker gives 2
 per hand. The distance from the nearest landmark to the nearest object point says whether
 the hand reaches the object. Below four centimetres counts as contact.
 
-Why a distance and not the shape of the hand. The first version of this read the shape of
-the hand. On somebody else's recording it performed at chance. A distance in
-centimetres means the same thing in our lab and in anybody's kitchen. A threshold on hand
-shape has to be found inside the recording it is used on, so it carries nothing from one
-recording to the next. `docs/status.md` has the numbers.
+Why a distance. The first version of this read the shape of the hand and performed at
+chance on somebody else's recording. Four centimetres means the same thing in our lab and
+in anybody's kitchen, where a threshold on hand shape has to be found inside the recording
+it is used on.
 
     python3 tools/grip_from_object.py                 # every recording with an object cloud
     python3 tools/grip_from_object.py pour_01 grip_02
@@ -17,25 +16,22 @@ recording to the next. `docs/status.md` has the numbers.
 
 It writes `outputs/grip_from_object.csv`, one row per recording.
 
-What it finds. The six windows where the object is carried throughout, the three pours and
-the three picks, come out at 97 to 100 per cent of frames in contact in a single stretch.
-Scored against Meta's labels on their kitchen recording it agrees 67.2 per cent of the
-time, which `tools/check_contact_against_pilot.py` runs.
+**What it finds.** The six windows where the object is carried throughout come out at 97 to
+100 per cent of frames in contact, in a single stretch. Against Meta's labels it agrees
+67.2 per cent of the time, which `tools/check_contact_against_pilot.py` runs.
 
-Two things it cannot do. It needs the object cloud, so it only speaks about an object the
-pipeline is already tracking. Something else has to choose which object to ask about.
+**Two limits.** It needs the object cloud, so it only speaks about an object the pipeline is
+already tracking, so something else has to choose which. It is also only as good as the
+reconstruction: where stereo recovers one end of a spoon while the hand grips the other,
+the nearest object point is the length of the spoon away. The three scoop windows are that
+case.
 
-It is also only as good as the reconstruction. Where stereo recovers one end of a spoon and
-the hand grips the other, the nearest object point is the length of the spoon away and the
-test fails on an object that is plainly held. The three scoop windows are that case.
-
-A note on the wander column. It measures how far the object drifts in the wrist's own frame,
-which ought to tell holding from merely touching. It does not, so it takes no part in the
-decision. Over a second a hand barely moves, so a hand resting beside a bowl holds as fixed
-an offset as a hand carrying it. `--wander-sweep` shows the same at every window length from
-one second to six. It still rises when a grip actually breaks, so read it as a check on a
-grip you already believe in.
-
+**A note on the wander column.** It measures how far the object drifts in the wrist's own
+frame, which ought to tell holding from merely touching. It does not, so it takes no part in
+the decision. Over a second a hand barely moves, so a hand resting beside a bowl holds as
+fixed an offset as a hand carrying it. `--wander-sweep` shows the same at every window
+length from one second to six. It does still rise when a grip actually breaks, so read it as
+a check on a grip you already believe in.
 """
 
 import argparse

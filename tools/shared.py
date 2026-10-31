@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """The handful of helpers more than one tool needs, kept in one place.
 
-Why this file exists. Six small functions had grown copies across the tools, `turn_degrees`
-in five of them. Copies of a formula are the worst kind of duplication, because a correction
-to one leaves the others quietly wrong and the tools go on agreeing with themselves while
-disagreeing with each other. There is one of each now.
+Six small functions had grown copies across the tools, `turn_degrees` in five of them.
+Copies of a formula are the worst kind of duplication, because a correction to one leaves
+the others quietly wrong, so the tools go on agreeing with themselves while disagreeing
+with each other. There is one of each now.
 
-Why it is this short. Everything else in `tools/` is meant to be read on its own, with the
-reasoning for that particular job beside the code that does it. Only the pieces that are
-genuinely the same calculation belong here. A shared file that collected anything merely
-similar would make every tool a tour of two files.
+It is deliberately short. Everything else in `tools/` is meant to be read on its own, with
+the reasoning for that job beside the code that does it. Only pieces that are genuinely the
+same calculation belong here. A file that collected anything merely similar would make
+every tool a tour of two files.
 
-Nothing here is run directly. Each tool imports what it needs.
+This is imported, never run.
 """
 
 import csv

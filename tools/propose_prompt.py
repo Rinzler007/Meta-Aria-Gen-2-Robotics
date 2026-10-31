@@ -4,47 +4,36 @@
 The pipeline needs one pixel on the object and a person types it in. This works it out
 instead, in two steps.
 
-**Where to look** comes from the hand and the eyes. `tools/prompt_rule.py` and
-`tools/gaze_prompt.py` score the candidates against Meta's labels. The winner starts at the
-middle of the hand and steps a short way towards where the wearer is looking.
+**Where to look** comes from the hand and the eyes, using the rule
+`tools/gaze_prompt.py` found best: start at the middle of the hand and step a short way
+towards where the wearer is looking.
 
 **Which object** comes from asking SAM at a ring of points around that spot and keeping the
-smallest real object among them. The first step lands in the right place almost every time
-and then SAM returns whatever is biggest there, which is the bowl when the target is a
-spoon sitting in it. A held object is small and the thing it sits in is large, so size
-separates them.
+smallest real object among them. The first step lands in the right place almost every time,
+and SAM then returns whatever is biggest there, which is the bowl when the target is a spoon
+sitting in it. A held object is small and the thing it sits in is large, so size separates
+them.
 
     python3 tools/propose_prompt.py
-    python3 tools/propose_prompt.py --raw            # the bare proposal, with no ring search
+    python3 tools/propose_prompt.py --raw            # the bare proposal, no ring search
     python3 tools/propose_prompt.py --sheet          # also draw the proposals on the frames
     python3 tools/propose_prompt.py --phase 21 84    # propose at the phase aligned start
 
 It writes `outputs/proposed_prompts.csv`. The pipeline still reads `tools/object_runs.csv`,
-so nothing here changes a run until somebody copies a number across.
+so this changes no run until somebody copies a number across.
 
-**How well it works.** There is no labelled answer in our recordings, so each proposal is
-checked against the mask the typed coordinate produced, which is the object a person picked
-out. The bare proposal lands inside it in 4 of 13 windows. With the ring search it is 10.
-
+**How well it works.** Our recordings carry no labelled answer, so each proposal is checked
+against the outline the typed coordinate produced, which is the object a person picked out.
+The bare proposal lands inside it in 4 of 13 windows and the ring search takes that to 10.
 Every one of the thirteen has a point within 60 px that finds the right object, so the
-information was always there and only the choosing was failing.
+information was always there and the choosing was what failed.
 
-The three it still misses are the three jugs. A jug is large itself, so the smallest object
-near it is something else. Size works for a held thing inside a container and has nothing
-to say about a container being held.
+The three it misses are the three jugs. A jug is large itself, so the smallest object near
+it is something else. Size works for a held thing inside a container and says nothing about
+a container being held.
 
-**Why `--phase` is here.** `tools/repeatability.py` showed that three takes of a task agree
-far better when every take is cut to the same share of its own grip. Doing that inside the
-pipeline means the window start moves. The window start is where the prompt has to be
-findable. So the two constraints were written down as fighting each other. This flag asks
-`tools/auto_window.py` for the phase aligned start and runs the proposal there.
-
-**What it costs.** Over the same twelve windows the hand chosen start lands on the right
-object 9 times and the phase aligned start lands on it 7. Three windows lose their prompt:
-`scoop_02`, `pour_02` and `grip_01`. One gains it, `pour_03`. So phase alignment costs two
-windows out of twelve, which is the price of comparing three takes over the same stretch of
-the action.
-
+`--phase` proposes at the phase aligned window start, which costs two windows out of twelve.
+`docs/status.md` explains the trade.
 """
 
 import argparse

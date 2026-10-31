@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Search a recording for usable click points and rank them on a contact sheet.
 
-The pipeline needs one click on the object in one frame and a person chooses it. Choosing
-by eye is slow, because the object is only briefly a distinct thing. A spoon's scoop
-spends most of a recording buried in cereal with only a thin handle showing, which SAM
-reads as part of the bowl or part of the arm.
+The pipeline needs one click on the object. Choosing it by eye is slow, because the
+object is only briefly a distinct thing. A spoon's scoop spends most of a recording buried
+in cereal with a thin handle showing, which SAM reads as part of the bowl or part of the
+arm.
 
 This does the searching with compute. It samples moments when the acting hand is moving,
 samples points around the hand in each one, runs SAM on every combination and ranks what
@@ -13,14 +13,11 @@ comes back. You look at one contact sheet and pick.
     python3 tools/find_prompt.py scoop_03
     python3 tools/find_prompt.py pour_01 --from 2 --to 20 --expect 8000 40000
 
-It makes no decision. It narrows a few hundred possibilities to a dozen worth looking at,
-which is the part a person is good at.
-
-**A panel here is a candidate. It is not an answer.** This runs SAM on a single frame
-while the pipeline runs SAM 2 over the video, carrying a memory between frames and the
-two do not always choose the same object from the same point. A click giving a clean
-spoon sized mask here can give the whole bowl once the video tracker has it. Run the
-pipeline, then check the frames with `tools/check_tracking.py` before believing anything.
+**A panel here is a candidate.** This runs SAM on a single frame while the pipeline runs
+SAM 2 across the video, carrying a memory between frames. The two can choose different
+objects from the same point. A click giving a clean spoon sized outline here can give the
+whole bowl once the video tracker has it. Run the pipeline, then check the frames with
+`tools/check_tracking.py` before believing anything.
 """
 
 import argparse

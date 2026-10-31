@@ -1,33 +1,22 @@
 #!/usr/bin/env python3
 """Choose the window for each recording from the grip detection, with no hand picking.
 
-The pipeline works on a window of a recording. Until now a person watched each clip and
-chose four seconds of it. That is one of the two manual steps left. It is the one that
-stops the three takes of a task being comparable, since four seconds picked for one take
-need not sit at the same point in the task as four seconds picked for the next.
-
-`tools/grasp_intervals.py` now finds when the hand takes hold of something and when it
-lets go, across all twelve recordings. The demonstration is what happens between those two
-moments, so the window can come straight from them.
-
-What it proposes. The whole hold, trimmed slightly at each end. The trim is there because
-the hand is still closing at the start of a hold and already opening at the end, so the
-object is poorly placed in those frames.
+The pipeline works on a window of a recording. A person used to watch each clip and pick
+four seconds of it, which left three takes of one task cut at three different points in the
+action. `tools/grasp_intervals.py` already finds when the hand takes hold and when it lets
+go, so the window can come straight from that: the whole hold, trimmed slightly at each
+end because the hand is still closing at the start and already opening at the finish.
 
     python3 tools/auto_window.py                   # compare against the hand picked windows
     python3 tools/auto_window.py --phase 21 84     # the same share of every grip
-    python3 tools/auto_window.py --write          # write the proposals into object_runs.csv
+    python3 tools/auto_window.py --write           # write the proposals into object_runs.csv
 
-Why the phase mode exists. `tools/repeatability.py --phase 21 84` showed that cutting every
-take to the same share of its own grip roughly halves the disagreement between three takes,
-taking the box diagonal's worst case from 66 per cent to 42. That slicing happens after the
-fact, on trajectories the pipeline had already produced. This flag is the same arithmetic
-moved to the front, so the pipeline can track the phase aligned stretch itself.
+`--phase` cuts every take at the same point inside its own grip, which roughly halves the
+disagreement between three takes. `docs/status.md` has the numbers and the cost.
 
-One thing it cannot do for you. The prompt is a pixel coordinate on the object in the
-window's first frame, so moving a window invalidates its prompt. `tools/find_prompt.py`
-has to run again for any recording whose window changes. Somebody still has to look at the
-contact sheet. Automating the window does not automate the coordinate.
+One thing it cannot do for you. The prompt is a pixel on the object in the window's first
+frame, so moving a window invalidates its prompt. `tools/find_prompt.py` has to run again
+for any recording whose window changes.
 """
 
 import argparse

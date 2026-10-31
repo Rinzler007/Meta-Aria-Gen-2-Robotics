@@ -1,37 +1,25 @@
 #!/usr/bin/env python3
 """How much of the head's movement does the room conversion actually remove ?
 
-The glasses report where an object is relative to a camera on your head. Turn your head and
-a cup that never moved changes its reported position. The pipeline chains that with the
-odometry the glasses run on their own chip, which should take the head back out.
+The glasses report where an object is relative to a camera on your head, so turning your
+head moves a cup that never moved. The pipeline chains that with the odometry the glasses
+run on their own chip, which should take the head back out.
 
 This measures whether it does, using the one object whose right answer is known. The red
 bowl in `scoop_01` is never touched, so every centimetre it appears to move is error.
 
     python3 tools/check_room_frame.py
     python3 tools/check_room_frame.py --label scoop_01_bowl
+    python3 tools/check_room_frame.py --figure
 
-**The conversion works and it is not complete.** Seen from the glasses the bowl wanders
-2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to 0.85 cm and
-6.1 cm, so most of the head is gone. The typical frame, which is the median, is out by
-0.69 cm. That is the error bar this project quotes on every object position. What is
-left still follows the head, correlating +0.85 with how far the head has moved. A
-conversion that had removed the head entirely would leave something that does not care
-where the head is.
+**The conversion works and it stops short of complete.** Seen from the glasses the bowl
+wanders 2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to
+0.85 cm and 6.1 cm. The typical frame is out by 0.69 cm, which is the error bar this
+project quotes on every object position.
 
-**What is left is a real position error. It is not a trick of the averaging.** The object's
-position is the centre of whatever points stereo recovered that frame. A different part of
-the bowl is visible from each angle, so that centre moves even when nothing else does.
-That could have explained all of it. It does not. Sliding one frame's surface onto the next
-one's, which ignores the centre entirely, still finds 0.22 cm of the 0.29 cm jump between
-neighbouring frames. Seventy eight per cent of it is the bowl genuinely appearing to move.
-
-Timing is not the cause either. The odometry arrives at 10 Hz and the high frequency stream
-at 750 Hz. Swapping one for the other changed nothing.
-
-So that 0.69 cm error bar is not pure noise. Part of it is driven by the head, which means
-it will not average away and it will be worse in a recording where somebody moves about
-more.
+What is left is a real position error. It is no trick of the averaging and it still
+follows the head. `docs/status.md` has the full account, including the two explanations
+that were tested and ruled out.
 """
 
 import argparse

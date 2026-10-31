@@ -1,45 +1,33 @@
 #!/usr/bin/env python3
 """Ask whether the shape of a hand can tell you that the hand is holding something.
 
-Why ask. Our grip detection reads one number off the 21 hand landmarks, the flatness.
-It splits each recording into holding and not holding. It agrees with our own twelve
-recordings 91 per cent of the time. On somebody else's recording it scores 46.9 per cent,
-which is guessing. See `tools/check_against_pilot.py` for that result.
+Our grip detection reads one number off the 21 landmarks, the flatness. It agrees with our
+own twelve recordings 91 per cent of the time and scores 46.9 per cent on somebody else's,
+which is guessing. See `tools/check_against_pilot.py`.
 
-Flatness could simply be the wrong number. The Pilot Dataset labels say, frame by frame,
-whether a hand is in contact with an object, so every other number we can read off the
+Flatness could simply be the wrong number. The Pilot Dataset labels say frame by frame
+whether a hand is in contact with an object, so every other number readable off the
 landmarks can be scored the same way. This runs that sweep.
 
 The score is the chance that a randomly chosen holding frame reads higher than a randomly
-chosen idle frame. Fifty per cent is guessing and a hundred is perfect separation. A number
-below fifty is just as useful as the same distance above it, since you flip the comparison,
-so we report whichever way round reads stronger.
+chosen idle frame. Fifty per cent is guessing and a hundred is perfect separation.
 
-Twelve features go in. Three come from the shape of the landmark cloud, three from how far
-the landmarks sit from its middle and four from the distance between particular landmarks,
-which is how far apart the fingers are. The twelfth is the volume the cloud fills.
-
-Then the combination. Any one feature could be weak while several together are strong, so
-we fit a straight line through all twelve. The fit uses the first half of the recording and
-the score comes from the second half. Fitting and scoring on the same frames would let the
-line memorise them and the gap between the two numbers tells you how much of that happened.
+Twelve features go in: three from the shape of the landmark cloud, three from how far the
+landmarks sit from its middle, four from the distance between particular landmarks and one
+from the volume the cloud fills. Then a straight line is fitted through all twelve, using
+the first half of the recording and scoring on the second, since fitting and scoring on the
+same frames would let the line memorise them.
 
     python3 tools/grip_features.py reference/pilot_cook_0
 
-It writes `outputs/grip_features.csv` with one row per feature and a row for the
-combination.
+It writes `outputs/grip_features.csv`, one row per feature plus the combination.
 
-What it found on `cook_0`. No single feature clears 59 per cent and most sit between 51 and
-55. The combination reaches 59.1 per cent on the half it was fitted on. It falls to 50.5
-per cent on the half it was not, so the line memorised the first half and learned nothing
-that carries over.
+**No hand shape does better.** No single feature clears 59 per cent and most sit between 51
+and 55. The combination reaches 59.1 per cent on the half it was fitted on and falls to
+50.5 on the half it was not, so the line memorised the first half and learned nothing that
+carries over.
 
-What that means. The shape of a hand does not tell you whether it holds something. Our
-twelve recordings are each one slow reach, grip, carry and release, so the hand changes
-shape once in a way that is easy to find. In a kitchen the hand is constantly half closed
-around something or nothing and the two cases look the same. Looking for a better hand
-feature is a dead end and the signal has to come from the object. That is what
-`tools/grip_from_object.py` does.
+So the signal has to come from the object, which is what `tools/grip_from_object.py` does.
 """
 
 import argparse

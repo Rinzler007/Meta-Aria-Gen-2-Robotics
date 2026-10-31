@@ -1,67 +1,25 @@
 #!/usr/bin/env python3
 """Pose of the object in the room, frame by frame, as a 4 by 4 matrix.
 
-The pipeline gives the object's centre in each frame. A centre says where something is
-without saying which way up it is. For pouring that is the whole task, since a jug carried
-flat and a jug tipped out trace the same path.
+A position says where a thing is. A pose says where it is and which way it is turned. For
+pouring, the turning is the task, since a jug carried flat and a jug tipped out trace the
+same path.
 
-A pose is both together:
-
-    T = [ R  t ]      R is a 3 by 3 rotation, how the object is turned
+    T = [ R  t ]      R is a 3 by 3 rotation, which way the object is turned
         [ 0  1 ]      t is a 3 by 1 position, where the object is
 
-These compose by multiplying and reverse by inverting, which is what moves a measurement
-between frames of reference. The glasses give us two of them already. Their own pose in the
-room comes from VIO. The wrist pose relative to the glasses comes from the hand tracker:
-
-    T_room_wrist = T_room_device @ T_device_wrist
+The position is the object's own, measured from its 3D points. The rotation is the wrist's,
+because the glasses stay silent about which way an object faces.
 
     python3 tools/object_pose.py
     python3 tools/object_pose.py pour_01 pour_02
     python3 tools/object_pose.py --check     # proves these are rigid body transforms
 
 It writes `outputs/object_<recording>_pose.csv` and needs the recordings, since the wrist
-poses live in them. `docs/deliverables.md` describes every column.
+poses live in them.
 
-**Where each half comes from.** The position is the centre of the object's own points,
-which the pipeline has already put into room coordinates. The rotation comes from the
-wrist, for the reason below.
-
-**Two blocks of numbers. The difference matters.** The `room_m` columns are the pose as
-it stands in the room, so they carry how the object was held at the very first frame. The
-`m` columns are that same pose measured from the first frame of the window, so they start
-at the identity and say how far it has turned since.
-
-Read the `m` columns and you learn the movement. Read the `room_m` columns and you also
-learn the starting attitude. The second is what a robot needs, because an arm told only
-that a jug rotated 94 degrees still has to be told which way the jug was facing when the
-pouring began. It is also what lets two takes of one task be compared, since both are then
-written in the same frame. Measured from their own first frames, three takes of scooping
-start as much as 114 degrees apart and every one of them reads as the identity.
-
-**Why the wrist's rotation is the object's.** While the object is gripped it sits at a
-fixed offset X from the wrist, so its motion since the first frame is
-
-    X^-1 @ (T_wrist(0)^-1 @ T_wrist(k)) @ X
-
-Conjugating a rotation leaves the angle alone, so the object turns by exactly the same
-angle as the wrist even though nobody knows X. `--check` tests that on the real matrices.
-
-**Why not from the object's own points.** Lining each frame up with the one before it and
-composing the results drifts. Chain those fits forward through a window and back again
-and they should return to where they started. It finishes 94 to 105 degrees away, because a spoon or
-a jug is smooth enough that a fit slides along its own surface at no cost.
-
-**Objects that never move** get one constant pose and need no hand at all. A thing whose
-own motion stays under STATIC_CM counts as resting. Resting objects here measure about
-6 cm and carried ones 15 cm and upwards, so the line has room on both sides.
-
-**The grip check rejects, it does not confirm.** A held object sits at a fixed offset from
-the wrist, so drift in that offset shows the grip breaking. That is how scoop_03 is caught
-at 15.6 cm, where its window straddles the spoon being put down. A small number proves
-nothing: during scoop_01 the hand works inside the red bowl, so the bowl holds a nearly
-fixed offset too and passes the same test.
-
+Every column is described in `docs/deliverables.md`. Why the wrist's rotation is the
+object's, plus why the two blocks of columns both exist, is in `docs/how-it-works.md`.
 """
 
 import argparse

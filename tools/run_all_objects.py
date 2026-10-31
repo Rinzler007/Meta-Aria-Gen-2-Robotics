@@ -1,26 +1,24 @@
 #!/usr/bin/env python3
 """Run the object pipeline over every recording listed in tools/object_runs.csv.
 
-The notebook is the place to read the pipeline and to work on one recording at a time,
-because you can see each step's output next to the code that produced it. It is a poor
-place to produce twelve results, since you would be editing the same three lines twelve
-times and the notebook would end up holding whichever recording you happened to run last.
+The notebook is the place to read the pipeline and to work on one recording, because each
+step's output sits next to the code that produced it. It is a poor place to produce twelve
+results, since you would edit the same three lines twelve times and the notebook would end
+up holding whichever recording ran last.
 
-So the choices live in a file instead. Each row of `tools/object_runs.csv` names a
-recording, the second it starts from and the pixel to click on, which are the only three
-things that differ between runs. Everything else the notebook works out for itself.
+So the choices live in a file. Each row of `tools/object_runs.csv` names a recording, the
+second it starts from and the pixel to click on, which are the only three things that
+differ between runs.
 
     python3 tools/run_all_objects.py              # everything in the file
     python3 tools/run_all_objects.py pour_02      # just these
 
-A different list of runs can be given with --runs, which is how the external check on
-somebody else's recording is driven without putting their sequence among our twelve. Pair
-it with --notebook to execute a scratch copy, so a run on a recording that is not ours does
-not leave its outputs inside the committed notebook.
+`--runs` takes a different list, which is how somebody else's recording is driven without
+putting their sequence among our twelve. Pair it with `--notebook` to execute a scratch
+copy, so their outputs stay out of the committed notebook.
 
-Masks are cached per recording and window, so a second run skips the slow part and takes
-a couple of minutes. A first run takes a quarter of an hour. That is what makes it reasonable to
-re-run the whole set after a change to the pipeline, which is the point of having this.
+Outlines are cached per recording and window, so a first run takes about a quarter of an
+hour and a second about three minutes.
 """
 
 import argparse

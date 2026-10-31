@@ -1,44 +1,32 @@
 #!/usr/bin/env python3
 """Can where you are looking say which object the demonstration is about ?
 
-The pipeline needs one pixel on the object before it can track anything and a person
-reads that pixel off a frame and types it in. `tools/prompt_rule.py` tried to replace that
-with a rule built from the hand and the best one lands on the object 39 per cent of the
-time against a ceiling of 56. It fails two frames in three.
+`tools/prompt_rule.py` built a rule from the hand alone and reached 39 per cent against a
+ceiling of 56, so it fails two frames in three.
 
-The glasses also record where the wearer is looking. That is a different kind of answer. A
+The glasses also record where the wearer is looking, which is a different kind of answer. A
 hand tells you where something is being touched. Eyes tell you what the person is paying
-attention to and when somebody picks a thing up they look at it first. So the gaze pixel
-is a candidate for the prompt and this scores it against the same labels, in the same way,
-so the two numbers can be put side by side.
+attention to. Somebody picking a thing up looks at it first. So the gaze pixel is a
+candidate. This scores it against the same labels in the same way.
 
     python3 tools/gaze_prompt.py reference/pilot_cook_0
 
-What is being scored. The eye tracker gives a direction and, on Gen 2, a point in space
-where the two eyes converge. Projecting that point into the colour camera gives a pixel.
-We score that pixel, the same pixel at several fixed depths and the halfway points between
-gaze and hand, since looking slightly past an object while reaching for it is the ordinary
-case.
+**Gaze on its own is poor.** The pixel where the eyes converge lands on the object 14.9 per
+cent of the time. Pushing the same direction out to any fixed distance stays at 15 per
+cent from 30 cm to 1.5 m. People look somewhere other than the middle of the thing in their
+hand.
 
-What it found on `cook_0`. Gaze on its own is poor. The pixel where the eyes converge lands
-on the object 14.9 per cent of the time and pushing the same direction out to any fixed
-distance makes no difference, staying at 15 per cent from 30 cm to 1.5 m. People do not
-look at the middle of the thing in their hand.
-
-Gaze together with the hand is the best rule this project has. Starting at the middle of
+**Gaze together with the hand is the best rule this project has.** Starting at the middle of
 the hand and stepping a short way towards where the eyes are looking lands on the object
-46.3 per cent of the time, against 39.6 per cent for the hand-only rule scored on the same
-1,135 frames. The ceiling on those frames is 54 per cent, so the gaze rule reaches 86 per
-cent of what is available where the hand alone reaches 73.
+46.3 per cent of the time, against 39.6 for the hand alone on the same 1,135 frames. The
+ceiling is 54 per cent, so the gaze rule reaches 86 per cent of what is available where the
+hand alone reaches 73.
 
-Why a small step and not a large one. Four centimetres scores 45.5 per cent and eight
-scores 39.6, so going further towards the gaze point makes it worse. The gaze gives the
-direction the object lies in. It does not give the distance, which the converged depth
-confirms: it reads a median of 0.34 m, closer than the hand usually is.
+The step has to be small. Four centimetres scores 45.5 per cent and eight scores 39.6. The
+gaze gives the direction the object lies in while giving no useful distance, which the
+converged depth confirms by reading a median of 0.34 m.
 
-This does not finish the job. It still misses more than half the frames, so the typed
-coordinate stays. It does say the glasses carry a signal about which object matters that
-the hand alone does not.
+This rule is what `tools/propose_prompt.py` uses.
 """
 
 import argparse

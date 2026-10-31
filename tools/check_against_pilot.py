@@ -1,45 +1,27 @@
 #!/usr/bin/env python3
-"""Check the grip detection against somebody else's labels.
+"""Check the hand shape grip detection against somebody else's labels.
 
-Everything this project measures is measured against itself. The grip detection was scored
-against windows chosen by eye in the same lab, by the same person, on the same twelve
-recordings. That is worth something and it is not independent.
+Everything this project measures is otherwise measured against itself. The grip detection
+was scored against windows chosen by eye, in the same lab, by the same person, on the same
+twelve recordings. That is worth something and it is not independent.
 
 Meta's Aria Gen 2 Pilot Dataset gives an outside answer. It was recorded on the same
-glasses in somebody else's kitchen. Its `hand_object_interaction` labels mark, frame by
-frame, the object a hand is in contact with. Those labels owe nothing to this project.
-
-What this does. It runs the same grip detection on one of their recordings, then asks how
-often it agrees with their labels. A frame counts as holding when the labels carry an
-object in contact with a hand, which is their category 3, sitting a median of 151 px from
-the hand with 0.17 overlap while everything else sits 381 px away with none.
+glasses in somebody else's kitchen. Its `hand_object_interaction` labels mark the
+object a hand is in contact with, frame by frame. Those labels owe this project nothing.
 
     python3 tools/check_against_pilot.py reference/pilot_cook_0
 
-The folder needs the recording and the interaction labels from one sequence. Downloads come
-from a manifest off Meta's dataset page, since the links are signed and expire.
+The folder needs the recording and the interaction labels from one sequence.
+`docs/status.md` explains how to download one.
 
-What it says about `cook_0`. The grip detection does not survive the trip. Their labels mark
-a held object in 1,244 of 2,959 frames, which is 42 per cent. Our detection marks 49 per
-cent of the recording and agrees with them 46.9 per cent of the time, which is what you get
-by guessing. Running it on the left hand instead gives 47.5 per cent.
+**The detection does not survive the trip.** It agrees with their labels 46.9 per cent of
+the time, which is what guessing gets. The method was built on twelve deliberate bench
+tasks where an object is picked up, carried and set down. Cooking is continuous two handed
+work with many brief contacts.
 
-Two numbers say why. The flatness levels separate by 0.056 on their recording against 0.073
-to 0.144 on ours, so the signal is weaker. It comes out as 85 separate stretches where our
-recordings each give one, so it is chattering. It has found no demonstration.
-
-The honest reading is that the method was built on twelve deliberate bench tasks where an
-object is picked up, carried and set down. Cooking is continuous two handed work with many
-brief contacts. The method has nothing to say about it. The 91 per cent agreement it
-scores on our recordings is agreement with our own data.
-
-What came of this. Two things, both of which are their own tool now.
-`tools/grip_features.py` asks whether a better hand feature exists and finds none: twelve
-candidates score 50 to 59 per cent and a fit over all of them together reaches 50.5 per
-cent on frames it was not fitted on. `tools/grip_from_object.py` therefore stops reading
-the hand and measures the distance from the hand to the object the pipeline is tracking,
-which `tools/check_contact_against_pilot.py` scores at 67.2 per cent on their recording.
-This tool stays because it is the measurement that sent the work in that direction.
+This tool stays because it is the measurement that sent the work towards
+`tools/grip_from_object.py`, which reads the object in place of the hand and reaches 67.2
+per cent on the same recording.
 """
 
 import argparse

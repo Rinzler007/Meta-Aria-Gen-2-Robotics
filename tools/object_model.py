@@ -3,33 +3,26 @@
 
 Each frame holds the side of the object the cameras could see at that instant. Stacked
 along the path the object travelled they make a smear, so the shape of the thing and the
-route it took end up tangled in the same file. Looking at one frame gives you the shape
-with hardly any points. Looking at the stack gives you plenty of points and the wrong
-shape.
+route it took end up tangled together. One frame gives you the shape with hardly any
+points. The stack gives you plenty of points and the wrong shape.
 
 Separating them needs the object's pose in each frame, so every frame's points can be
-carried back into the object's own frame where the object stands still. Pooled there they
-would describe one object seen from many angles.
-
-It works on all thirteen windows. A spoon comes out 12 to 20 cm across, a soup tin 14 to
-16, the red bowl 24 and a jug 45 to 52. The stacks they came from run 25 to 93 cm, so for
-the carried objects most of what the stack held was the journey and taking the pose out
-leaves the thing itself.
-
-The jugs are the weak case and the reason is the rotation. A jug is the object that turns
-most while it is carried, so it is the one most exposed to the rotation being rough. The
-rotation comes from the wrist, which is right about how far the object turned while being
-too rough to lay two views of a surface on top of each other. The grip check in
-`tools/object_pose.py` shows the object sliding 1.5 to 5 cm inside the hand across a
-window and at the 15 cm or so between wrist and object that is roughly 20 degrees.
-`tools/object_model_refine.py` corrects that frame by frame and brings two of the three
-jugs in by 9 cm.
-
-This builds the model, measures it against the stack and keeps it only where it is
-genuinely narrower. A model that comes out wider is not written.
+carried back into the object's own frame, where the object stands still and the path falls
+away. Pooled there they describe one object seen from many angles.
 
     python3 tools/object_model.py
     python3 tools/object_model.py pour_01
+
+It works on all thirteen windows. A spoon comes out 12 to 20 cm across, a soup tin 14 to
+16, the red bowl 24 and a jug 45 to 52, from stacks that ran 25 to 93 cm. So for the
+carried objects most of what the stack held was the journey.
+
+The jugs are the weak case, because a jug turns most while being carried and is therefore
+most exposed to the rotation being rough. `tools/object_model_refine.py` corrects that
+frame by frame. `docs/status.md` has the rest of the story.
+
+This builds the model, measures it against the stack and keeps it only where it is
+genuinely narrower. A model that comes out wider is left unwritten.
 """
 
 import argparse

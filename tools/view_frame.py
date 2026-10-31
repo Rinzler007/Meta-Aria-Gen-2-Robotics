@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
 """Say where the object went in words a viewer of the video can check: right, forward, up.
 
-The problem this fixes. The room frame comes from the glasses' own odometry. Odometry
-picks its horizontal directions when the session starts, from wherever the wearer happened
-to be facing. So `world_x` means a different direction in every recording. Watch a scooping
-clip where the arm clearly sweeps left and right, look at the graph beside it. The line
-climbs the axis labelled y. Nothing is wrong with the measurement. The label is meaningless.
+The room frame comes from the glasses' own odometry, which picks its horizontal directions
+when the session starts, from wherever the wearer happened to be facing. So `world_x` means
+a different direction in every recording. Watch a scooping clip where the arm clearly sweeps
+left and right, then look at the graph: the line climbs the axis labelled y. The
+measurement is correct and the label is meaningless.
 
-What this does about it. It turns the room about the vertical until the axes line up with
-the way the wearer was facing when the window opened.
+This turns the room about the vertical until the axes line up with the way the wearer was
+facing when the window opened.
 
     x  across the body, to the wearer's right, the direction an arm sweeps in
     y  away from the wearer, towards whatever they are working on
     z  against gravity
 
-They keep the ordinary names x, y and z. What changes is that they now point somewhere a
-person can name, so x means the same direction in every recording.
-
-Only the horizontal pair moves and only by a turn about the vertical, so nothing measured
-changes. Distances are the same, the turn angle is the same, the shape of the path is the
-same. The axes simply acquire names.
+Only the horizontal pair moves and only by a turn about the vertical, so every distance,
+every angle and the shape of the path are unchanged. The axes simply acquire names.
 
     python3 tools/view_frame.py                 # every recording
     python3 tools/view_frame.py scoop_01        # one of them
@@ -27,22 +23,17 @@ same. The axes simply acquire names.
 
 **Does it work ?** The three takes of the grip task are one spoon carried across a table
 three times. In room coordinates their travel lands on whichever axis the odometry chose.
-In this frame all three put it on `x`, at 31.4, 32.0 and 31.3 cm. Three takes of one action
-agreeing to within a centimetre is the check that the axes now mean something.
+Here all three put it on `x`, at 31.4, 32.0 and 31.3 cm.
 
 **About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because the
-object's position is the centre of whatever patch of surface the stereo recovered that frame
-and the patch changes. `--smooth` fits a short quadratic through each window of frames and
-takes the middle, which halves that jump at a cost of about 5 per cent of the box the object
-stayed inside.
+object's position is the centre of whatever patch of surface stereo recovered that frame and
+the patch changes. `--smooth` fits a short quadratic through each window and takes the
+middle, which halves that jump at a cost of about 5 per cent of the box the object stayed
+inside.
 
-It does not make the position more accurate. It is worth being plain about why. The
-still bowl is 0.85 cm from where it belongs on an average frame. Smoothing over fifteen
-frames brings that to 0.81. Almost nothing. The error is slow. It follows the wearer's head.
-`tools/check_room_frame.py` measures it correlating +0.85 with how far the head has
-moved. A filter removes the fast part of an error. This error has very little fast part. So
-use `--smooth` to make a video easier to watch and read the unsmoothed columns for anything
-you intend to quote.
+It makes the position no more accurate. `docs/status.md` explains why: the error is slow
+and it follows the head, where a filter removes the fast part. So use `--smooth` to make a
+video easier to watch and quote the unsmoothed columns.
 """
 
 import argparse

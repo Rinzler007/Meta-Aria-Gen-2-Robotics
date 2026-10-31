@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Draw the SE(3) pose, so the 4 by 4 matrices can be looked at.
 
-`tools/object_pose.py` writes one matrix per frame into `outputs/object_<label>_pose.csv`.
-Sixteen numbers per row is the right thing to hand a robot and the wrong thing to put in
-front of a person. This draws it.
+`tools/object_pose.py` writes one matrix per frame. Sixteen numbers per row is the right
+thing to hand a robot and the wrong thing to put in front of a person. This draws it.
 
     python3 tools/render_pose.py              # every recording, a two by two grid
     python3 tools/render_pose.py pour_02      # just this one
@@ -25,13 +24,11 @@ turn is too small for its axis to mean anything, since an axis is undefined at z
 **The matrix itself** at the start, the middle and the end, so the numbers a robot would
 read sit beside the curves that describe them.
 
-`--formula` writes `outputs/se3_formula.png`, which draws the matrix next to every column
-of the pose file and the algebra each one came from. A formula typed into a slide as a line
-of words is hard to read and easy to get wrong, so it is drawn once here.
+`--formula` writes `outputs/se3_formula.png`, which draws the matrix next to every column of
+the pose file and the algebra each one came from.
 
-To see the pose moving instead, `tools/animate_pose.py` plays the recording beside the
-object's axes turning in the room.
-
+To see the pose moving, `tools/animate_pose.py` plays the recording beside the object's axes
+turning in the room.
 """
 
 import argparse

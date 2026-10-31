@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Check our stereo depth against Meta's depth ground truth.
 
-Why this matters. Depth is what everything else sits on. Until now it had been checked
-against four points, the hand positions the glasses work out on their own chip, where three
-agreed within 8 mm. Four points is thin for the foundation of the whole pipeline.
+Depth is what everything else sits on. Until this existed it had been checked against four
+points, which is thin for the foundation of a whole pipeline.
 
 Meta's Aria Gen 2 Pilot Dataset ships a depth map for every frame of `cook_0`, the same
 recording we already run the tracker on. This compares our reconstruction of the avocado
@@ -16,25 +15,18 @@ which `docs/status.md` explains how to set up. It writes `outputs/depth_vs_pilot
 
 **No camera pose is used anywhere in this.** Their world frame and ours disagree by 13 cm
 over five seconds, because their poses are globally optimised while ours come from the
-on-device VIO. That is far too much to measure a centimetre with. So the comparison happens
-inside the camera frame: our points go back to the device frame using the same transform
-the pipeline used to leave it, which cancels exactly, then into the camera with the fixed
-calibration. Nothing time varying enters.
+on-device VIO, which is far too much to measure a centimetre with. So the comparison
+happens inside the camera frame, where our points return to the device frame using the same
+transform the pipeline used to leave it. That cancels exactly, so nothing time varying
+enters.
 
-**Their depth is range along the ray. It is not depth along z.** That is not written down
-anywhere we could find. It shows up as an error that grows with distance from the centre of
-the image, reaching 9 cm at the edge against 0.4 cm in the middle, which is exactly the
-`sqrt(1 + (r/f)^2)` you would expect. Comparing our range against theirs flattens it.
+**Their depth is range along the ray. It is not depth along z.** That is written down nowhere
+we could find. It shows up as an error growing with distance from the centre of the image,
+reaching 9 cm at the edge against 0.4 cm in the middle, which is exactly the
+`sqrt(1 + (r/f)^2)` you would expect. Comparing range against range flattens it.
 
-What it finds. Our depth agrees with theirs to a median of about 3.5 cm over 53,842 points
-in 120 frames. Read that against the 0.69 cm in `docs/status.md`, which is a different
-thing. That one is how much a still object wobbles. This one is accuracy against an
-independent source.
-
-Two reasons to read 3.5 cm as an upper bound on the error. The
-avocado is small, held and moving, which is the hardest thing in the frame for either
-method. And our mask takes in some pixels at the object's edge, where the true depth jumps
-to whatever is behind it.
+The result is a median of about 3.5 cm over 53,842 points. Read it as an upper bound, for
+the two reasons `docs/status.md` gives.
 """
 
 import argparse

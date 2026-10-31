@@ -1,146 +1,233 @@
-# How a recording becomes a pose
+# How a recording becomes a path through the room
 
-`docs/running.md` says which commands to type. This says what happens inside them, in order.
-It names every transform applied on the way. It is the document to read before changing
-anything. It is also the one to hand somebody who asks where a number came from.
+This is the story of what happens to one recording. Read it before you read any code.
+`docs/running.md` tells you which commands to type. This tells you what those commands are
+actually doing.
 
-## What the glasses give us
+## The problem, in one picture
 
-Four streams matter. `camera-rgb` is the colour video a person watches. `slam-front-left`
-and `slam-front-right` are the two forward cameras. They are the only reason we can
-measure distance. `handtracking` gives 21 landmarks per hand plus a wrist pose. `vio` gives
-the glasses' own pose in the room about ten times a second.
+Imagine you are watching a video of somebody pouring from a jug. You can see the jug. You
+can point at it on the screen. Now answer this: how far was the jug from the camera, in
+centimetres, in that frame ?
 
-Objects appear in none of them. There is no depth sensor and no object detection anywhere
-on the device. Everything this project does about objects is built from the two forward
-cameras and the mask.
+You cannot. The glasses cannot either. A video is flat. It tells you where things are
+left to right and up and down. The third direction, how far away, is simply missing.
 
-## The chain, step by step
+There is a second problem hiding behind the first. The camera is on somebody's head, and
+heads move. Suppose you did know the jug was 50 cm in front of the glasses. The wearer then
+turns to look at the sink. Now the same motionless jug is 80 cm away and off to the
+left. The jug has gone nowhere. A robot given those numbers would chase a jug that was
+never moving.
 
-**1. One pixel.** Somebody types a coordinate on the object in the window's first frame.
-This is the one manual step left. `tools/find_prompt.py` helps find a workable one and
-`tools/propose_prompt.py` proposes it automatically, landing on the right object in 10 of
-13 windows.
+So the whole project is two questions. **How far away is the object ?** And **where is it
+in the room, once the wearer's own head movement has been taken back out ?** Everything below answers one of
+those two.
 
-**2. The mask, carried through the window.** SAM 2 turns that pixel into an outline and
-propagates it frame by frame. The outlines are cached, because this is the slow part.
+## Step 1: somebody points at the object, once
 
-**3. Rectifying the stereo pair.** The two forward cameras sit 14.23 cm apart with their
-optical axes 40.05 degrees apart. Both are fisheye. Matching them needs both images on
-one shared orientation with the baseline lying along the x axis, so that a point in one
-image sits on the same row in the other.
+A person types one pixel coordinate. For eg. `[1036, 761]`, which is a spot on the spoon in
+the first frame of the window we care about.
 
-    R_LR = R_left^T R_right            the right camera seen from the left
-    t_LR = R_left^T (t_right - t_left)
-    baseline = |t_LR| = 14.23 cm
+That is the only moment a human is involved. One click, one recording.
 
-The rectified frame is built straight from the baseline: its x axis is `t_LR` normalised,
-its y axis is perpendicular to that and to the vertical, its z axis completes the set. Both
-images are warped into it. The check that matters is that the baseline has no component
-left on y or z afterwards, since otherwise rows do not correspond and every disparity
-measured after it is meaningless.
+## Step 2: the computer draws around it and keeps drawing
 
-**4. Disparity, then depth.** A block matcher compares the two rectified images and reports
-how far each point shifted between them. That shift is the disparity. Depth follows
-from similar triangles:
+That single point goes to **SAM 2**, which is Meta's segmentation model. Segmentation means
+deciding which pixels belong to one thing. Give it a point and it hands back an outline
+around whatever object that point landed on.
 
-    depth = focal length * baseline / disparity
+The useful part is that SAM 2 understands video. It carries the outline forward frame by
+frame on its own, so the spoon stays outlined while the hand moves it across the table.
+This is the slow step, so the outlines are saved to `cache/` and reused.
 
-A nearer point shifts more. This is the entire reason two cameras can measure distance and
-one cannot.
+We now know **which pixels** are the object in every frame. We still have no idea how far
+away it is.
 
-**5. A pixel plus a depth becomes a point in space.** Running the pinhole relation backwards
-places every matched pixel in three dimensions, then two rotations carry it from the
-rectified frame into the glasses' own frame:
+## Step 3: two cameras, like two eyes
 
-    p_rect = ((u - cx) z / f,  (v - cy) z / f,  z)
-    p_device = (p_rect R_rect_left) R_left^T + t_left
+Here is the trick that solves distance. Hold a finger up and close one eye, then swap eyes.
+The finger jumps sideways. A finger held at arm's length jumps a little. A finger held near
+your nose jumps a lot. Your brain turns that jump into distance without being asked.
 
-**6. Which of those points are on the object.** Two filters, in order. First the point has
-to be near where the object was last seen, within `SEARCH_RADIUS`. Then it has to fall
-inside the mask, which takes a projection, because the mask was drawn on the colour image
-while the points came from the two forward cameras and those sit in different places on
-the frame:
+The glasses have two forward facing cameras for the same reason. They sit **14.23 cm
+apart** and their optical axes point outward from each other by **40.05 degrees**. Two
+cameras looking at one scene from two positions is called a **stereo pair**. The jump
+of a point between the two images is called the **disparity**.
 
-    p_rgb_camera = (p_device - t_rgb) R_rgb      then project to a pixel
+Two jobs have to be done before the jump can be measured.
 
-**7. The object's position.** The surviving points are trimmed once more, keeping those
-within `SEARCH_RADIUS` of their own median, because stereo fails along a silhouette edge
-and on glass by putting points far behind the object. The mean of what is left is the
-object's centre in the glasses' frame.
+**Straighten the images first.** Both cameras are fisheye and they point outward, so a
+spoon lands in a different place and a different shape in each image. Searching the whole
+of the second image for every point of the first would be slow and full of mistakes. So
+both images are warped onto one shared orientation, chosen so that the line between the two
+cameras runs exactly left to right. This is called **rectification**. Once it is done, a
+point sitting on row 300 of the left image is guaranteed to sit on row 300 of the right
+one. The search for a match becomes a search along one row.
 
-**8. Out of the head and into the room.** The glasses move, so a position measured from
-them is useless on its own. The odometry gives the glasses' pose in the room and chaining
-the two takes the head back out:
+**Then measure the jump and turn it into distance.** A block matcher slides a small patch
+of the left image along that row of the right image until it finds the best fit. How far it
+had to slide is the disparity. Distance follows from similar triangles:
 
-    M = T_odometry_bodyimu  T_bodyimu_device       from the vio stream
-    p_room = M_rotation p_device + M_translation
+    distance = focal length × 14.23 cm ÷ disparity
 
-This is the step the whole project turns on. Across the twelve recordings the hand covers
-1.41 times more ground in the room than the glasses report, so a robot copying the raw
-numbers would reach short every time.
+A near point jumps a lot and comes out close. A far point barely jumps and comes out far.
+This one formula is the entire reason two cameras can measure depth and one camera cannot.
 
-**9. The rotation, which comes from the hand.** The glasses never report which way an object
-is facing. The hand tracker does report the wrist, so we take that:
+## Step 4: a pixel with a distance becomes a point in space
 
-    T_room_wrist = M  T_device_wrist
+A pixel is two numbers. A pixel plus its distance is three numbers, which is a real point
+floating in space. Running the camera's projection backwards gives it x, y and z in
+centimetres.
 
-While the object is gripped it sits at some fixed unknown offset X from the wrist, so its
-rotation is X inverse times the wrist's rotation times X. Conjugating leaves the trace
-alone. The turn angle comes from the trace, so the object turns through the same angle as
-the wrist whatever X happens to be. `tools/check_pose_against_hot3d.py` measures that
-against motion capture at 0.26 degrees over 1,661 frames of firm grip.
+At this moment the point is measured **from the glasses**. Its coordinates say "32 cm to
+the right of the wearer's nose and 48 cm in front". That frame of reference is called the
+**device frame**. It rides along on the wearer's head.
 
-**10. The pose.** Rotation from the wrist, position from the object's own points:
+## Step 5: keeping only the points that are on the object
 
-    T = [ R_wrist   p_room ]
-        [ 0  0  0      1   ]
+Step 3 produced a point for most of the image, including the table, the wall and the
+wearer's own sleeve. Two filters cut it down to the object.
 
-`tools/object_pose.py` writes it twice. The `room_m` columns are that matrix as it stands,
-so they keep how the object was held at the start. The `m` columns are the same thing
-measured from the window's first frame, so they say how far it has turned since.
+**The first filter is distance.** A point has to be near where the object was in the
+previous frame. An object cannot teleport between two frames 33 milliseconds apart.
 
-## Where each delivered number comes from
+**The second filter is the outline from step 2.** A point is kept when it falls inside the
+outline. There is a wrinkle worth knowing, because it trips people up: the outline was
+drawn on the **colour** camera's image while the 3D points came from the **two forward**
+cameras, which are mounted elsewhere on the frame. So each point is first projected into
+the colour camera to find out which pixel it would land on. That pixel is then tested
+against the outline.
 
-| What you read | Where it is from |
+What survives is a patch of 3D points sitting on the object's surface. Their average is the
+object's position, in the device frame. One last trim happens first: any point sitting far
+from the middle of the others is thrown away, because stereo matching tends to fail along
+an object's silhouette and on anything shiny. It fails by placing points far behind
+where they belong.
+
+## Step 6: getting out of the wearer's head and into the room
+
+This is the step the whole project turns on. It is the one worth understanding properly.
+
+The glasses track their own position and orientation in the room the whole time, using
+their cameras and their motion sensors. That technique is called **VIO**, for visual
+inertial odometry. Think of it as the glasses keeping a running note of where they have
+walked and which way they are facing.
+
+So we have two facts about the same instant. The glasses know where the object is relative
+to themselves. The glasses also know where they are relative to the room. Chain the two
+together and the head cancels out:
+
+    where the object is in the room  =  where the glasses are in the room
+                                        ∘ where the object is from the glasses
+
+The room frame stays still while people walk about in it. Everything we deliver is in it.
+
+**How much does this matter ?** We measured it. Across the twelve recordings the hand
+covers **1.41 times more ground** in the room than the glasses alone report. The reason is
+that during a reach the head turns to follow the hand, so the raw recording only ever
+captured the *difference* between two moving things. A robot copying the raw numbers would
+reach short on every single demonstration.
+
+## Step 7: which way is the object facing ?
+
+Position is now solved. Orientation is a harder problem, because our cloud of points says
+where the object's surface is while saying little about which way is its front.
+
+We take the orientation from **the wrist**. The glasses' own hand tracker reports a full
+wrist pose. While somebody is gripping an object firmly, the object and the wrist turn
+through exactly the same angle. Turn your wrist 30 degrees and the spoon in it turns 30
+degrees.
+
+There is a proper argument underneath that. It is short. While the grip holds, the
+object sits at some fixed offset from the wrist. We have no idea what that offset is, and
+it turns out we do not need to know, because the mathematics of rotations says the turn
+angle survives an unknown offset untouched. The formal name for this is that the angle is
+**invariant under conjugation**. The practical meaning is that the wrist's turn angle is
+the object's turn angle whatever way the object happens to be held.
+
+The assumption underneath is physical: the grip has to be firm. We tested it against
+HOT3D, a dataset with real motion capture on both hands and objects. Over 1,661 frames of
+firm grip the object's turn matched the wrist's turn to a median of **0.26 degrees**.
+
+This is also why `grip_wander_cm` is a column in the output. It reports how much the object
+slid inside the hand, so a reader can see when the assumption was under strain.
+
+## Step 8: writing it down as one matrix
+
+Each frame ends up as a 4 by 4 matrix, which is the standard way robotics writes down "an
+object is here, turned this way". The set of all such matrices is called **SE(3)**.
+
+    T = [ R  t ]     R is 3 by 3, which way the object is turned
+        [ 0  1 ]     t is 3 by 1, where the object is
+
+Packing both into one matrix is a convenience with a real payoff. Moving a point through
+several frames of reference becomes one multiplication after another. Undoing a
+movement becomes one inverse. That is what makes a chain like step 6 a single line of code.
+
+`tools/object_pose.py` writes two copies of this per frame. The `room_m` columns are the
+pose as it stands in the room, so they keep how the object was held at the very start. The
+`m` columns are measured from the window's first frame, so they answer "how far has it
+turned since the demonstration began". `tools/object_pose.py --check` proves both sets are
+real rigid body transforms on all 3,035 frames.
+
+## So which numbers come from the object and which from the hand ?
+
+This is the question people ask first, so here it is in one table.
+
+| What you read in the output | Where it came from |
 | --- | --- |
-| `world_x, world_y, world_z` | The object, measured by the two forward cameras |
-| `m03, m13, m23` and `room_m03, room_m13, room_m23` | The same position |
-| `m00` … `m22` and `room_m00` … `room_m22` | The wrist, from the hand tracker |
-| `turned_deg` | The wrist, which equals the object while the grip holds |
-| The 3D points in `_clouds.npz` | The object |
-| The line in the videos | The object |
-| The three arrows in the videos | The wrist |
+| `world_x, world_y, world_z` | **The object**, measured by the two forward cameras |
+| `m03, m13, m23` and `room_m03, room_m13, room_m23` | **The object**, the same position |
+| `m00` … `m22` and `room_m00` … `room_m22` | **The wrist**, from the hand tracker |
+| `turned_deg` | **The wrist**, which equals the object while the grip holds |
+| The 3D points in `_clouds.npz` | **The object** |
+| The moving line in the videos | **The object** |
+| The three moving arrows in the videos | **The wrist** |
 
-The short version: **position is measured, rotation is borrowed.** The depth is what makes
-the position possible. It is also the answer to why we do any of this when the hand
-tracker already reports hands.
+The short version worth remembering: **position is measured, orientation is borrowed.**
 
-## What is approximated
+## How accurate is all of this
 
-**Timing.** The odometry arrives at 10 Hz and frames at 30, so each frame takes the nearest
-pose and can be out by up to 50 ms. A 750 Hz stream exists and swapping it in changed
-nothing measurable.
+| What | How accurate | How we know |
+| --- | --- | --- |
+| Position | 0.69 cm on a typical frame | A bowl nobody touched, which should read zero movement |
+| Depth | 3.46 cm median | Compared against Meta's own depth maps, 53,842 points |
+| Orientation | 0.26 degrees median | Compared against motion capture, 1,661 frames |
+| Timing | up to 50 ms | Position arrives 10 times a second while frames arrive 30 times |
 
-**Position.** Measured on a bowl nobody touched, which should read zero movement. The
-typical frame is 0.69 cm out. That error follows the head, correlating +0.85 with how far
-the head has moved, so it will be worse in a recording where somebody moves about more.
+`docs/status.md` has the full story on each of these, including where they come from and
+where they go wrong.
 
-**Depth.** Checked against Meta's own depth maps on their recording, agreeing to 3.46 cm
-over 53,842 points.
+## The parts to be suspicious of
 
-**Rotation.** 0.26 degrees against motion capture while the grip is firm. It is undefined
-once the object is put down, since the wrist stops being attached to it.
+Being straight about the weak points is more useful than a clean summary.
 
-## The parts a reader should be suspicious of
+**The outline is followed and never re-checked.** Once SAM 2 is tracking, the only alarm is
+the outline's area. Area is a weak signal: a spoon and the bowl it is sitting in can cover
+a similar number of pixels, so the outline can quietly move from one to the other while the
+alarm stays silent.
 
-The outline is followed, never re-checked. It shrinks and sometimes leaves the object. The
-only alarm is its area, which cannot tell a spoon from a bowl of the same size.
+**The orientation belongs to the wrist.** For an object being carried in a hand, that is
+measured and sound. For an object sitting on a table it carries no meaning at all, because
+the wrist has stopped being attached to it.
 
-The rotation is the wrist's. For a hand held object that is measured and sound. For an
-object sitting on a table it says nothing at all.
+**Three takes of the same task still disagree.** Most of that came from the window being
+cut at a different point in the action each time, which `tools/auto_window.py --phase` now
+fixes. `docs/status.md` has the numbers.
 
-Three takes of one task still disagree. Most of that was the window being cut at a
-different point in the action each time, which `tools/auto_window.py --phase` now fixes.
-Some of it was the starting attitude being thrown away, which the `room_m` columns now
-keep.
+## The formulas, collected
+
+Everything above in symbols, for anyone who wants to check the algebra. The code comments
+carry the reasoning line by line.
+
+| Step | Formula |
+| --- | --- |
+| Rectify the stereo pair | `R_LR = R_leftᵀ R_right`, `t_LR = R_leftᵀ (t_right − t_left)`, `baseline = ‖t_LR‖ = 14.23 cm` |
+| Disparity to depth | `z = f · B / d` |
+| Pixel to 3D point | `p_rect = ((u − cx)z/f, (v − cy)z/f, z)` |
+| Rectified to device frame | `p_device = (p_rect R_rect_left) R_leftᵀ + t_left` |
+| Test a point against the mask | `p_rgb = (p_device − t_rgb) R_rgb`, then project |
+| Device frame to room frame | `M = T_odometry_bodyimu · T_bodyimu_device`, `p_room = M_rot p_device + M_trans` |
+| The wrist in the room | `T_room_wrist = M · T_device_wrist` |
+| Turn angle from a rotation | `θ = arccos((tr R − 1) / 2)` |
+| Why the unknown grip offset drops out | `angle(X⁻¹ R X) = angle(R)`, since conjugation preserves the trace |

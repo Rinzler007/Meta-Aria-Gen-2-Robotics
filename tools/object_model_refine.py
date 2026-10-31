@@ -1,47 +1,38 @@
 #!/usr/bin/env python3
 """Build one 3D model of a carried object, correcting the rotation the wrist gives.
 
-`tools/object_model.py` pools every frame's points into the object's own frame using the
-wrist's rotation. That works. What it leaves behind is the rotation error. The object slides
-1.5 to 5 cm inside the grip across a window, which at the 15 cm between wrist and object is
-around 20 degrees. That is far too rough to lay two views of a jug on top of each other.
-The jugs are where it shows.
+`tools/object_model.py` pools every frame into the object's own frame using the wrist's
+rotation. What that leaves behind is the rotation error. The object slides 1.5 to 5 cm
+inside the grip across a window, which at the 15 cm between wrist and object is around 20
+degrees, far too rough to lay two views of a jug on top of each other.
 
 This fits every frame to the same growing model. The wrist pose puts a frame roughly in
 place, a fit corrects it against everything gathered so far, then the corrected points join
 the model. Nothing is multiplied together, so an error in one frame stays in that frame.
 
-Why not fit each frame to the one before it. That was tried and it drifts, for the reason
-in `tools/object_pose.py`. A hundred fits in a row are a random walk.
+Fitting each frame to the one before it was tried and it drifts, because a hundred fits in
+a row are a random walk.
 
     python3 tools/object_model_refine.py
     python3 tools/object_model_refine.py pour_01 pick_02
     python3 tools/object_model_refine.py --passes 6     # see the note below
 
-It prints three widths so they can be read against each other: the stack, the model using
-the wrist alone and the model after correction. A width is measured across the middle 98
-per cent, so one stray point cannot set it. The model is written to
-`outputs/object_<label>_model_refined.npz` only when it is narrower than both.
+It prints three widths to be read against each other: the stack, the model using the wrist
+alone and the model after correction. A width is measured across the middle 98 per cent, so
+one stray point cannot set it. The model is written only when it beats both.
 
-What it found. The correction earns its place on the objects that turn and changes little
-on the ones that do not. All three jugs come in to about 45 cm. The spoons and the tins
-move a centimetre or two either way, which says the wrist rotation was already good enough
-for them. Nine of the thirteen windows end up narrower than both and are written out.
+**What it found.** The correction earns its place on the objects that turn and changes
+little on the ones that do not. All three jugs come in to about 45 cm. The spoons and the
+tins move a centimetre or two either way, which says the wrist rotation was already good
+enough for them. Nine of the thirteen windows end up narrower than both.
 
-**Fitting every frame more than once makes it worse.** The obvious next step is to re-fit
-each frame to the finished model and repeat, so that the early frames stop being fitted to
-a model that barely exists yet. Run `--passes 6` and it is worse on eight of the thirteen
-objects. `pour_03` goes from 44.0 cm to 51.8. A model that is already blurred gives every
-frame somewhere comfortable to slide to. Each pass blurs it further. The single
-forward pass has an accidental discipline: the first frames anchor the model before it can
-spread.
+**Fitting every frame more than once makes it worse**, on eight of the thirteen objects.
+`--passes 6` reproduces it and `docs/status.md` explains why.
 
-One warning on the residuals. A frame sits a median of 0.7 to 3.3 mm from the model it was
-fitted to, far tighter than the model is wide. A fit can settle snugly in the wrong place
-on a smooth surface, so a small residual is no evidence the frame landed correctly. Read
-the width.
-
-
+**One warning on the residuals.** A frame sits a median of 0.7 to 3.3 mm from the model it
+was fitted to, far tighter than the model is wide. A fit can settle snugly in the wrong
+place on a smooth surface, so a small residual is weak evidence that the frame landed
+correctly. Read the width.
 """
 
 import argparse

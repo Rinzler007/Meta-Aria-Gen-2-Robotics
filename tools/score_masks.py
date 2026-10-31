@@ -3,34 +3,29 @@
 
 Everything else we score measures a consequence of the outline being right. This measures
 the outline itself. Meta's `hand_object_interaction` file carries a mask of the object a
-hand is touching, frame by frame, so for every frame where they marked one we can ask how
-much of our outline sits on theirs.
+hand is touching, frame by frame, so wherever they marked one we can ask how much of our
+outline sits on theirs.
 
     python3 tools/score_masks.py cook0_avocado reference/pilot_cook_0
 
-It scores the outlines the pipeline cached and, when `tools/retrack.py` has been run, the
+It scores the outlines the pipeline cached and, once `tools/retrack.py` has run, the
 re-pointed ones beside them. That comparison is the whole reason this exists.
 
 The measure is overlap over union: the pixels both outlines agree on, divided by the pixels
-either of them claims. One means the two outlines are identical. Nought means they share no
-pixel at all. Why not simply ask whether they overlap ? Because an outline that has
-swallowed the table overlaps the avocado perfectly while being useless. Union in the
-denominator is what punishes that.
+either of them claims. Why union in the denominator ? Because an outline that has swallowed
+the table overlaps the avocado perfectly while being useless. Union is what punishes
+that.
 
-**It has to be the same object all the way through.** Their labels mark every object a hand
-is touching and they carry no identity from one frame to the next, so a knife picked up
-after the avocado is put down is labelled just as the avocado was. Scoring each frame
-against whichever labelled object we happen to match would reward us for quietly switching
-object, which is the exact fault we are trying to measure. So we build a track first: the
-labelled object nearest our opening frame, where a person placed the prompt by eye. Then in
-each later frame we take the labelled object that best overlaps the one chosen before.
+**It has to be the same object all the way through.** Their labels carry no identity from
+one frame to the next, so a knife picked up after the avocado is put down is labelled just
+as the avocado was. Scoring each frame against whichever labelled object we happen to match
+would reward us for quietly switching object, which is the exact fault being measured. So a
+track is built first, from the labelled object nearest our opening frame onwards.
 
-**And it stops when their labels stop.** Because they only mark what a hand is touching, an
-object that is put down disappears from them completely. There is then no truth to score
-against, so the track ends there and the frames after it are left out. This is a real limit
-on what `cook_0` can tell us. It can say whether we held on to an object while somebody was
-holding it. It cannot say whether we held on to it after they let go, which is the half of
-the window where our tracker actually fails.
+**And it stops when their labels stop.** An object that is put down disappears from them
+completely, leaving no truth to score against. So `cook_0` can say whether we hold on to an
+object while somebody is holding it. It stays silent on whether we hold on afterwards.
+That is the half of the window where our tracker actually fails.
 """
 
 import argparse

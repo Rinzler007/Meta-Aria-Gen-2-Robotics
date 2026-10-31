@@ -3,21 +3,17 @@
 
 Two jobs, because they ask the same questions of the same files.
 
-Run it on a fresh recording while you are still standing in the lab. If something is
-wrong you can put the glasses back on and record again, which is impossible once you
-have gone home.
+Run it on a fresh recording while you are still standing in the lab. A problem found now
+can be fixed by recording again, which is impossible once you have gone home.
 
     python3 tools/check_recordings.py recordings/scoop_*.vrs
-
-Run it with --manifest to regenerate the inventory of everything in recordings/.
-
     python3 tools/check_recordings.py --manifest
 
 A note on the thresholds below. Hand tracking and pose quality are judged by *where* the
-missing samples sit. What fraction of them pass has no bearing on it. A recording can track the
-idle hand perfectly and be useless and samples missing before the hand first appears cost
-nothing while a gap in the middle breaks the demonstration. Judging by fraction raises
-warnings on perfectly good recordings and a tool that cries wolf gets ignored.
+missing samples sit, with the fraction of them having no bearing on it. Samples missing
+before the hand first appears cost nothing while a gap in the middle breaks the
+demonstration. Judging by fraction raises warnings on perfectly good recordings. A tool
+that cries wolf gets ignored.
 """
 
 import argparse

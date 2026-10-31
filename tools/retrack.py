@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 """Re-point the outline at the object when the tracker starts to lose it.
 
-The fault this goes after. SAM 2 is given one pixel on the object in the first frame and
-follows it from there. When it slips, nothing puts it back. On Meta's kitchen recording it
-slides off the avocado part way through. Everything measured after that is a distance
-to whatever the outline landed on. `docs/status.md` calls this the one fault behind most of
-what is still open, because it is why contact detection over-calls and why every run has to
-be checked by eye.
+SAM 2 is given one pixel on the object in the first frame and follows it from there. When
+it slips, the pipeline puts it back nowhere. On Meta's kitchen recording it slides off the
+avocado partway through. Everything measured after that is a distance to whatever the
+outline landed on. `docs/status.md` calls this the one fault behind most of what is still
+open.
 
 What this does. It watches the outline's area the way the pipeline already does. At the
-first frame where the area says the outline is no longer on the object, it works out where
-the object should be from the hand and the eyes, points SAM 2 at that spot and carries on
-from there. If it slips again the same thing happens again, up to a limit.
+first frame where the area says the outline has left the object, it works out where the
+object should be from the hand and the eyes, points SAM 2 at that spot and carries on. A
+second slip gets the same treatment, up to a limit.
 
     python3 tools/retrack.py cook0_avocado --runs tools/pilot_runs.csv
     python3 tools/retrack.py scoop_01
 
-It reads the frames the pipeline already exported into `cache/frames_<tag>/` and writes the
-new outlines beside the old ones as `cache/masks_<tag>_retrack.npz`. Nothing committed is
+It reads the frames the pipeline exported into `cache/frames_<tag>/` and writes the new
+outlines beside the old ones as `cache/masks_<tag>_retrack.npz`. Nothing committed is
 touched, so the old result stays there to compare against.
 
-Why the area is what we watch. It is the one signal already in the pipeline and it is
-cheap. It catches an outline collapsing onto a highlight and an outline swallowing the
-table. It cannot catch an outline sliding from a spoon onto a bowl of the same size, so
-this is a partial fix and not a complete one.
+Why area is the trigger. It is the one signal already in the pipeline and it is cheap. It
+catches an outline collapsing onto a highlight and an outline swallowing the table. It
+misses an outline sliding from a spoon onto a bowl of the same size.
+
+**The repair is unproven and it made one case worse.** `tools/score_masks.py` is what judges
+it and `docs/status.md` reports what happened.
 """
 
 import argparse

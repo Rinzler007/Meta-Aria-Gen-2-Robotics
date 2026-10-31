@@ -1,37 +1,32 @@
 #!/usr/bin/env python3
 """Check the assumption every carried pose in this project rests on.
 
-The glasses never tell us how an object is turned. They tell us how the wrist is turned.
-`tools/object_pose.py` reports the wrist's rotation as the object's. The argument for that
-is algebra: while the object is gripped it sits at a fixed offset X from the wrist, so
-its motion is `X^-1 (wrist motion) X`. Conjugating a rotation leaves its angle alone.
+The glasses say how the wrist is turned, never how the object is turned, and
+`tools/object_pose.py` reports the one as the other. The algebra behind that is sound:
+while the object is gripped it sits at a fixed offset X from the wrist, so its motion is
+`X^-1 (wrist motion) X`. Conjugating a rotation leaves its angle alone.
 
-The algebra is sound. The assumption underneath it is physical, that a grip is actually
-rigid, which nothing in this project could test. Our own recordings have no ground truth
-for a held object's pose. Meta's Aria Gen 2 Pilot Dataset only poses static furniture.
+The assumption underneath is physical, that a grip is actually rigid. Nothing in this
+project could test it. Our own recordings carry no ground truth for a held object's pose,
+and Meta's Pilot Dataset poses static furniture only.
 
 HOT3D does. It tracks hands and objects together with optical markers and a motion capture
-rig, so it knows how far an object really turned and how far the wrist really turned.
+rig, so it knows how far each really turned.
 
     python3 tools/check_pose_against_hot3d.py
+    python3 tools/check_pose_against_hot3d.py --sweep
 
 It needs sequences under `reference/hot3d/`, which `docs/status.md` explains how to fetch.
 Only the pose files are needed, a few megabytes each. The video is never touched, which
-matters because HOT3D was recorded on the older glasses and our stereo would not run on it.
+matters because HOT3D used the older glasses and our stereo would not run on it.
 
-**The assumption holds.** Over 1,661 frames of firm grip, the object turns by the same
-amount as the wrist to a median of 0.26 degrees. Ninety nine per cent are within 5 degrees
-and none is beyond 10.
+**The assumption holds.** Over 1,661 frames of firm grip the object turns by the same
+amount as the wrist to a median of 0.26 degrees, with 99 per cent inside 5 degrees.
 
-**How firm the grip is decides how well it holds**, which is the other thing worth knowing.
-Allowing the object to shift up to 3 cm inside the hand, 13 per cent of frames are more
-than 5 degrees out. Hold it to 0.8 cm and that falls to 1 per cent. That is exactly what
-`grip_wander_cm` in our pose files measures, so the column earns its place: a large value
-there really does mean the rotation should not be trusted.
-
-A grip is found here from the data itself, with no label. An object counts as held while
-it stays near a wrist and keeps a steady offset from it, which is the same test
-`tools/grip_from_object.py` applies to our own recordings.
+**How firm the grip is decides how well it holds.** Allow the object to shift 3 cm inside
+the hand and 13 per cent of frames are more than 5 degrees out. Hold it to 0.8 cm and that
+falls to 1 per cent. That is what `grip_wander_cm` measures in our own pose files, so the
+column earns its place. `--sweep` shows it.
 """
 
 import argparse

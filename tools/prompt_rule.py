@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
 """Score ways of guessing where the object is, using somebody else's labels.
 
-The pipeline needs one pixel on the object. A person reads it off a frame and types it in,
-which is the last manual step. Any rule for placing it automatically needs a correct answer
-to be scored against. None of our own recordings has one.
+The pipeline needs one pixel on the object, which a person reads off a frame and types in.
+Any rule for placing it automatically needs a correct answer to score against. None of
+our own recordings has one.
 
 Meta's Aria Gen 2 Pilot Dataset does. Its `hand_object_interaction` labels mark the object
 a hand is touching, frame by frame, so a rule can propose a pixel and be asked whether it
 lands inside that object.
 
 Every rule here is built from the 21 hand landmarks alone. The glasses never say which
-landmark is which, so nothing may depend on knowing a fingertip from a knuckle.
+landmark is which, so nothing may depend on telling a fingertip from a knuckle.
 
     python3 tools/prompt_rule.py reference/pilot_cook_0
 
-What it finds on `cook_0`. Taking the middle of the hand and stepping 1 to 2 cm towards the
-points furthest from that middle lands inside the object 39 per cent of the time. The
-middle of the hand on its own gets 38 per cent. Stepping further out gets steadily worse,
-reaching 5 per cent at 9 cm, so the old idea of reaching past the fingertips to find the
-object is wrong. A held object overlaps the hand holding it.
+**What it finds.** Taking the middle of the hand and stepping 1 to 2 cm towards the points
+furthest from that middle lands inside the object 39 per cent of the time. Stepping further
+gets steadily worse, reaching 5 per cent at 9 cm, so the intuition about reaching past the
+fingertips to find the object is wrong. A held object overlaps the hand holding it.
 
-Read 39 per cent against a ceiling. Reading it against 100 would be unfair. The hand's own middle lands on
-the labelled hand only 56 per cent of the time, because hand tracking and labels disagree
-and because a hand is often half hidden behind what it holds. So the rule reaches roughly
-seventy per cent of what is available. It still fails two frames in three.
+Read 39 per cent against a ceiling of 56, since the hand's own middle lands on the labelled
+hand only that often. So the rule reaches about seventy per cent of what is available while
+still failing two frames in three. `tools/gaze_prompt.py` is what improved on it.
 """
 
 import argparse

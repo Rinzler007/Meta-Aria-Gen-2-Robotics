@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Measure how far the glasses themselves moved during each object pipeline window.
+"""Measure how far the glasses themselves moved during each pipeline window.
 
-Any object figure measured against the glasses has to be read alongside this. The hand
-and the head belong to the same person, so the head follows the hand and the difference
-between them stays small and fairly consistent. An object on a table owes the head
-nothing. Turn your head a lot while the object barely moves and the glasses record a large
-movement for a stationary object, so converting to room coordinates shrinks that movement.
-On the wrist the same conversion grows it.
+Any object figure measured against the glasses has to be read alongside this. The hand and
+the head belong to the same person, so the head follows the hand and the difference between
+them stays small. An object on a table owes the head nothing, so turning your head while
+the object sits still makes the glasses record a large movement for a stationary object.
+Converting to room coordinates then shrinks that movement, where on the wrist the same
+conversion grows it.
 
-That is why the object's room-to-glasses ratio is not a stable number while the wrist's
-is. Head travel per window is what explains the difference.
+That is why the object's room-to-glasses ratio moves about while the wrist's holds steady.
+Head travel per window is what explains the difference.
 
     python3 tools/object_head_motion.py
 
-It needs the recordings, so it does not run on a fresh clone. Its output is committed and
-`tools/object_summary.py` picks it up if it is there.
+It needs the recordings, so it does not run on a fresh clone. Its output is committed, and
+`tools/object_summary.py` picks it up when it is there.
 """
 
 import csv

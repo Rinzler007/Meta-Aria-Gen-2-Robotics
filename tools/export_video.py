@@ -8,13 +8,13 @@ something that plays anywhere and can go on a Drive link in the reports and the 
     python3 tools/export_video.py scoop_01 pour_02      # named ones
     python3 tools/export_video.py --full-res scoop_01   # no downscaling
 
-Files land in `videos/`, which `.gitignore` excludes, because they are derived from the
-recordings and would otherwise put hundreds of megabytes into git for no reason.
+Files land in `videos/`, which `.gitignore` excludes, since they are derived from the
+recordings and would otherwise put hundreds of megabytes into git.
 
-Every frame carries its timestamp in the corner. That is not decoration. Every result in
+Every frame carries its timestamp in the corner, which is load bearing. Every result in
 this repository is quoted against a time within a recording, for eg. the carry in
-`scoop_01` running from 7.2 to 7.8 s and a video without a clock cannot be checked
-against any of it.
+`scoop_01` running from 7.2 to 7.8 s, so a video without a clock cannot be checked against
+any of it.
 """
 
 import argparse

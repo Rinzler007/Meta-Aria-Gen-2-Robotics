@@ -3,33 +3,24 @@
 
 A recording is one long clip and only part of it is the task. The rest is reaching,
 settling and tidying. Bracketing the task automatically is what would let a caregiver
-record all day without somebody watching each clip afterwards.
+record all day without somebody watching every clip afterwards.
 
-The glasses report 21 landmarks per hand and never say which is which, so any feature
-used here has to work without knowing one point from another.
+What is measured is how flat the hand is. The 21 landmarks are fitted with a cloud, whose
+smallest principal size is reported against the total of all three. An open hand is close
+to a plane and scores near zero. A hand wrapped around an object scores higher. So taking
+hold raises the number and letting go lowers it.
 
-What is measured. The 21 points are reduced to one number per frame: how flat the hand is.
-Fit a cloud to the points, take its three principal sizes and report the smallest against their
-total. An open hand is close to a plane and scores near zero. A hand wrapped around
-an object is not flat and scores higher. Taking hold of something therefore raises the
-number. Letting go lowers it.
-
-Why flatness and not how spread out the hand is. Spread separates a tight grip from an
-open hand, so it handles a spoon and a jug. It cannot see a tin being picked up.
-Across the three tin recordings the hand reads 4.8 to 5.3 cm of spread while reaching for
-the tin and 4.4 to 5.3 cm while carrying it, which leaves no gap to find. Flatness
-separates the same recordings cleanly, moving from about 0.02 while reaching to about 0.13
-while holding.
-
-How well it does. Checked against twelve windows chosen independently by eye, the stretch
-it marks covers 91 per cent of them. Every recording separates into two levels. That
-check is not repeated in the output below. The windows in `tools/object_runs.csv` are
-derived from this tool, so scoring against them would prove nothing.
+Flatness is used in place of how spread out the hand is, because spread cannot see a tin
+being picked up: across the three tin recordings the hand reads 4.8 to 5.3 cm of spread
+while reaching and 4.4 to 5.3 cm while carrying, which leaves no gap to find. Flatness
+separates the same recordings from about 0.02 to about 0.13.
 
     python3 tools/grasp_intervals.py
     python3 tools/grasp_intervals.py scoop_01 pour_02
 
-It writes `outputs/grasp_intervals.csv` and `outputs/grasp_intervals.png`.
+It writes `outputs/grasp_intervals.csv` and `.png`. This reads the hand alone, so it works
+on our own recordings and performs at chance on anybody else's. `docs/status.md` explains
+why. `tools/grip_from_object.py` is the method that replaced it.
 """
 
 import argparse

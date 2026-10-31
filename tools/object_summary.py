@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Collect every object pipeline run into one table and one figure.
+"""Collect every pipeline run into one table and one figure.
 
 The pipeline writes four files per recording and prints its numbers as it goes, which is
 fine for one recording and useless for twelve. This reads the trajectories back off disk
 and puts them side by side, so a claim about the object results is a claim about all of
-them. Whichever one was run last has no special standing.
+them. Whichever one ran last has no special standing.
 
     python3 tools/object_summary.py
 

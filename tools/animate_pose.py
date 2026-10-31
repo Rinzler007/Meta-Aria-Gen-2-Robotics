@@ -1,43 +1,28 @@
 #!/usr/bin/env python3
 """Show the SE(3) pose as a moving picture, with the recording playing beside it.
 
-Why this exists. Everything drawn so far plots a number worked out from the pose, for eg.
-the turn angle against time. None of it draws the pose. A pose is a place together with an
-orientation. The way to draw one is to put the object's own set of axes at that place and
-let them tip over as the object tips.
+Every other figure plots one number worked out from the pose, for eg. the turn angle
+against time. This draws the pose itself: three arrows at the object's place in the room,
+tipping over exactly as the object tips. Watch the jug tip on the left and the arrows tip
+on the right, which is the check that the numbers mean what we say they mean.
 
     python3 tools/animate_pose.py pour_02            # one mp4
     python3 tools/animate_pose.py                    # every recording
     python3 tools/animate_pose.py pour_02 --still    # a strip of six moments, for a slide
-    python3 tools/animate_pose.py --smooth 9         # a calmer line, see tools/view_frame.py
+    python3 tools/animate_pose.py --smooth 9         # a calmer line
+    python3 tools/animate_pose.py --room             # the odometry's own axes
 
-What you get. A video with two panels. On the left is the recording itself, so you can see
-the real jug. On the right are three arrows drawn at the object's position in the room,
-turning exactly as the matrix in the pose file says. The faint line is the whole path and
-the solid part is how far it has come. Anybody can watch the jug tip on the left and watch
-the arrows tip on the right at the same moment, which is the check that the numbers mean
-what we say they mean.
+The arrows are the three columns of R, which are the object's own x, y and z seen from the
+room. Red is x, green is y and blue is z. They start lined up with the room's axes, because
+there is no definition of what counts as the front of a spoon. The turning is measured and
+the starting orientation is a choice.
 
-What the three arrows are. They are the three columns of R, which is the object's own x, y
-and z directions seen from the room. Red is the object's x, green its y and blue its z.
-
-Which way the box is pointing. The room's horizontal axes come from the glasses' odometry,
-which picks them from wherever the wearer was facing when the session started, so they mean
-a different direction in every recording. Watching an arm sweep left and right while the
-line climbs an axis labelled y is confusing for no reason. So the box is turned about the
-vertical to face the way the wearer was facing when the window opened. Its axes are
-named right, forward and up. `tools/view_frame.py` explains it and does the same thing for
-the files. It is a turn about the vertical, so no distance and no angle changes. Pass
-`--room` to go back to the odometry's own axes.
-
-One honest point about where the arrows start. We never know which way an object is facing
-when a recording opens, since nothing tells us what counts as the front of a spoon. The
-pose file says how far the object has turned since the first frame, so the arrows start
-lined up with the room's own axes and every turn after that is measured. The turning is
-real. The starting orientation is a choice.
+By default the box faces the way the wearer was facing, so the axes can be named right,
+forward and up. That is a turn about the vertical, so every distance and angle is
+unchanged. See `tools/view_frame.py`.
 
 Writing a video needs the recording, so this does not run on a fresh clone. The mp4s land
-in `videos/` beside the exports from `tools/export_video.py`.
+in `videos/`.
 """
 
 import argparse

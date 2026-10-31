@@ -1,32 +1,27 @@
 #!/usr/bin/env python3
 """Check the object based contact detection against somebody else's labels.
 
-Why a second external check. The first grip detection read the shape of the hand and scored
-46.9 per cent on Meta's `cook_0`, which is guessing. `tools/grip_features.py` shows that no
-hand shape does better there, so the signal had to come from somewhere else.
-`tools/grip_from_object.py` takes it from the distance between the hand and the object the
-pipeline is tracking. That change has to be scored outside our own lab too or it is the
-same mistake again.
+`tools/grip_from_object.py` decides contact from the distance between the hand and the
+object the pipeline is tracking. That change has to be scored outside our own lab. Keeping
+it at home would repeat the mistake that `tools/check_against_pilot.py` found.
 
 How their labels can judge one object. Their `hand_object_interaction` file marks the object
-a hand is touching, frame by frame and it carries a mask for that object. It does not say
-which object and it carries nothing at all on a frame where nobody is touching anything. So
-"are they marking contact right now" is the wrong question: they could be marking a different
-object entirely. The right question is whether the object they mark is the object we are
-tracking, which their mask answers. A frame counts as contact for our object when a
-contact mask on that frame overlaps our object's mask.
+a hand is touching and carries a mask for it, while saying which object it is nowhere. So
+"are they marking contact right now" is the wrong question, because they could be marking
+something else entirely. The right question is whether the object they mark is the object
+we are tracking, which their mask answers. A frame counts as contact for our object when a
+contact mask on that frame overlaps our object's outline.
 
     python3 tools/check_contact_against_pilot.py cook0_avocado reference/pilot_cook_0
+    python3 tools/check_contact_against_pilot.py cook0_avocado reference/pilot_cook_0 --stop-at-drift
 
-It needs the pipeline to have been run on their recording first, which
-`tools/pilot_runs.csv` sets up:
+It needs the pipeline run on their recording first, which `tools/pilot_runs.csv` sets up:
 
-    python3 tools/run_all_objects.py --runs tools/pilot_runs.csv \\
+    python3 tools/run_all_objects.py --runs tools/pilot_runs.csv \
         --notebook notebooks/_pilot_scratch.ipynb
 
-The window is half an avocado held in the left hand, put down on the board partway through.
-Their labels stop marking it at 64.5 s and our detection has a release to find that nobody
-on this project chose.
+It writes `outputs/contact_vs_pilot_<name>.csv`. The result is 67.2 per cent agreement,
+rising to 85.4 with `--stop-at-drift`. `docs/status.md` explains what that gap means.
 """
 
 import argparse

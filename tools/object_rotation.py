@@ -1,30 +1,27 @@
 #!/usr/bin/env python3
 """Work out how far the object turned from its own shape, with no wrist involved.
 
-Why this is worth trying. Everything the pipeline reports about orientation comes from the
-wrist, because the glasses never say which way an object is facing. HOT3D showed that
-substitution is sound to a quarter of a degree while the grip is firm. It says nothing
-about an object nobody is holding. A rotation read off the object itself would need no
-grip at all.
+Everything the pipeline reports about orientation comes from the wrist, because the glasses
+stay silent about which way an object faces. HOT3D showed that substitution is sound to a
+quarter of a degree while the grip is firm. It says nothing about an object nobody is
+holding. A rotation read off the object itself would need no grip at all.
 
 How it works. The pipeline already recovers a patch of the object's surface every frame.
-Lay this frame's patch onto the shape built from the frames before it. The turn that lines
-them up is the turn the object made. Add the lined up patch to the shape and carry on.
-The shape grows as more of the object comes into view.
+Lay this frame's patch onto the shape built from the frames before it. The turn that
+lines them up is the turn the object made. Add the lined up patch to the shape and carry on.
 
     python3 tools/object_rotation.py scoop_01
     python3 tools/object_rotation.py                 # every recording
 
-**The chicken and egg this gets around.** `tools/object_model.py` builds its model using the
-wrist's rotation, so that model cannot be used to test the wrist. Here nothing is seeded
+**The chicken and egg this gets around.** `tools/object_model.py` builds its model using
+the wrist's rotation, so that model cannot be used to test the wrist. Here nothing is seeded
 from the wrist at any point. Each frame starts its search from the previous frame's answer,
-which is a fair guess at thirty frames a second. The first frame is simply declared to be
-the object's own frame.
+which is a fair guess at thirty frames a second. The first frame is simply declared to
+be the object's own frame.
 
-**How we know whether it worked.** The wrist is now a measured reference and no longer
-an assumption, so we compare against it. Agreement means the shape carries the rotation and we
-no longer need a hand in the picture. Disagreement means the shape does not carry it, which
-for a smooth or a symmetric object is exactly what you would expect.
+**It does not work on our data.** The full account is in `docs/status.md`. The headline
+is `scoop_01_bowl`, which never moves, so the right answer is zero for every frame. This
+reads 24.4 degrees. A round bowl carries no feature that could record a rotation.
 """
 
 import argparse

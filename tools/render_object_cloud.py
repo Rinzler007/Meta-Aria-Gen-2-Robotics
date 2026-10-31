@@ -2,30 +2,28 @@
 """Draw the two deliverables for one recording, so each can be read on its own.
 
 The shape of the object and the path it took used to sit in one picture. A hundred and
-twenty copies of a soup tin laid along its path makes a smear in which neither can be seen.
-This draws them apart.
+twenty copies of a soup tin laid along its path make a smear in which the object and the
+path are both invisible. This draws them apart.
 
     python3 tools/render_object_cloud.py                  # every recording, a two by two grid
     python3 tools/render_object_cloud.py pick_02 pour_01  # just these
     python3 tools/render_object_cloud.py --row            # the same four panels in one row
 
-The four panels. The top row is the object. The bottom row is where it went.
+The top row is the object and the bottom row is where it went.
 
-**One frame** is the surface both cameras could see at a single instant. It is thin and it
-is only ever one side, since depth comes from matching what the two forward cameras each
-saw and neither can see round the back.
+**One frame** is the surface both cameras could see at a single instant. It is thin and
+one sided, since depth comes from matching what the two forward cameras each saw.
 
 **The object** is every frame carried back into the object's own frame, where the object
 stands still and the path falls away. It is drawn as a density, because a hundred thousand
-dots at any readable size paint a solid block. The dark core is the object. The pale halo
-is stereo noise, which is where the haze in the old picture came from.
+dots at any readable size paint a solid block. The dark core is the object and the pale halo
+is stereo noise.
 
 **The path from above** and **the height against time** are the trajectory, drawn with no
 surface points at all. The start is a circle and the finish is a cross.
 
 It needs `tools/object_pose.py` and `tools/object_model.py` to have run, since the object's
 own frame is what the pose defines.
-
 """
 
 import argparse
