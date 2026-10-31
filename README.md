@@ -55,10 +55,12 @@ python3 tools/object_pose.py --check # proves the poses are real rigid body tran
 1. **This file.** What the project is and what it produces.
 2. **`docs/deliverables.md`.** What the output files contain. Read it before running
    anything, so you know what you are trying to produce.
-3. **`docs/running.md`.** The full procedure, from a fresh recording to committed results.
-4. **`docs/status.md`.** What works, what the numbers are and what is still open.
-5. **`docs/recordings.md`.** Which recordings exist, with a link to watch each one.
-6. **`docs/glasses_runbook.md`.** Only when you need to make a new recording.
+3. **`docs/how-it-works.md`.** What happens inside the pipeline, step by step, with every
+   transform named. Read it before changing anything.
+4. **`docs/running.md`.** The full procedure, from a fresh recording to committed results.
+5. **`docs/status.md`.** What works, what the numbers are and what is still open.
+6. **`docs/recordings.md`.** Which recordings exist, with a link to watch each one.
+7. **`docs/glasses_runbook.md`.** Only when you need to make a new recording.
 
 `reports/` holds the weekly write-ups. They are a history of the project. They are not a
 guide to it.
