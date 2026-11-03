@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Choose the window for each recording from the grip detection, with no hand picking.
 
-The pipeline works on a window of a recording. A person used to watch each clip and pick
-four seconds of it, which left three takes of one task cut at three different points in the
+The pipeline works on a window of a recording. Picking that window by eye leaves three
+takes of one task cut at three different points in the
 action. `tools/grasp_intervals.py` already finds when the hand takes hold and when it lets
 go, so the window can come straight from that: the whole hold, trimmed slightly at each
 end because the hand is still closing at the start and already opening at the finish.
@@ -21,6 +21,7 @@ for any recording whose window changes.
 
 import argparse
 import csv
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -31,11 +32,33 @@ RUNS = REPO / "tools" / "object_runs.csv"
 # object sits awkwardly in those frames. Trimming both ends keeps the settled middle.
 TRIM_S = 0.6
 
+# In action mode we go the other way and open the window early, because the moment your
+# hand touches the object is the moment the pose has to start from. Trimming inwards put
+# that moment just outside the window, about six tenths of a second outside it on every one
+# of the twelve. A second and a half of run up puts it comfortably inside with room to spare
+# for the grip detection being a little early or late.
+MARGIN_S = 1.5
+
 # Shorter than this is not a demonstration of anything.
 MIN_WINDOW_S = 2.0
 
 
-def proposals(phase=None):
+def recording_seconds():
+    """How long each recording is, read out of the committed manifest.
+
+    We need this so an action window cannot run off the end of a recording. The manifest is
+    committed, so this works on a fresh clone with no recordings on disk at all.
+    """
+    man = REPO / "docs" / "recordings.md"
+    out = {}
+    for line in man.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\|\s*`([a-z0-9_]+)_\d{8}_\d{6}\.vrs`\s*\|[^|]*\|\s*([\d.]+) s", line)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    return out
+
+
+def proposals(phase=None, action=False):
     """One window per recording, taken from where the hand was holding something.
 
     Without `phase` we take the whole hold and trim a little off each end, which is the
@@ -45,17 +68,28 @@ def proposals(phase=None):
     Why does the trim go away in phase mode ? The phase bounds already sit well inside the
     hold, so trimming on top of them would move the cut and the three takes would no longer
     line up, which is the whole thing we are trying to achieve.
+
+    With `action` we do the opposite of trimming. The window opens MARGIN_S before the hand
+    closed and shuts MARGIN_S after it opened, so the touch and the release both sit inside
+    what we track. That is what lets the pose start at the touch, which is a moment with a
+    meaning, in place of wherever somebody happened to cut the window.
     """
     src = OUT / "grasp_intervals.csv"
     if not src.exists():
         raise SystemExit("run tools/grasp_intervals.py first")
+    lengths = recording_seconds()
     out = {}
     for r in csv.DictReader(src.open()):
         # A recording whose grip could not be separated tells us nothing about when the
         # hand closed, so there is no honest window to propose for it.
         if r["separable"] != "yes" or not r["held_from_s"]:
             continue
-        if phase is None:
+        if action:
+            # Outwards, clipped so we never ask for a frame the recording does not have.
+            a = max(0.0, float(r["held_from_s"]) - MARGIN_S)
+            b = min(lengths.get(r["recording"], float("inf")),
+                    float(r["held_to_s"]) + MARGIN_S)
+        elif phase is None:
             a = float(r["held_from_s"]) + TRIM_S
             b = float(r["held_to_s"]) - TRIM_S
         else:
@@ -77,11 +111,16 @@ def main():
                     help="write the proposals into tools/object_runs.csv")
     ap.add_argument("--phase", nargs=2, type=float, metavar=("LO", "HI"), default=None,
                     help="take this share of each grip, for eg. --phase 21 84")
+    ap.add_argument("--action", action="store_true",
+                    help="open the window before the touch and shut it after the release")
     a = ap.parse_args()
 
-    prop = proposals(a.phase)
+    prop = proposals(a.phase, a.action)
     if a.phase:
         print(f"Every window is {a.phase[0]:.0f} to {a.phase[1]:.0f} per cent of its own grip.\n")
+    if a.action:
+        print(f"Every window opens {MARGIN_S} s before the hand closed and shuts {MARGIN_S} s")
+        print("after it opened, so the touch and the release both sit inside it.\n")
     rows = list(csv.DictReader(RUNS.open()))
 
     print(f"{'recording':<10} {'chosen by hand':>16} {'proposed':>18} {'length':>7}  overlap")
@@ -102,13 +141,25 @@ def main():
           f"across {len(prop)} recordings")
 
     if not a.write:
-        print("\nNothing written. Pass --write to put these into tools/object_runs.csv, then")
-        print("re-run tools/find_prompt.py for each one, because the prompt moves with the window.")
+        print("\nNothing written. Pass --write to put these into tools/object_runs.csv.")
+        if a.action:
+            print("The prompts are kept, since prompt_s carries the second each one belongs to.")
+        else:
+            print("Then re-run tools/find_prompt.py for each one, because the prompt has to")
+            print("sit in the window's first frame and that frame moves.")
         return
 
     fields = list(rows[0])
     if "duration_s" not in fields:
         fields.insert(fields.index("start_s") + 1, "duration_s")
+    # The prompt carries its own second, so moving the window no longer throws it away.
+    # Before
+    # we touch start_s we copy it into prompt_s, because today's start_s is exactly the
+    # moment each prompt was read off a frame and checked by eye.
+    if "prompt_s" not in fields:
+        fields.insert(fields.index("prompt_x"), "prompt_s")
+        for r in rows:
+            r["prompt_s"] = r["start_s"]
     for r in rows:
         name = r.get("label") or r["recording"]
         r.setdefault("duration_s", "4.0")
@@ -119,7 +170,13 @@ def main():
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
-    print(f"\nwrote {len(prop)} window starts into {RUNS.name}. The prompts are now stale.")
+    print(f"\nwrote {len(prop)} windows into {RUNS.name}.")
+    if a.action:
+        print("The prompts are kept, because prompt_s now carries the second each one")
+        print("belongs to and the window no longer has to open on that frame.")
+    else:
+        print("The prompts are now stale, because each one has to sit in its window's")
+        print("first frame and that frame has moved.")
 
 
 if __name__ == "__main__":

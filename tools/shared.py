@@ -93,3 +93,34 @@ def decode_mask(entry):
     if isinstance(seg["counts"], str):
         seg["counts"] = seg["counts"].encode()
     return cocomask.decode(seg)
+
+
+# How far the object has to leave the spot it was picked up from before we call it a carry.
+# Five centimetres, which is three and a half times the 1.47 cm error bar, so a resting
+# object cannot cross it by accident. Moving this line between 3 and 10 cm changes the
+# numbers it produces by a few degrees, which docs/status.md records.
+CARRY_CM = 5.0
+
+
+def carry_stretch(from_start_cm, away_cm=CARRY_CM):
+    """Which rows are the carry, meaning the object is away from where it was picked up.
+
+    Why does this exist ? Because a demonstration has two parts and only one of them is the
+    carry. You pick a spoon up and you might stir with it for four seconds before you take
+    it anywhere. Your wrist turns a lot while you stir. Counting from the touch puts all of
+    that turning into the total, so one take with four seconds of stirring and another with
+    half a second cannot be compared, even though the carry was the same both times.
+
+    For eg. the three scoop takes read 117, 160 and 71 degrees from the touch. Counted from
+    the moment the spoon starts going somewhere they read 100, 98 and 97.
+
+    `from_start_cm` is one number per row: how far the object is from where the hand closed
+    on it. We take the first row past the line and the last row past it, so a carry that
+    comes back home still counts as one carry.
+
+    Returns a pair of row numbers. It returns None when the object never went anywhere.
+    """
+    far = np.nonzero(np.asarray(from_start_cm) > away_cm)[0]
+    if len(far) < 2:
+        return None
+    return int(far[0]), int(far[-1])

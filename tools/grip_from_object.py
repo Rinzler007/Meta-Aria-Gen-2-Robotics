@@ -5,8 +5,8 @@ The object's points are already in room coordinates and the hand tracker gives 2
 per hand. The distance from the nearest landmark to the nearest object point says whether
 the hand reaches the object. Below four centimetres counts as contact.
 
-Why a distance. The first version of this read the shape of the hand and performed at
-chance on somebody else's recording. Four centimetres means the same thing in our lab and
+Why a distance. Reading the shape of the hand performs at chance on somebody else's
+recording. Four centimetres means the same thing in our lab and
 in anybody's kitchen, where a threshold on hand shape has to be found inside the recording
 it is used on.
 
@@ -241,6 +241,31 @@ def smooth_median(x, n):
         if len(w):
             out[i] = np.median(w)
     return out
+
+
+def travel_span(points):
+    """How far an object wandered in the room, measured so one bad frame cannot decide it.
+
+    Why not simply take the largest corner of the box the points fill ? Because that measure
+    is the max minus the min and a single frame where the cloud collapsed onto the table
+    moves it on its own. We now watch every object from the first frame of the recording,
+    which is before the hand has arrived and those early frames are exactly where a thin
+    cloud wanders. For eg. the red bowl never moves at all, yet its full box reads 14.9 cm
+    over the long window, which is enough to call a stationary bowl a carried object.
+
+    So we take the box between the 5th and the 95th percentile on each axis, which throws
+    away the worst one frame in twenty at both ends. On the same data the bowl falls back to
+    5.8 cm while the quietest carried object still reads 25.8 cm, so the two groups sit far
+    apart and the threshold has room on both sides.
+    """
+    # Drop the frames with no position at all, because a nan would poison the percentiles.
+    seen = points[~np.isnan(points).any(axis=1)]
+    # Nothing to measure ? Then say so with a nan and let the caller decide what that means.
+    if not len(seen):
+        return float("nan")
+    # The percentile box, in centimetres, which is the unit every threshold here is written in.
+    return float(np.linalg.norm(np.percentile(seen, 95, axis=0)
+                                - np.percentile(seen, 5, axis=0)) * 100)
 
 
 def stretches(ts, d):

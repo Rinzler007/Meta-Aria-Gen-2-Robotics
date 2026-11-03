@@ -26,11 +26,17 @@ models/
 cache/
 frames_*/
 
-# The shareable mp4 exports. tools/export_video.py rebuilds them from the recordings in
-# a couple of minutes and they live on Drive for anyone who needs to watch them, so
-# there is no reason to carry tens of megabytes of them in git.
-videos/
+# The videos are committed. There are two sets of them. The twelve plain exports are the
+# recordings themselves, which is the raw footage somebody watches to see what was
+# performed. The thirteen pose videos play that same footage beside the object's axes
+# turning in the room, which is the result this project produces. Together they come to
+# 97 MB with the largest file at 6.3 MB, well inside what GitHub accepts. Both sets need
+# the matching .vrs to rebuild and those are 5.1 GB, so they stay out and a reader of a
+# fresh clone could not make either set for themselves.
+#
+# An mp4 anywhere else is still excluded, since a stray export belongs nowhere in here.
 *.mp4
+!videos/*.mp4
 *.avi
 *.mov
 

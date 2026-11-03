@@ -27,6 +27,9 @@ python3 tools/render_object_cloud.py  # redraws the object figures
 python3 tools/export_ply.py           # rebuilds the PLY clouds, which git ignores
 ```
 
+Everything in `videos/` is committed too, the twelve recordings and the thirteen pose
+videos made from them, so a fresh clone can watch both without the `.vrs` files.
+
 Both notebooks can also be read without running them. Their cell outputs are committed on
 purpose, so they record what was actually observed. For most questions, reading is faster
 than rerunning.
@@ -39,12 +42,12 @@ to downloading the file. Use profile 10.
 **Use the existing twelve.** `docs/recordings.md` lists them all with a link to watch each
 one. The `.vrs` files are too large for git, so ask for them.
 
-## The whole procedure, step by step
+## The whole procedure
 
 Each step says what it reads and what it leaves behind, so you can start anywhere and see
 what has already been done.
 
-### 1. Check the recording while you are still in the lab
+### 1. Check the recording in the lab
 
 ```bash
 python3 tools/check_recordings.py recordings/*.vrs
@@ -72,24 +75,32 @@ the object cloud that the window produces.
 ### 3. Let the windows follow from that
 
 ```bash
-python3 tools/auto_window.py          # shows what it would choose
-python3 tools/auto_window.py --write  # writes the choices into tools/object_runs.csv
+python3 tools/auto_window.py --action          # shows what it would choose
+python3 tools/auto_window.py --action --write  # writes it into tools/object_runs.csv
 ```
 
-Each window runs from shortly after the hand closes to shortly before it opens, covering
-one whole demonstration.
+`--action` opens each window 1.5 seconds before the hand closed and shuts it 1.5 seconds
+after it let go, so the touch and the release both sit inside what gets tracked. That is
+what lets the pose start at the touch in step 8.
 
-### 4. Find a pixel on the object in the window's first frame
+Without `--action` it trims inwards, which puts the touch about six tenths of a second
+outside the window on every one of the twelve and leaves the pose nowhere meaningful to
+start from. Use `--action`.
+
+### 4. Find a pixel on the object
 
 ```bash
 python3 tools/find_prompt.py scoop_01 --from 2.84 --to 4.84 --expect 2500 12000
 ```
 
-This is the one step still done by eye. Run it once per recording using that recording's
-own window start, then look at the contact sheet it writes into `cache/`. Pick a panel
-whose outline sits on the object alone. Put its time and coordinate into
-`tools/object_runs.csv`. Make the window start at the time of that panel, since the
-prompt has to sit in the first frame.
+This is the one step still done by eye. Run it once per recording, then look at the contact
+sheet it writes into `cache/`. Pick a panel whose outline sits on the object alone, then put
+its time into `prompt_s` and its coordinate into `prompt_x` and `prompt_y` in
+`tools/object_runs.csv`.
+
+The prompt can sit anywhere in the window. Pick the frame where the object looks most
+plainly like itself. The tracker reaches the earlier
+frames by running backwards from there.
 
 Two things to watch for. On a transparent object the search tends to return whatever solid
 thing is behind it. And a coordinate that looks clean on one frame can still fail, because
@@ -107,7 +118,7 @@ python3 tools/run_all_objects.py pour_01  # or one recording
 Outlines are cached per window, so a second run skips the slow part. A cold run takes about
 15 minutes and a cached one about 3.
 
-### 6. Look at the frames before believing any of it
+### 6. Look at the frames
 
 ```bash
 python3 tools/check_tracking.py pour_01
@@ -120,14 +131,15 @@ beyond it, so use your eyes.
 ### 7. Build everything that depends on the runs
 
 ```bash
-python3 tools/object_pose.py          # 4 by 4 pose per frame
+python3 tools/touch_release.py        # when the hand closed on the object and let go
+python3 tools/object_pose.py          # 4 by 4 pose per frame, measured from the touch
 python3 tools/object_head_motion.py   # head travel per window
 python3 tools/object_model.py         # one model of the object from every frame
 python3 tools/object_model_refine.py  # the same, with each frame fitted to the model
 python3 tools/grip_from_object.py     # when the hand touched the object
 python3 tools/render_object_cloud.py  # the object and its path, four panels each
 python3 tools/render_pose.py          # the pose, four panels each
-python3 tools/view_frame.py           # the path in the wearer's axes: right, forward, up
+python3 tools/view_frame.py           # checks the travel along the wearer's own axes
 python3 tools/animate_pose.py --smooth 9   # the pose as video, one mp4 per recording
 python3 tools/object_summary.py       # all runs in one table and figure
 python3 tools/repeatability.py        # whether the three takes of a task agree
@@ -135,10 +147,11 @@ python3 tools/export_ply.py           # the PLY clouds, which git ignores
 python3 tools/object_pose.py --check  # proves the poses are rigid body transforms
 ```
 
-That order matters in three places. `object_pose.py` has to run before both model tools and
-before `render_object_cloud.py`, since all three undo the pose it writes.
-`object_summary.py` picks up the head motion when it is there. And `repeatability.py` reads
-the summary.
+That order matters in four places. `touch_release.py` has to run before `object_pose.py`,
+because the pose is measured from the touch and that is the tool that finds it.
+`object_pose.py` has to run before both model tools and before `render_object_cloud.py`,
+since all three undo the pose it writes. `object_summary.py` picks up the head motion when
+it is there. And `repeatability.py` reads the summary.
 
 ### 8. Score the work against outside labels
 
@@ -170,7 +183,7 @@ python3 tools/check_depth_against_pilot.py
 
 Step 5 runs the whole set. To work on a single recording and watch what each stage does,
 open `notebooks/object_pipeline.ipynb` from inside the `notebooks` folder. Its entire
-configuration is one cell near the top.
+settings sit in one cell near the top.
 
 ```python
 RECORDING  = "grip_03b"
@@ -194,25 +207,26 @@ notebook to read what the pipeline does. Use the tool to run it.
 twelve recordings and writes `outputs/wrist_world_frame_summary.png` and `.csv`, taking
 about 10 minutes.
 
-## The 32 tools, grouped by what they are for
+## The 33 tools
 
 The folder is flat, so this is the map. Every tool answers `--help`.
 
-### The pipeline: run these in this order
+### The pipeline in order
 
 | Tool | What it does |
 | --- | --- |
 | `check_recordings.py <files>` | Validates recordings and writes contact sheets |
 | `grasp_intervals.py` | When the hand closed on something, read from the hand's shape |
-| `auto_window.py` | Proposes each window from the grip detection |
+| `auto_window.py --action` | Proposes each window from the grip, opening it before the touch |
 | `find_prompt.py <recording>` | Searches for usable prompt points, writes a contact sheet |
 | `run_all_objects.py [names]` | Runs the pipeline over everything in `object_runs.csv` |
-| `object_pose.py` | The object's pose per frame, as a 4 by 4 matrix |
+| `touch_release.py` | When the hand closed on the object and when it let go |
+| `object_pose.py` | The object's pose per frame, measured from the touch |
 | `grip_from_object.py` | When the hand touched the object, read from the distance |
 | `object_head_motion.py` | How far the glasses moved during each window |
 | `object_model.py` | Pools the per frame surfaces into one model of the object |
 
-### Look at the results
+### Looking at the results
 
 | Tool | What it does |
 | --- | --- |
@@ -220,19 +234,19 @@ The folder is flat, so this is the map. Every tool answers `--help`.
 | `render_object_cloud.py` | The object and its path, four panels per recording |
 | `render_pose.py` | The turn angle, the axis, the translation and the matrices |
 | `animate_pose.py` | An mp4: the video beside the object's pose axes moving |
-| `view_frame.py` | The path in the wearer's own axes: right, forward and up |
+| `view_frame.py` | Checks the travel along the wearer's own axes. Prints a table and writes nothing |
 | `object_summary.py` | Every run in one table and one figure |
-| `export_video.py` | Exports recordings to mp4s in `videos/` |
+| `export_video.py` | Exports recordings to mp4s in `videos/`, which are committed |
 | `export_ply.py` | Rebuilds the PLY clouds for CloudCompare or MeshLab |
 
-### Prove the numbers
+### Proving the numbers
 
 Each of these produces a number quoted in `docs/status.md`. Run one to check that document
 is telling the truth.
 
 | Tool | What it proves |
 | --- | --- |
-| `object_pose.py --check` | The poses are genuine SE(3) transforms, 3,035 frames |
+| `object_pose.py --check` | The poses are genuine SE(3) transforms, 3,697 frames |
 | `check_room_frame.py` | How much of the head movement the room conversion removes |
 | `repeatability.py` | Whether the three takes of a task agree |
 | `check_depth_against_pilot.py` | Our stereo depth against Meta's depth maps |
@@ -253,7 +267,7 @@ built in.
 | `grip_features.py <pilot>` | Whether any hand shape reads grip well, which none does |
 | `propose_prompt.py` | Applies the winning rule to our own recordings |
 
-### Experiments that did not work
+### Experiments set aside
 
 Kept so that nobody spends a week rediscovering them. `docs/status.md` has the full account
 of each.
@@ -278,10 +292,11 @@ of each.
 | `check_tracking.py --zoom` | Two frames side by side, cropped on the outline, for a slide |
 | `check_tracking.py --retrack-at N` | Adds a panel showing frame N as `retrack.py` left it |
 | `auto_window.py --phase LO HI` | Proposes the same share of every grip, for eg. 21 to 84 |
+| `auto_window.py` with no flag | Trims inwards, which is what it did before `--action` |
 | `repeatability.py --phase LO HI` | The same, over the same stretch of every take |
 | `repeatability.py --figure` | Draws the three takes of each task, both ways |
 | `animate_pose.py --smooth N` | A calmer line, for eg. `--smooth 9` |
-| `animate_pose.py --still` | One picture of six moments in place of a video |
+| `animate_pose.py --still` | One picture of six moments, with no video written |
 | `animate_pose.py --room` | The odometry's own axes, which carry no meaning |
 | `render_pose.py --formula` | Draws every column of the pose file and where it comes from |
 | `check_room_frame.py --figure` | The still bowl's path in both frames, side by side |

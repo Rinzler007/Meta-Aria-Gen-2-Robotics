@@ -10,7 +10,7 @@ smallest principal size is reported against the total of all three. An open hand
 to a plane and scores near zero. A hand wrapped around an object scores higher. So taking
 hold raises the number and letting go lowers it.
 
-Flatness is used in place of how spread out the hand is, because spread cannot see a tin
+Flatness is what works. How spread out the hand is cannot see a tin
 being picked up: across the three tin recordings the hand reads 4.8 to 5.3 cm of spread
 while reaching and 4.4 to 5.3 cm while carrying, which leaves no gap to find. Flatness
 separates the same recordings from about 0.02 to about 0.13.

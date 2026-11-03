@@ -20,8 +20,8 @@ tasks where an object is picked up, carried and set down. Cooking is continuous 
 work with many brief contacts.
 
 This tool stays because it is the measurement that sent the work towards
-`tools/grip_from_object.py`, which reads the object in place of the hand and reaches 67.2
-per cent on the same recording.
+`tools/grip_from_object.py`, which reads the object and leaves the hand's shape
+alone, reaching 67.2 per cent on the same recording.
 """
 
 import argparse

@@ -74,7 +74,7 @@ def build(name):
     ct = np.array([float(r["time_s"]) for r in rows])
     # Where the object actually is in the room, frame by frame. This is the centre the
     # points have to be taken about before the rotation is undone and it has to come from
-    # here because the pose file carries displacement since the first frame instead.
+    # here because the pose file carries displacement since the touch instead.
     centre = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                        for r in rows])
     z = np.load(npz)
@@ -100,8 +100,8 @@ def build(name):
         # the pose file. Subtracting a displacement of a few centimetres from points that
         # sit two thirds of a metre from the room origin leaves them out there and the
         # rotation then swings them around the origin on a two thirds of a metre arm. That
-        # turns a jug into a cloud a metre wide and it is why every carried object used to
-        # come out wider pooled than stacked.
+        # turns a jug into a cloud a metre wide, which is what makes a carried object come
+        # out wider pooled than stacked.
         pooled.append((pts - centre[i]) @ pR[j])
     if not pooled:
         return None

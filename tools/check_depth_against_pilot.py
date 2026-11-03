@@ -11,10 +11,12 @@ against their depth at the same pixels.
     python3 tools/check_depth_against_pilot.py
 
 It needs `reference/pilot_cook_0_depth/` and the pipeline already run on `cook0_avocado`,
-which `docs/status.md` explains how to set up. It writes `outputs/depth_vs_pilot.csv`.
+which `docs/status.md` explains how to set up. It writes `checks/depth_vs_pilot.csv`, kept apart from `outputs/` so that folder holds
+our own recordings alone.
 
 **No camera pose is used anywhere in this.** Their world frame and ours disagree by 13 cm
-over five seconds, because their poses are globally optimised while ours come from the
+over five seconds, because their poses are worked out over the whole recording at once
+while ours come from the
 on-device VIO, which is far too much to measure a centimetre with. So the comparison
 happens inside the camera frame, where our points return to the device frame using the same
 transform the pipeline used to leave it. That cancels exactly, so nothing time varying
@@ -160,7 +162,9 @@ def main():
             print(f"  {lo:3d} to {hi:3d} px: {np.median(err[m]) * 100:+6.2f} cm   "
                   f"n = {m.sum():,}")
 
-    dest = OUT / "depth_vs_pilot.csv"
+    # checks/ and not outputs/, because outputs/ is for our own twelve recordings.
+    dest = REPO / "checks" / "depth_vs_pilot.csv"
+    dest.parent.mkdir(exist_ok=True)
     with open(dest, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(per_frame[0]))
         w.writeheader()

@@ -20,7 +20,8 @@ It needs the pipeline run on their recording first, which `tools/pilot_runs.csv`
     python3 tools/run_all_objects.py --runs tools/pilot_runs.csv \
         --notebook notebooks/_pilot_scratch.ipynb
 
-It writes `outputs/contact_vs_pilot_<name>.csv`. The result is 67.2 per cent agreement,
+It writes `checks/contact_vs_pilot_<name>.csv`, kept apart from `outputs/` so that folder
+holds our own recordings alone. The result is 67.2 per cent agreement,
 rising to 85.4 with `--stop-at-drift`. `docs/status.md` explains what that gap means.
 """
 
@@ -257,7 +258,9 @@ def main():
     print("put, giving a ratio near zero. A ratio near one means the object is following the")
     print("hand, which can only happen if the mask has climbed onto the hand.")
 
-    dest = REPO / "outputs" / f"contact_vs_pilot_{args.label}.csv"
+    # checks/ and not outputs/, because outputs/ is for our own twelve recordings.
+    dest = REPO / "checks" / f"contact_vs_pilot_{args.label}.csv"
+    dest.parent.mkdir(exist_ok=True)
     with open(dest, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["time_s", "ours", "theirs"])

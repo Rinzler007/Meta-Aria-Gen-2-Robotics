@@ -4,7 +4,8 @@
 The glasses say how the wrist is turned, never how the object is turned and
 `tools/object_pose.py` reports the one as the other. The algebra behind that is sound:
 while the object is gripped it sits at a fixed offset X from the wrist, so its motion is
-`X^-1 (wrist motion) X`. Conjugating a rotation leaves its angle alone.
+`X^-1 (wrist motion) X`. Sandwiching a rotation between a turn and its reverse leaves
+its angle alone.
 
 The assumption underneath is physical, that a grip is actually rigid. Nothing in this
 project could test it. Our own recordings carry no ground truth for a held object's pose

@@ -329,9 +329,10 @@ def manifest(repo, dest):
         "The `.vrs` files themselves are far too large for git and are excluded by "
         "`.gitignore`, so this table is the record of what exists and what each one holds.",
         "",
-        "The October recordings are also on Drive as mp4s with timestamps burnt in: "
-        "[October recordings](https://drive.google.com/drive/folders/1L0lLAV54Fm30vN5Cqwuc7e3UM32n7d_4?usp=sharing). "
-        "`tools/export_video.py` rebuilds that set from the `.vrs` files.",
+        "Every October recording is in `videos/` as an mp4 with its timestamps burnt in, "
+        "beside the pose video made from it. Both are committed. The same set is on "
+        "Drive as well: "
+        "[October recordings](https://drive.google.com/drive/folders/1L0lLAV54Fm30vN5Cqwuc7e3UM32n7d_4?usp=sharing).",
         "",
     ]
 
@@ -392,8 +393,14 @@ def manifest(repo, dest):
             problems = verdict(m)
             status = "usable" if not problems else "check: " + "; ".join(problems)
 
-        url = links.get(stem, "")
-        pose_url = pose_links.get(stem, "")
+        # Both videos are committed, so we link the copies in the repository whenever they
+        # are there. A reader then watches the exact files that sit beside the results. The
+        # Drive links stay as the fallback for a recording we never exported or rendered.
+        vids = Path(__file__).resolve().parent.parent / "videos"
+        url = (f"../videos/{stem}.mp4" if (vids / f"{stem}.mp4").exists()
+               else links.get(stem, ""))
+        pose_url = (f"../videos/{stem}_pose.mp4" if (vids / f"{stem}_pose.mp4").exists()
+                    else pose_links.get(stem, ""))
         table.append([f"`{f.name}`", task, f"{m['duration_s']:.1f} s", a or "-",
                       hand_txt, pose_txt, head_txt, status,
                       f"[watch]({url})" if url else "-",
@@ -435,10 +442,10 @@ def manifest(repo, dest):
         "bench from walking across a room and that matters because a wrist path spanning "
         "metres is the wearer walking about. Reaching never spans that far.",
         "",
-        "**Video** links the mp4 export on Drive. **Pose video** links the same clip "
-        "playing beside the object's own axes turning, which `tools/animate_pose.py` "
-        "writes. Both come from `tools/video_links.csv`, which is also what the weekly "
-        "slides read.",
+        "**Video** is the recording itself and **Pose video** is that same footage beside "
+        "the object's axes turning in the room. Both link the copies in `videos/`, which "
+        "are committed, so they are always the files that match the results in `outputs/`. "
+        "`tools/export_video.py` writes the first and `tools/animate_pose.py` the second.",
         "",
     ]
 

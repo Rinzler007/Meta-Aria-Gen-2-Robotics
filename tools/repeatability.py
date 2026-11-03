@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from shared import turn_degrees
+from shared import carry_stretch, turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -78,6 +78,29 @@ def measures(label, phase=None, grips=None):
     # what path length is to net displacement, so it counts a turn that goes and comes back.
     wobble = sum(turn_degrees(R[k - 1].T @ R[k]) for k in range(1, len(R)))
 
+    # How far the wrist turned during the carry alone. Why have this as well as the plain
+    # max ? Because a demonstration has two parts. You pick the object up, you may hold it
+    # still for a while, then you take it somewhere. Our takes hold still for anything from
+    # 0.1 to 4.0 seconds and the wrist turns the whole time, so the plain max compares a
+    # take with four seconds of stirring in it against a take with none. Measuring from the
+    # first frame of the carry leaves the holding out of both.
+    # Measured from where the object was when the hand closed on it, which the pose file's
+    # own first row holds. The trajectory's first row is earlier than that, since the window
+    # deliberately opens before the touch, so using it would call the reach part of the carry.
+    # Read straight out of the pose file, which holds the held stretch and nothing else, so
+    # its first row is the moment the hand closed. Going through the trajectory rows instead
+    # would mix in the reach and the part after the release, where the nearest pose is just
+    # the last held one repeated. tools/render_pose.py draws this same number on the figure
+    # and the two have to agree, so they read the same rows.
+    ppos = np.array([[float(r[f"room_m{i}3"]) for i in range(3)] for r in po])
+    pR = np.stack([np.array([float(r[f"m{a}{b}"]) for a in range(3) for b in range(3)]
+                            ).reshape(3, 3) for r in po])
+    carry = carry_stretch(np.linalg.norm(ppos - ppos[0], axis=1) * 100)
+    carry_turn = float("nan")
+    if carry is not None:
+        ca, cb = carry
+        carry_turn = max(turn_degrees(pR[ca].T @ pR[k]) for k in range(ca, cb + 1))
+
     return {
         "duration_s": t[-1] - t[0],
         "net_cm": float(np.linalg.norm(w[-1] - w[0]) * 100),
@@ -85,6 +108,7 @@ def measures(label, phase=None, grips=None):
         "path_cm": float(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() * 100),
         "height_cm": float((w[:, 2].max() - w[:, 2].min()) * 100),
         "max_turn_deg": float(deg.max() - deg.min()),
+        "carry_turn_deg": carry_turn,
         "total_turn_deg": float(wobble),
     }
 

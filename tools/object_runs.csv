@@ -1,14 +1,14 @@
-recording,label,start_s,duration_s,prompt_x,prompt_y,note
-scoop_01,,2.84,10.10,1008,803,"spoon in the red bowl, being drawn through the cereal"
-scoop_02,,4.15,10.27,1010,807,spoon lifting clear of the red bowl
-scoop_03,,4.75,8.87,1050,682,spoon mid carry. Start later than the grasp: a window opening before the spoon is picked up loses the tracker
-pour_01,,3.91,9.94,1100,890,jug held over the blue bowl before it is raised
-pour_02,,2.87,8.73,1050,870,jug tilted mid pour over the blue bowl
-pour_03,,2.72,7.70,1240,820,jug tilted mid pour over the blue bowl
-pick_01,,1.86,4.50,1103,774,"tin held in the right hand before it is carried across. The mask area falls through the window because the tin is carried away from the camera, which the drift check flags and which is not a failure"
-pick_02,,5.23,2.93,1223,817,soup tin held up in the right hand. Same area fall as pick_01
-pick_03,,3.89,3.93,1144,865,soup tin held up in the right hand
-grip_01,,2.55,10.83,1145,706,spoon lying in the red bowl just before it is lifted across
-grip_02,,3.36,8.00,1063,712,"spoon lying in the blue bowl. The spoon is partly buried in cereal here so the cloud is thin. A window at 7.02 over the carry looks better by every number and tracks the cereal and not the spoon, so check the frames before moving it"
-grip_03b,,4.86,11.34,1036,761,"spoon lying in the blue bowl, partly buried in cereal so the cloud is thin. A window at 13.93 looks clean under find_prompt and gives the whole red bowl under the video tracker"
-scoop_01,scoop_01_bowl,7.6,4.0,1112,749,"the red bowl, which never moves. A static object is the error bar for the moving ones, since whatever pose change it shows is error"
+recording,label,start_s,duration_s,prompt_s,prompt_x,prompt_y,note
+scoop_01,,0.00,15.04,2.84,1008,803,"spoon in the red bowl, being drawn through the cereal"
+scoop_02,,1.99,14.53,4.15,1010,807,spoon lifting clear of the red bowl
+scoop_03,,1.92,13.80,4.75,1050,682,spoon mid carry. Start later than the grasp: a window opening before the spoon is picked up loses the tracker
+pour_01,,1.81,14.14,3.91,1100,890,jug held over the blue bowl before it is raised
+pour_02,,0.77,12.93,2.87,1050,870,jug tilted mid pour over the blue bowl
+pour_03,,0.62,11.90,2.72,1240,820,jug tilted mid pour over the blue bowl
+pick_01,,0.00,8.46,1.86,1103,774,"tin held in the right hand before it is carried across. The mask area falls through the window because the tin is carried away from the camera, which the drift check flags and which is not a failure"
+pick_02,,3.13,7.13,5.23,1223,817,soup tin held up in the right hand. Same area fall as pick_01
+pick_03,,1.22,8.70,3.89,1144,865,soup tin held up in the right hand
+grip_01,,0.42,15.06,2.55,1145,706,spoon lying in the red bowl just before it is lifted across
+grip_02,,0.99,12.47,3.36,1063,712,"spoon lying in the blue bowl. The spoon is partly buried in cereal here so the cloud is thin. A window at 7.02 over the carry looks better by every number and tracks the cereal and not the spoon, so check the frames before moving it"
+grip_03b,,1.70,16.60,4.86,1036,761,"spoon lying in the blue bowl, partly buried in cereal so the cloud is thin. A window at 13.93 looks clean under find_prompt and gives the whole red bowl under the video tracker"
+scoop_01,scoop_01_bowl,0.00,15.04,7.6,1112,749,"the red bowl, which never moves. It is the error bar for every other object, so it is watched over the same window as scoop_01 itself. Whatever pose change it shows is error"

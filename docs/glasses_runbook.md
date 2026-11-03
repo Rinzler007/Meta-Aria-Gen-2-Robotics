@@ -12,7 +12,7 @@ here uses.
 
 `$ARIA` points at the repository itself. The client SDK samples live under `vendor/`.
 
-## Step 1: set up the shell
+## Step 1: setting up the shell
 
 ```bash
 ARIA="/Users/harshdas/Desktop/Rinzler/Stony Brook University/Advanced Project/Meta-Aria-Gen-2-Robotics"
@@ -35,7 +35,7 @@ python3 -m aria.extract_sdk_samples --output "$ARIA/vendor"
 The samples go into `vendor/` because Meta wrote them. We did not, so `.gitignore` keeps
 that folder out of git.
 
-## Step 3: connect
+## Step 3: connect the glasses
 
 On any day after the first, these two are the whole of it:
 
@@ -72,7 +72,7 @@ Profile 10 is the one to use. It records colour video at 30 frames per second an
 matches the hand tracking rate. The default is profile 8, where the two streams come out
 three to one and you have to reconcile them later.
 
-## Step 5: download it
+## Step 5: download the recording
 
 ```bash
 aria_gen2 recording download --help
@@ -86,7 +86,7 @@ aria_gen2 recording download -u <uuid from recording list> -o "$ARIA/recordings"
 aria_rerun_viewer --vrs "$ARIA/recordings/pouring_scooping_1_20260918_160639.vrs"
 ```
 
-## Step 7: point a notebook at your own recording
+## Step 7: pointing a notebook at your recording
 
 ```bash
 python3 -m pip install -r "$ARIA/requirements.txt"
@@ -96,7 +96,7 @@ cd "$ARIA/notebooks" && jupyter notebook
 
 Each notebook works the repository out from its own location and then reads
 `recordings/`, so launching jupyter from the `notebooks` folder is the whole of it. To
-point the pipeline at your new recording, set `RECORDING` in the configuration cell near
+point the pipeline at your new recording, set `RECORDING` in the settings cell near
 the top. `docs/running.md` covers the rest of that cell.
 
 ---
@@ -191,7 +191,7 @@ aria_gen2 streaming stop
 Keep the Personal Hotspot screen open on the phone so that it does not drop. Raise the
 batch period to 800 if the stream stutters or the glasses get warm.
 
-## Step 12: wireless streaming with no phone at all
+## Step 12: wireless streaming with no phone
 
 ```bash
 aria_gen2 device hotspot start

@@ -39,11 +39,12 @@ JUPYTER = Path.home() / "projectaria_gen2_python_env" / "bin" / "jupyter"
 # either setup or calibration, which does not change between recordings.
 REPORT = re.compile(
     r"mask at the prompt|mask size|mask area looks wrong|mask held its size|"
+    r"frames backwards and|forwards from the prompt|backwards from the prompt|"
     r"usable stretch|first at frame|frames with a 3D position|points per frame|"
     r"frame span|accumulated cloud")
 
 
-def configure(nb, recording, label, start_s, px, py, duration):
+def configure(nb, recording, label, start_s, px, py, duration, prompt_s):
     """Rewrite the three configuration lines in the notebook, leaving its comments alone."""
     d = json.loads(nb.read_text())
     hits = 0
@@ -51,10 +52,17 @@ def configure(nb, recording, label, start_s, px, py, duration):
         if c["cell_type"] != "code":
             continue
         s = "".join(c["source"])
-        # We want the one cell that defines all three together, so a mention of RECORDING
-        # anywhere else in the notebook cannot be edited by accident.
-        if not ("RECORDING" in s and "START_S" in s and "PROMPT" in s):
+        # We want the one cell that assigns all of these, so a mention of RECORDING or
+        # START_S anywhere else in the notebook cannot be edited by accident. Matching on
+        # the name alone is not safe, because the drift check
+        # cell prints START_S and names RECORDING in a hint. Once PROMPT_I arrived it
+        # mentioned a PROMPT too, so it matched all three and the guard below fired.
+        if not all(re.search(p, s) for p in (r'RECORDING\s*=\s*"', r"START_S\s*=\s*[0-9.]",
+                                             r"PROMPT\s*=\s*\[")):
             continue
+        # PROMPT_S has to be substituted before PROMPT. Otherwise the pattern for PROMPT
+        # would match the start of PROMPT_S and leave a mangled line behind.
+        s = re.sub(r"PROMPT_S\s*=\s*[0-9.]+", f"PROMPT_S = {prompt_s}", s)
         s = re.sub(r'RECORDING\s*=\s*"[^"]*"', f'RECORDING  = "{recording}"', s)
         s = re.sub(r'LABEL\s*=\s*"[^"]*"', f'LABEL      = "{label}"', s)
         s = re.sub(r"START_S\s*=\s*[0-9.]+", f"START_S    = {start_s}", s)
@@ -75,9 +83,13 @@ def run_one(row, nb):
     label = row.get("label") or row["recording"]
     # A row without a duration gets four seconds.
     duration = row.get("duration_s") or "4.0"
-    configure(nb, row["recording"], label, row["start_s"], row["prompt_x"], row["prompt_y"], duration)
-    print(f"\n=== {label}  start {row['start_s']} s  for {duration} s  "
-          f"prompt [{row['prompt_x']}, {row['prompt_y']}] ===", flush=True)
+    # A row with no prompt second is from before the prompt had one, when it always sat on
+    # the window's first frame. That is what start_s meant back then, so that is the answer.
+    prompt_s = row.get("prompt_s") or row["start_s"]
+    configure(nb, row["recording"], label, row["start_s"], row["prompt_x"], row["prompt_y"],
+              duration, prompt_s)
+    print(f"\n=== {label}  window {row['start_s']} s for {duration} s  "
+          f"prompt [{row['prompt_x']}, {row['prompt_y']}] at {prompt_s} s ===", flush=True)
     t0 = time.time()
     # Executing in place means the committed notebook carries the outputs of a real run,
     # which is how the rest of this repository records what was observed.

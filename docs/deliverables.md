@@ -1,4 +1,4 @@
-# What comes out and how to read it
+# The output files and how to read them
 
 *Start with [the README](../README.md). For how these files get made, read `docs/how-it-works.md`.*
 
@@ -23,9 +23,8 @@ The tools in step 7 of `docs/running.md` then add these.
 | File | What it holds |
 | --- | --- |
 | `object_<name>_pose.csv` | The 4 by 4 pose per frame |
-| `object_<name>_pose.png` | The turn angle, the axis, the translation and three matrices |
+| `object_<name>_pose.png` | The turn angle with the carry shaded, the axis, the translation, how the object was held at the start and three matrices |
 | `object_<name>_pose_moments.png` | Six moments of the recording with the pose drawn under each |
-| `object_<name>_view.csv` | The same path with its axes named right, forward and up |
 | `object_<name>_model.npz` | Every frame pooled into the object's own frame |
 | `object_<name>_model_refined.npz` | The same, with each frame fitted to the model |
 | `object_<name>_cloud_world.ply` | Every point stacked, for CloudCompare or MeshLab |
@@ -57,29 +56,27 @@ anybody can check the correction for themselves.
 ## Axes a viewer can name
 
 The room frame's vertical is gravity. Its two horizontal axes are whatever the odometry
-happened to choose when the session started, which depends on where the wearer was facing.
-So `world_x` points a different way in every recording. Watch a clip where the arm sweeps
-left and right, then look at the graph beside it: the line climbs an axis labelled y.
+chose when the session started, which depends on where the wearer was facing. So `world_x`
+points a different way in every recording.
 
-`tools/view_frame.py` turns the room about the vertical until the axes face the way the
-wearer was facing when the window opened, writing `object_<name>_view.csv`.
+`tools/view_frame.py` works out the turn about the vertical that points those axes the way
+the wearer was facing, giving x across the body to their right, y away from them and z
+against gravity. Every figure and every video in this project is drawn in those axes.
+Running the tool prints a table and writes nothing.
 
-| Column | Meaning |
-| --- | --- |
-| `frame`, `time_s` | Which frame it is and when it happened |
-| `x_cm` | Across the body to the wearer's right, the direction an arm sweeps in |
-| `y_cm` | Away from the wearer, towards whatever they are working on |
-| `z_cm` | Against gravity |
-| `turned_deg` | How far the object has turned, which this rotation leaves alone |
-| `axis_x`, `axis_y`, `axis_z` | The axis it turned about, in these same directions |
-
-All three positions are measured from the object's place in the window's first frame. The
-two horizontal axes move and they move by a turn about the vertical, so every distance and
-every angle is identical to the trajectory file. The axes simply acquire names.
+Only the two horizontal axes move and they move by a turn about the vertical, so every
+distance and every angle is identical to the trajectory file.
 
 For eg. the three takes of the grip task are one spoon carried across a table three times.
-In room coordinates their travel lands on whichever axis the odometry picked. Here all
-three put it on `x_cm`, at 31.4, 32.0 and 31.3 cm.
+In room coordinates their travel lands on whichever axis the odometry picked. In these axes
+all three put it across the body, at 31.2, 28.9 and 32.7 cm.
+
+The odometry needs about a second before it calls a pose good and four of our windows open
+before that, for eg. `grip_01` opens at 0.42 s while its first good pose lands at 1.12 s.
+Those four take the facing from the earliest good pose and the tool prints how far it
+reached. The wearer is standing at a table in that opening second, turning 0.0 to 8.6
+degrees in the first half second and 0.5 to 12.0 degrees in the first whole one, so the
+longest reach costs about ten degrees of yaw.
 
 ## The point clouds
 
@@ -120,12 +117,23 @@ reference.
 
 | Column | Meaning |
 | --- | --- |
-| `frame`, `time_s` | Which frame it is and when it happened |
-| `turned_deg` | How far the object has turned since the first frame |
+| `frame` | Which frame of the tracked window this is, counting from its first frame |
+| `time_s` | Seconds from the first colour frame of the recording |
+| `since_touch_s` | Seconds since your hand closed on the object, so it starts at zero |
+| `turned_deg` | How far the object has turned since your hand closed on it |
 | `axis_x`, `axis_y`, `axis_z` | The axis it turned about, as a unit vector |
-| `grip_wander_cm` | How far the object drifts inside the hand across the window |
+| `grip_wander_cm` | How far the object drifts inside the hand while it is held |
 | `m00` … `m23` | The top three rows of T, read across. The fourth row is always 0 0 0 1 |
-| `room_m00` … `room_m23` | The same pose written in the room, keeping the starting attitude |
+| `room_m00` … `room_m23` | The same pose written in the room, keeping which way the object faced at the start |
+
+**This file holds the held stretch only.** The first row is the frame your hand closed on
+the object and the last row is the frame you let go. The window the pipeline tracked is
+wider than that on purpose, because the tracker needs a run up before the touch. Those
+extra frames are left out here. Their positions are still in the trajectory file.
+
+So `frame` does not start at zero. It starts at whichever frame of the window the touch
+landed on, which keeps it meaning the same thing as `frame` in the trajectory file beside
+it. That is what lets the two be joined.
 
 ### The two halves come from different places
 
@@ -142,10 +150,76 @@ The second half is the assumption the whole pose rests on and
 `tools/check_pose_against_hot3d.py` is what tests it. A gripped object turns as far as the
 wrist to a median of 0.26 degrees. `docs/how-it-works.md` step 7 explains why that holds.
 
+### Where the pose sits
+
+The pose sits at the object's place, with the object's own position and the hand's
+orientation. The glasses report the wrist and they never report which way a spoon faces,
+so while the grip holds we treat the object as rigidly attached to the wrist.
+
+| Part of the pose | Where it comes from | How far it is from the hand |
+| --- | --- | --- |
+| Position | The object's own 3D points | 9.3 to 23.9 cm from the wrist, depending on the object |
+| Orientation | The wrist, from the hand tracker | It is the hand's, carried to the object |
+
+Every pose here is therefore the object's pose up to one fixed offset between the hand's
+axes and the object's own. Nothing in a video can measure that offset. It stays the same
+for as long as the object is held, so it changes none of the turning and none of the path.
+
+### Which way the hand's own axes point
+
+The hand tracker gives the wrist as a full pose. What its three axes mean on a real hand is
+not written down anywhere, so we measured it, by putting all 21 landmarks into the wrist's
+own frame across 135 samples from two recordings.
+
+| Where it sits in the wrist's frame | x | y | z |
+| --- | --- | --- | --- |
+| The five fingertips | −10.3 to −7.5 cm | −5.8 to −4.8 | −1.5 to +2.6 |
+| The knuckles | −11.1 to −8.7 cm | −3.5 to −2.9 | −3.1 to +1.7 |
+| The palm | −7.3 cm | −1.7 | +0.4 |
+| The wrist itself | 0 | 0 | 0 |
+
+So **−x runs along the hand towards the fingers**, with every fingertip 7 to 11 cm out that
+way. **−y is the way the palm faces**, which is why the tips sit about 2 cm further along
+−y than the knuckles when the fingers curl. **z runs across the hand from the little finger
+to the thumb**, the thumb at +2.6 cm and the little finger at −1.5.
+
+That lets the `room_m` block at the touch be read in words. Here is how each take began.
+
+| Take | The fingers point | The palm faces |
+| --- | --- | --- |
+| scoop_01 | forward, a little left | down |
+| scoop_02 | down, a little left | left |
+| scoop_03 | down and forward | back and left |
+| pour_01 | forward | left |
+| pour_02 | forward | left |
+| pour_03 | forward | left |
+| pick_01 | forward | left |
+| pick_02 | forward | left |
+| pick_03 | forward | down and left |
+| grip_01 | forward and down | left |
+| grip_02 | forward, a little left | down |
+| grip_03b | down and forward | left and forward |
+
+The three pours begin within a few degrees of each other, which is what three takes of one
+action should look like. The three grips begin as much as 140.3 degrees apart.
+
+### Two numbers for the turning
+
+The turn panel prints two numbers. The first is how far the wrist turned since the hand
+closed on the object. The second is how far it turned once the object was actually moving,
+which is the part shaded green.
+
+Both are needed. A demonstration has two parts. You pick the object up, you may hold it
+still for a while, then you carry it. Our takes hold still for anything from 0.1 to 4.0
+seconds and the wrist turns the whole time. So the first number cannot be used to compare
+two takes, because one of them may have four seconds of stirring inside it. The second
+number leaves that out. Three takes of scooping read 117, 160 and 71 by the first number
+and 100, 98 and 97 by the second.
+
 ### Which block to read
 
-The `m` columns are measured from the window's first frame, so row zero is the identity and
-every row answers "how far has it turned since the demonstration began".
+The `m` columns are measured from the moment your hand closed on the object, so the first
+row is the identity and every row answers "how far has it turned since I picked it up".
 
 The `room_m` columns are the same pose written in the room, so they also carry which way the
 object was facing when the window opened.
@@ -153,17 +227,19 @@ object was facing when the window opened.
 **A robot needs the `room_m` block.** Told only that a jug turned 94 degrees, an arm still
 has to be told which way the jug was pointing when the pouring started. The room block is
 also what makes two takes comparable, since both are then written in one shared frame.
-Measured from their own first frames, three takes of scooping begin as much as 114 degrees
-apart while every one of them reads as the identity, which is why the earlier repeatability
-numbers were as loose as they were.
+Three takes of gripping begin as much as 140 degrees apart, which the room block is what
+records.
+
+Anchoring the `m` block on the touch helps with the same problem from the other side. All
+three takes start at the same event in the action.
 
 `tools/object_pose.py --check` verifies the two blocks agree, by measuring the room block
 from its own first frame and confirming it reproduces the relative block.
 
 One consequence follows. The translation in the `m` block is written in the first
 frame's own directions, so its three numbers are something other than the room's x, y and
-z. Its length is the distance travelled, which is why the check above compares lengths. For
-a position in directions a person can name, read `object_<name>_view.csv`.
+z. Its length is the distance travelled, which is why the check above compares lengths. The
+`room_m` block beside it holds the same position in the room's own axes.
 `tools/render_pose.py --formula` draws every one of these columns beside the matrix it came
 from.
 
@@ -172,16 +248,23 @@ from.
 A plot of the turn angle is a plot of one number worked out from the pose. To see the pose
 itself, `tools/animate_pose.py` writes an mp4 with the recording playing on one side and
 three arrows on the other, drawn at the object's place in the room and turning exactly as
-the matrix says. The arrows are the three columns of R, which are the object's own x, y and
-z directions seen from the room.
+the matrix says. The arrows are the three columns of R from the `room_m` block, so they are
+the way the object is actually facing at that instant.
 
-The object's orientation at the start of a window is unknown, since there is no definition
-of what counts as the front of a spoon. The arrows therefore begin lined up with the room's
-own axes. Every turn after that is measured. **The turning is real and the starting
-orientation is a choice.**
+**They do not begin lined up with the room.** On the first frame they show how the hand was
+really holding the object at the moment it closed. An arm has to be told that before a
+turn of 94 degrees means anything.
 
-The videos land in `videos/`, which git ignores. `--still` writes the same thing as one
-picture of six moments into `outputs/`, which git keeps.
+Whose axes are these ? The hand's, carried to the object's place. The glasses report the
+wrist and they never report which way a spoon faces, so while the grip holds we treat the
+object as rigidly attached to the wrist. Every pose in this repository is therefore the
+object's pose up to one fixed offset between the hand's axes and the object's own, which
+nothing in a video can measure. That offset stays the same for as long as the object is
+held, so it changes none of the turning and none of the path.
+
+The videos land in `videos/` and all thirteen are committed, so a fresh clone can watch
+them without the recordings. `--still` writes the same thing as one picture of six moments
+into `outputs/`.
 
 ### Checking the poses are real
 
@@ -189,26 +272,27 @@ picture of six moments into `outputs/`, which git keeps.
 python3 tools/object_pose.py --check
 ```
 
-It reads the committed pose files and tests nine properties on all 3,035 frames: that
+It reads the committed pose files and tests nine properties on all 3,697 frames: that
 `R Rᵀ = I`, that `det R = +1`, that `T(0) = I`, that the angle column matches
 `arccos((tr R − 1)/2)`, that the axis is a unit vector, that `T⁻¹ = [Rᵀ, −Rᵀt]` undoes `T`,
-that `T(a→b) T(b→c) = T(a→c)`, that conjugating a rotation leaves its angle alone and that
+that `T(a→b) T(b→c) = T(a→c)`, that rewriting a rotation in other axes leaves its angle
+alone and that
 the room block reproduces the relative block. Every one holds to the precision the csv
 stores.
 
 The eighth test is the argument the pose rests on. While the object is gripped it sits at
-some fixed offset `X` from the wrist that nobody can measure, so the object's movement is
-`X⁻¹` times the wrist's movement times `X`. Conjugating leaves the trace alone, so it
-leaves the angle alone. The object therefore turns by exactly the same angle as the wrist
+some fixed offset `X` from the wrist that we never measure, so the object's movement is
+`X⁻¹` times the wrist's movement times `X`. Sandwiching a rotation between a turn and
+its reverse leaves the trace alone, so it leaves the angle alone. The object therefore turns by exactly the same angle as the wrist
 whatever `X` happens to be, which is what makes the wrist's rotation worth reporting as the
 object's.
 
 ## How to read the cloud figure
 
 `object_<name>_cloud.png` has four panels. The top row is the object. The bottom row is
-where it went. Keeping those two apart is the whole point, because an earlier version drew
-every frame's points at the position the object held in that frame, which made a smear in
-which the object and the path were both invisible.
+where it went. Keeping those two apart is the whole point. Drawing every frame's points at
+the position the object held in that frame makes a smear in which the object and the path
+are both invisible.
 
 **One frame** is the surface both cameras could see at a single instant. It is thin and it
 shows one side only, because depth comes from matching what the two forward cameras each
@@ -221,7 +305,9 @@ is stereo noise. That halo is where the haze comes from.
 
 **The path from above** and **the height against time** are the trajectory, drawn with no
 surface points at all so the line is the only thing to read. The start is a circle and the
-finish is a cross.
+finish is a cross. The path is in the wearer's axes, so across the page is across the body
+in every recording. Its window is square and both axes carry the same centimetre, so a
+carry that runs one way still looks like a carry that runs one way.
 
 Pooling every frame into the object's own frame gives these sizes.
 
@@ -249,6 +335,7 @@ and they are the measurements and the checks standing behind the deliverables.
 | `grip_from_object.csv` | When the hand touched the object, from the distance | `grip_from_object.py` |
 | `grip_features.csv` | Every hand shape scored, to show that none does better | `grip_features.py` |
 | `object_rotation.csv` | The turn from the object's shape beside the turn from the wrist | `object_rotation.py` |
+| `touch_release.csv` | When each hand closed on its object and when it let go | `touch_release.py` |
 | `repeatability.csv` | Whether three takes agree over the whole window | `repeatability.py` |
 | `repeatability_phase.csv` | The same over the same share of every grip | `repeatability.py --phase` |
 | `repeatability.png` | Those two side by side, three dots per task | `repeatability.py --figure` |
@@ -259,7 +346,15 @@ and they are the measurements and the checks standing behind the deliverables.
 | `outline_shrinks.png` | The tracked outline at the start of a clip beside it later on | `check_tracking.py --zoom` |
 | `outline_story.png` | The spoon outline shrinking, then landing on the bowl | `check_tracking.py --retrack-at` |
 | `se3_formula.png` | Every pose column drawn beside the matrix it came from | `render_pose.py --formula` |
-| `contact_vs_pilot_<name>.csv` | Our contact calls beside Meta's labels, frame by frame | `check_contact_against_pilot.py` |
-| `depth_vs_pilot.csv` | Our stereo depth beside Meta's depth maps, point by point | `check_depth_against_pilot.py` |
 | `wrist_world_frame_summary.csv`, `.png` | The hand measured across all twelve recordings | `notebooks/wrist_world_frame.ipynb` |
 | `wrist_scoop_01_device_vs_room.png` | One hand path drawn in both frames, side by side | `notebooks/wrist_world_frame.ipynb` |
+
+## Checks against outside data
+
+`outputs/` holds our own twelve recordings alone. These two files come from Meta's Pilot
+Dataset, so they live in their own folder.
+
+| File | What is in it | Written by |
+| --- | --- | --- |
+| `contact_vs_pilot_<name>.csv` | Our contact calls beside Meta's labels, frame by frame | `check_contact_against_pilot.py` |
+| `depth_vs_pilot.csv` | Our stereo depth beside Meta's depth maps, point by point | `check_depth_against_pilot.py` |

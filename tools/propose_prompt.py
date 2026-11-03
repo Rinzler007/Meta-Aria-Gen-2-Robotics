@@ -188,7 +188,7 @@ def refine_point(vrs, t_s, px):
 def on_object(label, row, px, t_s=None):
     """Does the proposed pixel land inside the mask the typed coordinate produced ?
 
-    The pipeline caches the masks it propagated through each window, one per frame. The
+    The pipeline caches the masks it carried through each window, one per frame. The
     frame at `t_s` holds the object as the tracker had it at that moment. That mask is
     the closest thing our own recordings have to a correct answer, since a person looked at
     this object and chose it.

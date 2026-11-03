@@ -2,17 +2,13 @@
 
 *Start with [the README](../README.md). For how the pipeline works, read `docs/how-it-works.md`.*
 
-What works, how good it is, what is still open and what we tried that failed.
+What works, how good it is, what is still open and what was measured then set aside.
 
-## What we were asked for
+## The two deliverables
 
-Dasharadhan set the scope and it is narrow on purpose:
-
-> What we need is the trajectory the object goes through while the user moves it around
-> and the point cloud corresponding to the objects.
-
-Two things per recording. Everything runs offline on saved files, so real time performance
-is a question for a later phase.
+The path the object travels through the room while somebody moves it about, plus the point
+cloud of that object. Two files per object. Everything runs offline on saved files, so real
+time performance belongs to a later phase.
 
 ## What works today
 
@@ -29,80 +25,135 @@ is a question for a later phase.
 
 There are twelve recordings, made on 8 October. Four tasks with three takes each: pouring
 from a jug, scooping with a spoon, picking up a tin and gripping a spoon three ways.
-Thirteen objects get tracked, because `scoop_01` carries a second one. Each window runs
-from 87 to 324 frames, covering one demonstration from grasp to release.
+Thirteen objects get tracked, because `scoop_01` carries a second one. Each window now runs
+from 191 to 451 frames, because we watch from the first frame of the recording. Inside that,
+the held stretch that becomes the pose runs from 4.57 to 14.30 seconds.
 
 The pipeline produced both deliverables for every recording while holding on to its object.
 
-## The flaw that review caught and what fixed it
+## How the pose is anchored
 
-**What was wrong.** The pose was stored measured from the window's first frame only. That
-makes the first frame the identity matrix by construction, so every recording claimed to
-start with the object perfectly square to the room. The turning after that was real. The
-orientation it started from was thrown away.
+Every pose file holds two blocks of numbers for each frame.
 
-**Why that matters.** A robot told a jug turned 94 degrees still has to be told which way
-the jug was pointing when the pouring began. Without it, the instruction is unusable. It
-also made two takes of one task impossible to compare, since both were written from their
-own separate starting points while both read as the identity.
-
-**How much was being discarded.** This is measurable, because the room frame data was there
-all along. Here is how far apart the three takes of each task really begin.
-
-| Task | How far apart the three takes actually start |
+| Block | What it answers |
 | --- | --- |
-| Scooping | 113.9 degrees |
-| Picking | 85.3 degrees |
-| Gripping | 70.5 degrees |
-| Pouring | 23.1 degrees |
+| `room_m` | Which way the object was facing, as it stands in the room |
+| `m` | How far it has turned since the hand closed on it |
 
-Every one of those was being written as zero.
+A robot arm needs both. Told only that a jug turned 94 degrees, an arm still has to be told
+which way the jug was pointing when the pouring began. The room block is also what lets two
+takes be compared, since both are written in one shared frame. Here is how far apart the
+three takes of each task begin, measured at the touch from the room block.
 
-**The fix.** `tools/object_pose.py` now writes both. The `room_m` columns are the pose as it
-stands in the room, keeping the starting orientation. The `m` columns are the old relative
-block, which is still the right thing to read for "how far has it turned since". A ninth
-property was added to `tools/object_pose.py --check`, confirming that measuring the room
-block from its own first frame reproduces the relative block, which holds to 1.8e-06 across
-all 3,035 frames.
+| Task | How far apart the three takes start |
+| --- | --- |
+| Gripping | 140.3 degrees |
+| Scooping | 129.9 degrees |
+| Picking | 39.8 degrees |
+| Pouring | 17.8 degrees |
 
-**One thing it explained.** The repeatability numbers below were looser than they should
-have been partly for this reason. Three takes of scooping that begin 113.9 degrees apart,
-every one recorded as the identity, cannot agree about rotation.
+The `m` block is measured from the moment the hand closes on the object. That instant is
+the one with a physical meaning. The only reason the object's rotation can be read off the
+wrist is that gripping locks the two together. Before the touch the wrist says nothing
+about the object. After the release it says nothing again. So `tools/auto_window.py
+--action` opens the window 1.5 s before the hand closed and shuts it 1.5 s after it let go,
+`tools/touch_release.py` finds the touch and the release inside that window and
+`tools/object_pose.py` writes the held stretch.
+
+A ninth property in `tools/object_pose.py --check` confirms that measuring the room block
+from its own first frame reproduces the relative block. It holds to 1.8e-06 across all
+3,697 frames.
+
+## How the touch is found
+
+While you hold something, that thing sits still inside your hand. So we measure where the
+object is from the wrist's point of view and watch how much that reading moves about over
+half a second. Reaching for a jug it swings by 22 to 42 cm. The instant the fingers close
+it drops to between 3 and 16 cm and stays there until the release.
+
+**Why not simply measure how close the hand is.** A spoon reconstructs thinly, so the one
+point of it that is really inside your fingers is usually missing from its cloud. The
+distance never drops low enough to count and the answer comes out quietly wrong.
+
+| Run | What the frames show | What a distance test gives |
+| --- | --- | --- |
+| grip_01 | held from 2.2 s to 13.4 s | 11.22 s to 12.45 s |
+| scoop_01 | held for the whole window | 1.13 s to 2.97 s |
+| grip_03b | held from 3.3 s past 16.5 s | 7.03 s to 15.03 s |
+
+Two guards sit around the lock test. A still hand beside a still object also looks locked,
+so a frame only counts if the hand is within 10 cm or the object moved more than 3 cm over
+that same half second. And `grip_03b` has 1.86 s where the tracker lost the object
+completely, from 11.97 s to 13.83 s, which has to be bridged, because having no measurement
+is a different thing from having one that says the object was put down. We bridge it only
+when the object comes back in the same place inside the hand.
+
+Changing the thresholds by a quarter in either direction leaves all twelve carried objects
+unchanged, so the line is not sitting on a knife edge.
+
+**Checked against the frames themselves.** Seven of the thirteen runs were checked by
+pulling the frames out and looking at the hand.
+
+| Run | Answer | Against the frames |
+| --- | --- | --- |
+| scoop_01 | 0.30 to 14.60 s | right, the spoon is held throughout |
+| scoop_02 | 4.09 to 15.76 s | about 0.4 s early and 0.8 s late |
+| scoop_03 | 6.09 to 13.02 s | the release is right, the touch is 2.3 s late |
+| pour_02 | 2.54 to 11.40 s | right to 0.17 s |
+| grip_01 | 1.69 to 13.42 s | the release is right, the touch is 0.5 s early |
+| grip_02 | 3.09 to 11.16 s | the touch is right, the release is 1 s late |
+| grip_03b | 3.53 to 15.87 s | right at both ends |
+
+So it is honest to about half a second at each end on the spoons, with `scoop_03` the one
+clear miss. On the jugs and the tins it is right to within a couple of frames.
+`tools/animate_pose.py` pulls the drawn line in by a further fifth of a second at each end,
+which is a drawing choice and changes nothing in the data.
+
+**Where the prompt sits.** A prompt carries its own second, `prompt_s`, so it does not have
+to sit on the window's first frame. At the first frame a spoon is often lying in a bowl of
+cereal, where SAM 2 reads it as part of the bowl. The tracker reaches the earlier frames by
+carrying the outline backwards from the prompt, which works: on `grip_02` the outline held from the
+prompt all the way back to the recording's first frame, staying between 4,328 and 6,406
+pixels against the prompt frame's 6,285.
 
 ## How good the numbers are
 
 | | |
 | --- | --- |
-| Frames with a 3D position | 2,909 |
-| Points recovered per object | 63,889 to 555,816 |
-| Position error, measured on a still object | 0.69 cm typical |
+| Frames with a 3D position | 4,826 |
+| Points recovered per object | 128,553 to 1,011,167 |
+| Position error, measured on a still object | 1.47 cm typical |
 | Depth, against Meta's depth ground truth | 3.46 cm median over 53,842 points |
 | Hand movement, room against glasses | 1.41 times, range 1.26 to 1.78 |
-| SE(3) pose, every property verified | 3,035 frames |
+| SE(3) pose, every property verified | 3,697 frames |
 | The wrist rotation assumption, against motion capture | 0.26 degrees median, 1,661 frames |
 | Object model width, on a 25 to 77 cm range of real sizes | 14 to 24 cm, jugs 47 to 52 |
 
-### Where the error bar comes from
+### The source of the error bar
 
 One of the recordings contains a bowl that nobody touches. It should measure zero movement,
 so every centimetre it appears to travel is our error, laid bare.
 
-Through the glasses it appears to travel **13.9 cm**, purely because the wearer's head
-moves. Converting to room coordinates brings that down to **6.1 cm**, with a typical frame
-out by **0.69 cm**. That 0.69 cm is the honest error on every object position in this
-project.
+Through the glasses it appears to travel **33.2 cm**, purely because the wearer's head
+moves. Converting to room coordinates brings that down to **14.9 cm** and to **5.8 cm**
+once the worst frame in twenty at each end is dropped. A typical frame is out by **1.47 cm**.
+That 1.47 cm is the honest error on every object position in this project.
 
-Two things follow. The room conversion removes about 70 per cent of the
-head and stops there. And what is left still follows the head, correlating **+0.85** with
-how far the head has moved. So this error will average away slowly. It will be larger
-in a recording where somebody walks about more.
+The bowl is watched for the whole fifteen seconds of the recording. A longer sit means more
+head movement to survive, so this is the error bar measured under the hardest conditions
+the recordings offer.
+
+Two things follow. The room conversion removes 55 per cent of the head by the plain box
+and 80 per cent once the worst frames are dropped, then it stops there. What is left still
+follows the head, correlating **+0.85** with how far the head has moved. So this error will
+average away slowly. It will be larger in a recording where somebody walks about more.
 
 We checked the obvious explanations. Timing is innocent: the position stream runs at 10 Hz
 while a 750 Hz stream also exists. Swapping them changed nothing measurable. A shifting view
 of the bowl is only part of it: a method that ignores the centre entirely still finds 78
 per cent of the jump. `tools/check_room_frame.py` runs all of this.
 
-## The honest weak spot: three takes of one task disagree
+## Three takes of one task disagree
 
 Seven different measures were tried across the whole window of each run. The spread is how
 far apart the three takes land as a percentage of their own average, so lower is better.
@@ -133,7 +184,7 @@ So the best this project currently has is the box diagonal over a phase aligned 
 42 per cent. That is good enough to tell one task from another and too loose to tell two
 takes of the same task apart.
 
-## Checked against somebody else's labels
+## Checked against outside labels
 
 Meta's Aria Gen 2 Pilot Dataset was recorded on these same glasses in somebody else's
 kitchen. Its labels owe this project nothing, which makes it the only truly independent
@@ -155,7 +206,7 @@ The prompt ceiling sits at 54 per cent because the hand's own centre only lands 
 labelled hand that often. Hand tracking and hand labels disagree, mostly because a hand is
 usually half hidden behind whatever it is holding.
 
-## What is still open, in order
+## What is still open
 
 **1. Telling one object from the object next to it.** `tools/propose_prompt.py` finds the
 right place in almost every window, then picks the wrong object out of that place whenever
@@ -179,7 +230,15 @@ itself. Stopping the comparison where our own area alarm fires takes agreement f
 per cent to 85.4, so the contact rule is sound and the repair belongs upstream in keeping
 the outline on the object.
 
-**4. Cut three takes at the same phase inside the pipeline.** Slicing existing paths after
+**4. One spoon starts its pose 2.3 seconds late.** `scoop_03` is the only run where the new
+touch test is clearly wrong. The frames show the hand on the spoon from about 3.8 seconds
+and it reports 6.09. Everything else lands within about half a second at each end. The
+object sits still inside the hand from the moment the fingers close, so what is failing is
+our measurement of where the spoon is during those first seconds and not the idea itself. A
+spoon lying in a bowl of cereal reconstructs so thinly that its reported position jumps
+around, which breaks the lock.
+
+**5. Cut three takes at the same phase inside the pipeline.** Slicing existing paths after
 the fact proves the idea, as the table above shows. Doing it properly means
 `tools/auto_window.py` choosing the window by phase, which `--phase 21 84` now does, giving
 every one of the twelve a window between 2.6 and 8.6 seconds long. Moving the window moves
@@ -188,10 +247,10 @@ keeps a usable prompt in 9 windows of 12 and the phase aligned start keeps one i
 switching over costs three recordings their prompt. Those three will need one found
 another way first.
 
-## Things we tried that did not work
+## Approaches set aside
 
-These are written down because knowing what has been ruled out is worth as much as knowing
-what works.
+Each of these was built and measured. Knowing what has been ruled out is worth as much as
+knowing what works, so the numbers are here.
 
 ### Reading the rotation off the object's own shape
 
@@ -214,7 +273,7 @@ whatever way is most comfortable and calls the difference a turn.
 
 **The fits look excellent while being wrong.** Before
 any guard was added, the median gap between a frame and the model was 0.09 cm while the
-turn was out by 82 degrees. A thin patch of a smooth surface lines up beautifully in many
+turn was out by 82 degrees. A thin patch of a smooth surface lines up well in many
 positions. A good fit is weak evidence that the fit is the right one.
 
 So the wrist stays, because the surface our stereo recovers is too thin and too noisy to
@@ -256,8 +315,40 @@ which did the same thing more quietly. Only the third version, which stops when 
 stops, gives the 92 and 100 above.
 
 So the idea is unproven. Two things would settle it. One is an anchor on where the object
-was last seen in place of one on where the hand is now. The other is a recording where the
+was last seen, replacing the one on where the hand is now. The other is a recording where the
 object stays labelled after it has been put down.
+
+### Taking the head out of a still object's wobble
+
+The bowl nobody touches still draws a small wiggle. That wiggle follows the head, so the
+obvious repair is to fit the object's reported position against the head's pose and
+subtract whatever the fit explains.
+
+**On the bowl it works.** The typical frame goes from 0.69 cm out to 0.24 cm, so 65 per cent
+of the wobble disappears. Those two numbers and the table below them, were measured on the
+earlier four second windows. The conclusion does not depend on the window length and the
+experiment has not been run again on the full recordings.
+
+**On anything carried it eats the demonstration.**
+
+| Recording | Travel in the room | After the head is fitted out | Change |
+| --- | --- | --- | --- |
+| pick_01 | 60.0 cm | 4.7 cm | −92% |
+| grip_01 | 35.8 cm | 9.7 cm | −73% |
+| pour_02 | 31.7 cm | 13.6 cm | −57% |
+| scoop_01 | 28.7 cm | 12.3 cm | −57% |
+
+The tin really did travel 60 cm across the table. The fit threw away 55 of them.
+
+The cause sits in the method itself. Reaching for something turns
+your head to follow your hand, so the head's movement and the object's movement genuinely
+march together. Least squares cannot tell which of them it is looking at. It attributes
+the object's own travel to the head and removes it.
+
+So this is a dead end for a carried object. What we do instead is honest about being a
+drawing choice: `tools/animate_pose.py` detects an object that never moved and draws it as a
+flat line, while the trajectory csv keeps the real 1.47 cm. That number is the error bar the
+whole project quotes, so it stays in the data.
 
 ### Repairing the jug's position afterwards
 
@@ -267,11 +358,11 @@ and all three are worse.
 
 | What was tried | What happened |
 | --- | --- |
-| A median or trimmed centre in place of the mean | Worse. `pour_03` goes from 2.25 cm to 3.56 |
+| A median or trimmed centre, with the mean dropped | Worse. `pour_03` goes from 2.25 cm to 3.56 |
 | Keeping only points near the front surface | Fixes the size, 43 cm down to 20. The jump rises to 2.63 cm |
 | Matching each frame's surface onto the next | Much worse. It drifts, ending 249 cm out on `scoop_01` |
 
-The depth gate is the interesting one. Cutting to the near face does recover the jug's real
+Cutting to the near face does recover the jug's real
 size, which confirms the stray points really are behind the glass. The jump still rises,
 because what is left is a thin sliver of a transparent surface whose membership changes
 from frame to frame.
@@ -287,7 +378,44 @@ thirteen objects. `pour_03` goes from 44.0 cm to 51.8 over six passes. A blurred
 gives every frame somewhere comfortable to slide to. Each pass blurs it further.
 `tools/object_model_refine.py --passes 6` reproduces it.
 
-## Two things that look like problems and are solved
+## How the pictures are drawn
+
+**One set of axes for every recording.** The room frame's vertical is gravity, which we
+confirmed by watching one device axis hold to it across a whole recording with a spread of
+0.012. The two horizontal axes are whatever the odometry picked when the session started,
+so they point a different way in every recording. `tools/view_frame.py` turns the room
+about the vertical to face the way the wearer was facing when the window opened, giving x
+to the wearer's right, y away from them and z up. Every figure and every video is drawn in
+those axes. The three grip takes are one spoon carried across a table three times and all
+three put that travel on `right`, at 31.2, 28.9 and 32.7 cm. A turn about the vertical
+leaves every distance and every angle alone, checked at 6e-13 degrees.
+
+The pose figures take one extra step to get there. Their own columns are measured from the
+touch, so the axes inside them are the wrist's axes at the instant the hand closed. The
+wrist sits at a different angle in each take. `tools/render_pose.py` undoes the touch
+with the room rotation of the file's first frame, then faces the wearer. All three grip
+takes then show the carry on `across the body`, reaching 29.5, 25.3 and 28.0 cm from the
+touch. `tools/render_object_cloud.py` draws its path panel the same way.
+
+The odometry needs about a second before it calls a pose good and four of our windows open
+before that, for eg. `grip_01` opens at 0.42 s while its first good pose lands at 1.12 s.
+Those four take the facing from the earliest good pose and the tool prints how far it
+reached. The wearer is standing at a table in that opening second, turning 0.0 to 8.6
+degrees in the first half second and 0.5 to 12.0 degrees in the first whole one, so the
+longest reach we use costs about ten degrees of yaw.
+
+**The arrows show which way the object faces.** The three arrows in each video come from the
+`room_m` block, so the first frame shows how the hand was really holding the object when it
+closed. The matrix panel of `object_<name>_pose.png` prints that above the three
+relative matrices.
+
+Whose axes are those arrows ? The hand's, carried to the object's place. The glasses report
+the wrist and they never report which way a spoon faces, so while the grip holds we treat
+the object as rigidly attached to the wrist. Every pose here is the object's pose up to one
+fixed offset between the hand's axes and the object's own, which nothing in a video can
+measure. The offset is constant while the object is held, so it changes none of the turning
+and none of the path. `tools/check_pose_against_hot3d.py` is where that argument is tested
+against somebody else's ground truth.
 
 **Smoothing the line in the videos.** The object's centre jumps 0.55 cm between neighbouring
 frames, because that centre is the middle of whatever patch of surface stereo recovered and
@@ -296,15 +424,41 @@ about 5 per cent of the box the object stayed inside, so `--smooth 9` makes a vi
 easier to watch. It is a drawing choice and the committed columns stay unsmoothed, because
 the underlying error is slow and follows the head, so filtering barely touches it.
 
-**The axes in the graphs had no meaning.** The room frame's vertical is gravity, which we
-confirmed by watching one device axis hold to it across a whole recording with a spread of
-0.012. The two horizontal axes were whatever the odometry picked when the session started,
-so an arm sweeping left and right landed on `world_x` in one recording and `world_y` in the
-next. `tools/view_frame.py` turns the room about the vertical to face the way the wearer
-was facing when the window opened, giving x to the wearer's right, y away from them and z
-up. The three grip takes are one spoon carried across a table three times. All three
-now put that travel on `right`, at 31.4, 32.0 and 31.3 cm. Every measurement is unchanged,
-checked at 6e-13 degrees.
+## Two numbers for the turning
+
+A demonstration has two parts. You pick the object up. You may hold it still for a while.
+Then you carry it somewhere. The wrist turns during both parts.
+
+The holding part is not the same length every time. In `grip_01` the spoon was stirred in
+the bowl for 4.0 seconds before it went anywhere. In `grip_02` it was 0.6 seconds. In
+`grip_03b` it was 2.1 seconds. So one number covering both parts cannot be used to compare
+two takes.
+
+The turn panel of `object_<name>_pose.png` shades the carry in green and prints two
+numbers. The first is how far the wrist turned since the touch. The second is how far it
+turned once the object was actually moving. `tools/repeatability.py` reports the second one
+as `carry_turn_deg` and both tools read the same rows, so they cannot disagree.
+
+| Take | since the touch | while carrying |
+| --- | --- | --- |
+| scoop_01 | 117 degrees | 100 degrees |
+| scoop_02 | 160 degrees | 98 degrees |
+| scoop_03 | 71 degrees | 97 degrees |
+
+How far apart the three takes of a task land, as a share of their own average:
+
+| Task | one number for both parts | the carry number |
+| --- | --- | --- |
+| Scooping | 61 % | 3 % |
+| Pouring | 35 % | 23 % |
+| Picking | 39 % | 30 % |
+| Gripping | 69 % | 67 % |
+
+**What is still open.** Gripping barely improves, because `grip_02` really did turn about
+half as far as the other two takes. The frames show the same action in all three and the
+hand tracker was fully confident on every frame of all three, so this is the hand. The line
+for "actually moving" is set at 5 cm. Moving it between 3 and 10 cm moves the scooping
+spread between 3 and 20 per cent, so 3 per cent is the best case.
 
 ## The gaze interface belongs to the next phase
 
@@ -315,14 +469,10 @@ Two different things get called gaze here and only one of them is ours.
 winning rule, which starts at the middle of the hand and steps towards the point the eyes
 converge on. It reaches 46.3 per cent against 39.6 for the hand alone.
 
-**The gaze driven interface** is the thing where somebody who cannot move looks at an
-object and a robot fetches it. The Week 1 report records how it was put to us:
-
-> This was presented as the phase that follows the initial exploration.
-
-It was asked for. It was also asked for later. A robot arm has to do the fetching, which
-puts it outside this project. The two deliverables are independent of it, so it stays off
-the open list until somebody says the next phase has started.
+**The gaze driven interface** lets somebody who cannot move look at an object so that a
+robot fetches it. A robot arm has to do the fetching, which puts it outside
+this project. The two deliverables are independent of it, so it stays off the open list
+until the next phase starts.
 
 ## What has never been checked
 
@@ -341,7 +491,7 @@ jumps to whatever sits behind it.
 Two things came out of building that check. Meta's depth maps
 store range along the ray and not depth along z, which is written down nowhere we could
 find and shows up as an error growing to 9 cm at the edge of the image. And their camera
-poses disagree with ours by 13 cm over five seconds, because theirs are globally optimised
+poses disagree with ours by 13 cm over five seconds, because theirs are worked out over the whole recording at once
 while ours come from the on-device VIO. The check therefore uses no pose at all and works
 entirely inside the camera frame.
 

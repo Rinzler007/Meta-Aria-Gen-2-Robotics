@@ -21,9 +21,17 @@ every angle and the shape of the path are unchanged. The axes simply acquire nam
     python3 tools/view_frame.py scoop_01        # one of them
     python3 tools/view_frame.py --smooth 9      # also calm the line down, see below
 
+It prints a table and writes nothing. The turn it works out is what every figure and every
+video in this project is drawn in, through `view_rotation` below.
+
 **Does it work ?** The three takes of the grip task are one spoon carried across a table
 three times. In room coordinates their travel lands on whichever axis the odometry chose.
-Here all three put it on `x`, at 31.4, 32.0 and 31.3 cm.
+Here all three put it on `x`, at 31.2, 28.9 and 32.7 cm.
+
+**Who else uses this turn ?** Every picture in the project that shows a direction.
+`tools/render_pose.py` and `tools/render_object_cloud.py` draw their panels in these axes
+and `tools/animate_pose.py` draws the videos in them. A rotation needs one extra step
+before it can come along, which `run_one` explains where it does it.
 
 **About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because the
 object's position is the centre of whatever patch of surface stereo recovered that frame and
@@ -60,7 +68,7 @@ RUNS = REPO / "tools" / "object_runs.csv"
 UP = np.array([0.0, 0.0, 1.0])
 
 
-def view_rotation(recording, t_s):
+def view_rotation(recording, t_s, reach=2.0):
     """The turn about the vertical that points the room's axes the way the wearer faces.
 
     We take the colour camera's own line of sight at the moment the window opens, flatten it
@@ -69,8 +77,20 @@ def view_rotation(recording, t_s):
     would tilt every measurement by however far the head happened to be bowed. Right is then
     forward crossed with up, which is the ordinary way round.
 
-    Returns a 3 by 3 taking a room vector to a view vector. It returns None when the
-    recording has no good pose at that moment.
+    Why `reach` ? Because the odometry needs about a second of walking around before it will
+    call a pose good. Four of our windows now open before that. For eg. `grip_01` opens
+    at 0.42 s while its first good pose lands at 1.12 s. Giving up there would leave the
+    axes unnamed, so we reach forward to the earliest good pose, up to `reach` seconds.
+
+    Is that honest ? The wearer is standing at a table in the opening second and hardly
+    turns. Measured across all twelve recordings the facing moves 0.0 to 8.6 degrees in the
+    first half second and 0.5 to 12.0 degrees in the first whole second, so the furthest
+    reach we actually use costs around ten degrees of yaw. The caller is told how far it
+    had to go so that it can say so on the picture.
+
+    Returns the 3 by 3 taking a room vector to a view vector, beside how many seconds away
+    the pose it used was. Both come back as None and nan when there is no good pose at all
+    within `reach`.
     """
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
     if not vrs:
@@ -95,8 +115,8 @@ def view_rotation(recording, t_s):
             gap = abs(t - t_s)
             best = np.asarray((v.transform_odometry_bodyimu @ v.transform_bodyimu_device)
                               .to_matrix()).reshape(4, 4)
-    if best is None or gap > 0.2:
-        return None
+    if best is None or gap > reach:
+        return None, float("nan")
 
     T = best @ T_device_rgb
     fwd = T[:3, 2] - UP * (T[:3, 2] @ UP)
@@ -104,9 +124,9 @@ def view_rotation(recording, t_s):
     # Looking straight up or straight down leaves nothing to flatten, so there is no honest
     # forward to be had. We say so and leave the axes alone.
     if n < 1e-3:
-        return None
+        return None, float("nan")
     fwd /= n
-    return np.stack([np.cross(fwd, UP), fwd, UP])
+    return np.stack([np.cross(fwd, UP), fwd, UP]), gap
 
 
 def smooth(a, window):
@@ -127,12 +147,17 @@ def smooth(a, window):
 
 
 def run_one(label, row, window):
-    """Write one recording's view aligned trajectory and say what it found."""
+    """Measure one recording's travel along the wearer's own axes.
+
+    Nothing is written to disk. The three numbers that come back are what the table in
+    `main` prints, which is the check that the axes mean what they are called. The tools
+    that draw pictures take the turn from `view_rotation` above and apply it themselves,
+    so a file holding the same path a second time would only be a copy going stale.
+    """
     traj = OUT / f"object_{label}_trajectory.csv"
-    pose = OUT / f"object_{label}_pose.csv"
     if not traj.exists():
         return None
-    R = view_rotation(row["recording"], float(row["start_s"]))
+    R, gap = view_rotation(row["recording"], float(row["start_s"]))
     if R is None:
         return None
 
@@ -144,46 +169,8 @@ def run_one(label, row, window):
     v = (w - w[0]) @ R.T
     v = smooth(v, window)
 
-    # The orientation moves into the same frame by conjugation, which leaves the turn angle
-    # untouched and rewrites the axis it turns about into right, forward and up.
-    rot = {}
-    if pose.exists():
-        pr = list(csv.DictReader(pose.open()))
-        pt = np.array([float(r["time_s"]) for r in pr])
-        for r in rows:
-            j = int(np.argmin(np.abs(pt - float(r["time_s"]))))
-            M = np.array([float(pr[j][f"m{i}{k}"]) for i in range(3) for k in range(3)]
-                         ).reshape(3, 3)
-            rot[r["frame"]] = R @ M @ R.T
-
-    dest = OUT / f"object_{label}_view.csv"
-    fields = ["frame", "time_s", "x_cm", "y_cm", "z_cm", "turned_deg",
-              "axis_x", "axis_y", "axis_z"]
-    with dest.open("w", newline="") as fh:
-        wr = csv.DictWriter(fh, fieldnames=fields)
-        wr.writeheader()
-        for i, r in enumerate(rows):
-            out = {"frame": r["frame"], "time_s": r["time_s"],
-                   "x_cm": f"{v[i][0] * 100:.2f}",
-                   "y_cm": f"{v[i][1] * 100:.2f}",
-                   "z_cm": f"{v[i][2] * 100:.2f}",
-                   "turned_deg": "", "axis_x": "", "axis_y": "", "axis_z": ""}
-            M = rot.get(r["frame"])
-            if M is not None:
-                deg = turn_degrees(M)
-                out["turned_deg"] = f"{deg:.2f}"
-                # The axis is only a direction when there is a turn to have an axis about,
-                # so a frame that has not turned leaves these blank.
-                if deg > 1e-6:
-                    a = np.array([M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1]])
-                    n = np.linalg.norm(a)
-                    if n > 1e-9:
-                        a = a / n
-                        out["axis_x"], out["axis_y"], out["axis_z"] = (
-                            f"{a[0]:.4f}", f"{a[1]:.4f}", f"{a[2]:.4f}")
-            wr.writerow(out)
     rng = np.ptp(v, axis=0) * 100
-    return {"range": rng, "dest": dest, "frames": len(rows)}
+    return {"range": rng, "frames": len(rows), "gap": gap}
 
 
 def main():
@@ -207,12 +194,15 @@ def main():
             continue
         a, b, c = got["range"]
         which = ["right and left", "forward and back", "up and down"][int(np.argmax(got["range"]))]
-        print(f"{label:<16} {a:8.1f}cm {b:10.1f}cm {c:6.1f}cm   {which}")
+        # A window that opens before the odometry is ready borrows the facing from the first
+        # good pose after it. A reader deserves to know when that happened.
+        late = f"   facing taken {got['gap']:.2f} s later" if got["gap"] > 0.05 else ""
+        print(f"{label:<16} {a:8.1f}cm {b:10.1f}cm {c:6.1f}cm   {which}{late}")
         done.append(got)
 
     if not done:
         sys.exit("nothing written")
-    print(f"\nwrote {len(done)} file(s) into outputs/, as object_<name>_view.csv")
+    print(f"\nmeasured {len(done)} recording(s). Nothing is written to disk.")
     if args.smooth:
         print(f"Smoothed over {args.smooth} frames. Quote the unsmoothed columns.")
     print("These axes are the room turned about the vertical to face the way the wearer was")

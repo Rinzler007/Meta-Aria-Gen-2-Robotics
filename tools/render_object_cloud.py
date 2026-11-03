@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the two deliverables for one recording, so each can be read on its own.
 
-The shape of the object and the path it took used to sit in one picture. A hundred and
+The shape of the object and the path it took get a panel each. A hundred and
 twenty copies of a soup tin laid along its path make a smear in which the object and the
 path are both invisible. This draws them apart.
 
@@ -21,6 +21,13 @@ is stereo noise.
 
 **The path from above** and **the height against time** are the trajectory, drawn with no
 surface points at all. The start is a circle and the finish is a cross.
+
+The path is drawn in the wearer's own axes, so x runs across the body and y runs away from
+them in every recording. The odometry picks its horizontal directions from wherever the
+session began, which made the same carry across a table point a different way in each
+picture and left three takes of one task impossible to compare. `tools/view_frame.py`
+works the turn out. It is a turn about the vertical, so every distance and the height are
+exactly what they were.
 
 It needs `tools/object_pose.py` and `tools/object_model.py` to have run, since the object's
 own frame is what the pose defines.
@@ -56,6 +63,20 @@ FLAT = [i for i in range(3) if i != UP]
 AXIS = "xyz"
 
 
+def window_of(label):
+    """The recording a label was cut from and the second its window opened.
+
+    The view frame is built from where the wearer was facing at that second, so these are
+    the two facts we have to carry over from tools/object_runs.csv. One recording can hold
+    two objects, for eg. the spoon being carried and the bowl it is carried to, which is
+    why the label and not the recording is what we match on.
+    """
+    for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
+        if (r.get("label") or r["recording"]) == label:
+            return r["recording"], float(r["start_s"])
+    return None, None
+
+
 def frame_to_show(clouds, keys):
     """Which single frame to draw as the example of what one frame gives you.
 
@@ -88,11 +109,27 @@ def render(label, dest, row=False):
     path = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                      for r in rows])
 
+    # Face the wearer, so that two takes of one task can be laid side by side. Imported here
+    # and not at the top, because view_frame loads the Aria libraries and we only want that
+    # cost when there is a path to turn.
+    from view_frame import view_rotation
+    recording, start_s = window_of(label)
+    V, _gap = (view_rotation(recording, start_s) if recording else (None, None))
+    if V is not None:
+        path = path @ V.T
+        # The single frame of surface is in room coordinates too, so it comes along. The
+        # pooled model does not, since that one already lives in the object's own frame.
+        names = ("across the body", "away from the body", "up")
+    else:
+        names = ("x", "y", "z")
+
     # Everything is drawn in centimetres about its own middle. The room frame's origin sits
     # wherever the recording happened to start, so raw coordinates run to metres and tell a
     # reader nothing. Taking the middle out leaves the shape and the distance travelled,
     # which are the two things worth reading off a picture.
     one = (z[best_key] - z[best_key].mean(axis=0)) * 100
+    if V is not None:
+        one = one @ V.T
     obj = (model - np.median(model, axis=0)) * 100
     way = (path - path[0]) * 100
 
@@ -109,8 +146,8 @@ def render(label, dest, row=False):
     ax.scatter(one[:, FLAT[0]], one[:, UP], s=3, color="#36454F", alpha=0.55)
     ax.set_aspect("equal")
     ax.set_title(f"one frame\n{best_n:,} points, the side the cameras saw", fontsize=11)
-    ax.set_xlabel(f"{AXIS[FLAT[0]]} (cm)")
-    ax.set_ylabel(f"{AXIS[UP]}, height (cm)")
+    ax.set_xlabel(f"{names[FLAT[0]]} (cm)")
+    ax.set_ylabel("height (cm)")
     ax.grid(alpha=0.25)
 
     # --- the object ------------------------------------------------------------------
@@ -148,11 +185,20 @@ def render(label, dest, row=False):
     ax.plot(way[0, FLAT[0]], way[0, FLAT[1]], "o", ms=11, mfc="none", mec="black", mew=2)
     ax.plot(way[-1, FLAT[0]], way[-1, FLAT[1]], "X", ms=12, color="black")
     ax.set_aspect("equal")
+    # A square window around the path, wide enough for whichever direction it ran furthest
+    # in. The two axes keep the same centimetre, so the shape of the path is still true.
+    # Without this a carry that goes thirty centimetres one way and five the other is drawn
+    # as a thin strip across the bottom of its own panel, which is exactly what a carry
+    # across a table looks like once the axes are named after the wearer.
+    mid = (way[:, FLAT].max(axis=0) + way[:, FLAT].min(axis=0)) / 2
+    half = float(np.ptp(way[:, FLAT], axis=0).max()) / 2 * 1.15 + 1.0
+    ax.set_xlim(mid[0] - half, mid[0] + half)
+    ax.set_ylim(mid[1] - half, mid[1] + half)
     travelled = float(np.linalg.norm(way[-1] - way[0]))
     ax.set_title(f"the path from above\nfinished {travelled:.0f} cm from where it started",
                  fontsize=11)
-    ax.set_xlabel(f"{AXIS[FLAT[0]]} (cm)")
-    ax.set_ylabel(f"{AXIS[FLAT[1]]} (cm)")
+    ax.set_xlabel(f"{names[FLAT[0]]} (cm)")
+    ax.set_ylabel(f"{names[FLAT[1]]} (cm)")
     ax.grid(alpha=0.25)
 
     # --- the height against time -------------------------------------------------------
@@ -161,7 +207,7 @@ def render(label, dest, row=False):
     rise = float(way[:, UP].max() - way[:, UP].min())
     ax.set_title(f"the height against time\nrose and fell {rise:.0f} cm", fontsize=11)
     ax.set_xlabel("seconds from the start of the window")
-    ax.set_ylabel(f"{AXIS[UP]}, height (cm)")
+    ax.set_ylabel("height (cm)")
     ax.grid(alpha=0.25)
 
     cb = fig.colorbar(sc, ax=axes[2], fraction=0.045, pad=0.02)
