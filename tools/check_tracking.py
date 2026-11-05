@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Draw frames from a pipeline run with the tracked outline over them.
+"""Draw frames from a run with the tracked outline on top of them.
 
-The pipeline checks the outline for drift on area alone. Area catches the two loud
-failures, an outline collapsing to nothing and an outline swallowing the table. The quiet
-one gets past it: an outline that slides off a spoon onto a bowl of similar size keeps its
-area while tracking the wrong thing. SAM's own confidence stays at 1.00 throughout.
+The pipeline watches the outline's area for drift. Area catches the two loud failures, an
+outline collapsing to nothing and an outline swallowing the table. The quiet failure gets
+past it. An outline that slides off a spoon onto a bowl of similar size keeps its area
+while tracking the wrong thing. The tracker's own confidence stays perfect throughout.
 
 Looking at the frames is the only check for that, so this makes looking cost one command.
 
     python3 tools/check_tracking.py pour_01
     python3 tools/check_tracking.py pour_01 --frames 0 30 60 119
-    python3 tools/check_tracking.py grip_02 --frames 0 60 --zoom --out outputs/outline_shrinks.png
+    python3 tools/check_tracking.py grip_02 --frames 0 60 --zoom
 
 `--zoom` crops each panel around the outline and puts two side by side, which is the shape
-a slide wants. The default sheet is for working.
+a slide wants.
 
 It reads the cached outlines and the exported frames, so it needs a run that has already
-happened. It recomputes nothing.
+happened. It works nothing out for itself.
 """
 
 import argparse

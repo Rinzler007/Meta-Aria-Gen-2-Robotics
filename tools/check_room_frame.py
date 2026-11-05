@@ -12,14 +12,12 @@ bowl in `scoop_01` is never touched, so every centimetre it appears to move is e
     python3 tools/check_room_frame.py --label scoop_01_bowl
     python3 tools/check_room_frame.py --figure
 
-**The conversion works and it stops short of complete.** Seen from the glasses the bowl
-wanders 2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to
-0.85 cm and 6.1 cm. The typical frame is out by 0.69 cm, which is the error bar this
-project quotes on every object position.
+**The conversion works and it stops short of finishing the job.** Seen from the glasses
+the bowl wanders 2.82 cm on average and fills a 13.9 cm box. In room coordinates that
+falls to 0.85 cm and 6.1 cm.
 
-What is left is a real position error. It is no trick of the averaging and it still
-follows the head. `docs/status.md` has the full account, including the two explanations
-that were tested and ruled out.
+What is left is a real error in the position. It is no trick of the averaging and it still
+follows the head. `docs/status.md` has the full account.
 """
 
 import argparse
@@ -48,9 +46,9 @@ def correlation(a, b):
 def draw(label, dev, room, typical, box):
     """The bowl's path from above, seen from the glasses and seen from the room.
 
-    Why this picture ? The bowl is never touched, so both panels should be a single dot.
-    Drawing them on the same scale is the quickest way to show how much of the wander the
-    conversion takes out and how much of it is still there.
+    The bowl is never touched, so both panels should be a single dot. Drawing them at the
+    same scale is the quickest way to show how much of the wander the conversion takes out
+    and how much is still there.
     """
     import matplotlib
     matplotlib.use("Agg")

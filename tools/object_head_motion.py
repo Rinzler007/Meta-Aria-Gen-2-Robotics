@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Measure how far the glasses themselves moved during each pipeline window.
+"""Measure how far the glasses themselves moved during each window.
 
-Any object figure measured against the glasses has to be read alongside this. The hand and
-the head belong to the same person, so the head follows the hand and the difference between
-them stays small. An object on a table owes the head nothing, so turning your head while
-the object sits still makes the glasses record a large movement for a stationary object.
-Converting to room coordinates then shrinks that movement, where on the wrist the same
-conversion grows it.
+Any measurement taken from the glasses has to be read beside this. Your hand and your head
+belong to the same person, so the head follows the hand and the gap between them stays
+small. An object on a table owes your head nothing, so turning your head makes the glasses
+record a large movement for an object that never moved.
 
-That is why the object's room-to-glasses ratio moves about while the wrist's holds steady.
-Head travel per window is what explains the difference.
+That is why converting into room coordinates shrinks the object's apparent movement while
+growing the wrist's. How far the head went is what explains the difference.
 
     python3 tools/object_head_motion.py
 
-It needs the recordings, so it does not run on a fresh clone. Its output is committed and
+It needs the recordings, so it does not run on a fresh copy. Its output is committed and
 `tools/object_summary.py` picks it up when it is there.
 """
 
@@ -38,9 +36,9 @@ RECORDINGS = REPO / "recordings"
 def vrs_for(name):
     """Which recording a result came from.
 
-    Output names mostly match their recording. One recording can hold a second object
-    though, named for eg. scoop_01_bowl, so when the full name finds nothing we drop the
-    trailing part and look again.
+    Output names usually match their recording. One recording can hold a second object,
+    such as scoop_01_bowl, so when the full name finds nothing we drop the last part and
+    look again.
     """
     hits = sorted(RECORDINGS.glob(f"{name}_*.vrs"))
     if not hits and "_" in name:

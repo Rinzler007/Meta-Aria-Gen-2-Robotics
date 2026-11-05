@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Export the colour camera of a recording to a shareable mp4.
+"""Export the colour camera of a recording to an mp4 anybody can play.
 
-The `.vrs` files are gigabytes and nobody outside the project can open them, so this makes
-something that plays anywhere and can go on a Drive link in the reports and the slides.
+The `.vrs` files are gigabytes and nothing outside this project can open them.
 
-    python3 tools/export_video.py                       # every October recording
+    python3 tools/export_video.py                       # every recording
     python3 tools/export_video.py scoop_01 pour_02      # named ones
-    python3 tools/export_video.py --full-res scoop_01   # no downscaling
+    python3 tools/export_video.py --full-res scoop_01   # no shrinking
 
-Files land in `videos/`, which `.gitignore` excludes, since they are derived from the
-recordings and would otherwise put hundreds of megabytes into git.
+Files land in `videos/`.
 
-Every frame carries its timestamp in the corner. Every result in
-this repository is quoted against a time within a recording, for eg. the carry in
-`scoop_01` running from 7.2 to 7.8 s, so a video without a clock cannot be checked against
-any of it.
+Every frame carries its time in the corner. Every result in this repository is quoted
+against a time inside a recording, so a video without a clock on it cannot be checked
+against any of them.
 """
 
 import argparse

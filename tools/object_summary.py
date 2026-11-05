@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Collect every pipeline run into one table and one figure.
+"""Collect every run into one table and one figure.
 
-The pipeline writes four files per recording and prints its numbers as it goes, which is
-fine for one recording and useless for twelve. This reads the trajectories back off disk
-and puts them side by side, so a claim about the object results is a claim about all of
-them. Whichever one ran last has no special standing.
+The pipeline prints its numbers as it goes, which is fine for one recording and useless
+for twelve. This reads the trajectories back off disk and puts them side by side, so a
+claim about the results is a claim about all of them.
 
     python3 tools/object_summary.py
 
-It needs only the committed `outputs/object_*_trajectory.csv` files, so it runs on a fresh
-clone with no recordings at all.
+It needs only the committed trajectory files, so it runs on a fresh copy with no
+recordings at all.
 """
 
 import csv

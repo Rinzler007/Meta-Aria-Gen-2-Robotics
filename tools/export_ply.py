@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """Rebuild the PLY point clouds from the committed npz files.
 
-These stay out of git on purpose. The npz already holds every point, kept frame by frame
-and the PLY is the same points with the frames concatenated into one list. Carrying both
-would store the same 66 MB twice. Every re-run rewrites them, so git would keep a fresh
-full copy of both each time.
+The PLY files stay out of git on purpose. The npz already holds every point, kept frame by
+frame. The PLY is those same points with the frames poured into one list, so carrying both
+would store the same 66 MB twice over.
 
-The PNG renders are committed, because they are a tenth of the size and they open on GitHub
-without downloading anything. A PLY has to be downloaded and opened in CloudCompare or
-MeshLab either way, so a command that takes a second costs nothing.
+A PLY has to be downloaded and opened in CloudCompare or MeshLab either way, so a command
+that takes a second costs nothing.
 
     python3 tools/export_ply.py
     python3 tools/export_ply.py scoop_01 pour_02
 
-It runs on a fresh clone with no recordings, because the npz files are committed.
+It runs on a fresh copy with no recordings, because the npz files are committed.
 """
 
 import argparse

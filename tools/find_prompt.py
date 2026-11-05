@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Search a recording for usable click points and rank them on a contact sheet.
+"""Search a recording for usable click points and lay them out on one sheet.
 
-The pipeline needs one click on the object. Choosing it by eye is slow, because the
-object is only briefly a distinct thing. A spoon's scoop spends most of a recording buried
-in cereal with a thin handle showing, which SAM reads as part of the bowl or part of the
-arm.
+The pipeline needs one click on the object. Choosing it by eye is slow, because the object
+is only briefly a thing of its own. A spoon spends most of a recording buried in cereal
+with a thin handle showing, which reads as part of the bowl or part of the arm.
 
-This does the searching with compute. It samples moments when the acting hand is moving,
-samples points around the hand in each one, runs SAM on every combination and ranks what
-comes back. You look at one contact sheet and pick.
+This does the searching by brute force. It picks moments when the working hand is moving,
+tries points around the hand in each one, then lays out what comes back. You look at one
+sheet and choose.
 
     python3 tools/find_prompt.py scoop_03
     python3 tools/find_prompt.py pour_01 --from 2 --to 20 --expect 8000 40000
 
-**A panel here is a candidate.** This runs SAM on a single frame while the pipeline runs
-SAM 2 across the video, carrying a memory between frames. The two can choose different
-objects from the same point. A click giving a clean spoon sized outline here can give the
-whole bowl once the video tracker has it. Run the pipeline, then check the frames with
-`tools/check_tracking.py` before believing anything.
+**Every panel is only a candidate.** This matches on a single frame while the pipeline
+tracks across the whole video. The two can pick different objects from the same point.
+A click that gives a clean spoon here can give the whole bowl once the video tracker has
+it. Run the pipeline, then check the frames with `tools/check_tracking.py`.
 """
 
 import argparse
@@ -57,21 +55,19 @@ def acting_hand(provider):
 
 
 def moving_moments(provider, side, t_from, t_to, n, hold=0.4):
-    """Times where the hand has been moving steadily, which is where carrying happens.
+    """Moments where the hand has been moving steadily, which is where carrying happens.
 
-    Why speed at all ? An object resting in a bowl gives nothing to click that a later
+    **Why speed at all ?** An object sitting in a bowl gives nothing to click that a later
     frame would not give better. The moment it is clear of everything else is the moment
     it is being carried.
 
-    Why sustained speed ? Peak speed would be the obvious choice. The tracker is given one frame
-    and has to recognise the object in the next. Starting at the instant a movement begins
-    means the object is about to be lifted, turned and reloaded, so what the tracker sees
-    next looks nothing like what it was given. That is exactly how the first attempt at
-    scoop_03 failed: a clean 6,269 pixel mask on a spoon lying in a bowl, which the
-    tracker then lost within fifty frames as the spoon was picked up.
+    **Why steady speed and not the fastest moment ?** The tracker is given one frame and
+    has to recognise the object in the next. The instant a movement begins, the object is
+    about to be lifted and turned, so the next frame looks nothing like what the tracker
+    was given. That is exactly how the first attempt at scoop_03 failed.
 
-    So each moment is scored by the slowest the hand gets across a window around it. A
-    moment in the middle of a carry scores well. A moment at the start of one does not.
+    So each moment is scored by the slowest the hand gets around it. A moment in the
+    middle of a carry scores well. A moment at the start of one does not.
     """
     hid = provider.get_stream_id_from_label("handtracking")
     rgb = provider.get_stream_id_from_label("camera-rgb")

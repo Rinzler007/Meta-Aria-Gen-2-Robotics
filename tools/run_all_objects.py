@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""Run the object pipeline over every recording listed in tools/object_runs.csv.
+"""Run the pipeline over every recording listed in tools/object_runs.csv.
 
 The notebook is the place to read the pipeline and to work on one recording, because each
-step's output sits next to the code that produced it. It is a poor place to produce twelve
-results, since you would edit the same three lines twelve times and the notebook would end
-up holding whichever recording ran last.
+step's output sits next to the code that made it. It is a poor place to produce twelve
+results. You would edit the same three lines twelve times and the notebook would end up
+holding whichever recording ran last.
 
-So the choices live in a file. Each row of `tools/object_runs.csv` names a recording, the
-second it starts from and the pixel to click on, which are the only three things that
-differ between runs.
+So the choices live in a file instead. Each row of `tools/object_runs.csv` names a
+recording, the second it starts from and the pixel to click on. Those are the only three
+things that differ between runs.
 
     python3 tools/run_all_objects.py              # everything in the file
     python3 tools/run_all_objects.py pour_02      # just these
-
-`--runs` takes a different list, which is how somebody else's recording is driven without
-putting their sequence among our twelve. Pair it with `--notebook` to execute a scratch
-copy, so their outputs stay out of the committed notebook.
 
 Outlines are cached per recording and window, so a first run takes about a quarter of an
 hour and a second about three minutes.
@@ -52,11 +48,10 @@ def configure(nb, recording, label, start_s, px, py, duration, prompt_s):
         if c["cell_type"] != "code":
             continue
         s = "".join(c["source"])
-        # We want the one cell that assigns all of these, so a mention of RECORDING or
+        # We want the one cell that sets all of these, so that a mention of RECORDING or
         # START_S anywhere else in the notebook cannot be edited by accident. Matching on
-        # the name alone is not safe, because the drift check
-        # cell prints START_S and names RECORDING in a hint. Once PROMPT_I arrived it
-        # mentioned a PROMPT too, so it matched all three and the guard below fired.
+        # a single name is not safe, because other cells print these names in their own
+        # messages.
         if not all(re.search(p, s) for p in (r'RECORDING\s*=\s*"', r"START_S\s*=\s*[0-9.]",
                                              r"PROMPT\s*=\s*\[")):
             continue
