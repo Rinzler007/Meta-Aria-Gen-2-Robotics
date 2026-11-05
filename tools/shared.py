@@ -59,16 +59,6 @@ def width_cm(pts):
     return float(np.linalg.norm(hi - lo) * 100)
 
 
-def load_masks(path, H, W):
-    """The cached outlines for one window, unpacked back into one boolean image per frame.
-
-    They are stored as packed bits, since a full resolution mask per frame would otherwise
-    run to hundreds of megabytes for a single recording.
-    """
-    z = np.load(path)
-    return [np.unpackbits(z[k])[: H * W].reshape(H, W).astype(bool) for k in sorted(z.files)]
-
-
 def our_labels():
     """The labels this project's own recordings produce, read from tools/object_runs.csv.
 
@@ -80,19 +70,6 @@ def our_labels():
     """
     runs = REPO / "tools" / "object_runs.csv"
     return {r.get("label") or r["recording"] for r in csv.DictReader(runs.open())}
-
-
-def decode_mask(entry):
-    """One of Meta's labelled masks, turned from run length encoding back into pixels.
-
-    `pycocotools` is imported here and not at the top, because only the tools that read
-    their Pilot Dataset need it and a missing install should stop those alone.
-    """
-    from pycocotools import mask as cocomask
-    seg = dict(entry["segmentation"])
-    if isinstance(seg["counts"], str):
-        seg["counts"] = seg["counts"].encode()
-    return cocomask.decode(seg)
 
 
 # How far the object has to leave the spot it was picked up from before we call it a carry.
