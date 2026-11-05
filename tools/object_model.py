@@ -13,9 +13,9 @@ falls away. Pooled there they describe one object seen from many angles.
     python3 tools/object_model.py
     python3 tools/object_model.py pour_01
 
-A spoon comes out 12 to 20 cm across, a soup tin 14 to 16, the red bowl 24 and a jug 45 to
-52, from stacks that ran 25 to 93 cm. So for a carried object most of what the stack held
-was the journey.
+A spoon comes out 14 to 21 cm across, a soup tin 14 to 16 and a jug 47 to 52, from stacks
+that ran 37 to 79 cm. So for a carried object most of what the stack held was the journey.
+The red bowl barely shrinks, because it never moved, so its stack was already the object.
 
 The jugs are the weak case, because a jug turns most while being carried and is therefore
 most exposed to a rough rotation.
