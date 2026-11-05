@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Pose of the object in the room, frame by frame, as a 4 by 4 matrix.
+"""Where the object is and which way it is turned, one 4 by 4 matrix per frame.
 
-A position says where a thing is. A pose says where it is and which way it is turned. For
-pouring, the turning is the task, since a jug carried flat and a jug tipped out trace the
-same path.
+A position says where a thing is. A pose says where it is and which way it is turned.
+Pouring needs the turning, because a jug carried flat and a jug tipped out take the same
+path through the room.
 
-    T = [ R  t ]      R is a 3 by 3 rotation, which way the object is turned
-        [ 0  1 ]      t is a 3 by 1 position, where the object is
+    T = [ R  t ]      R is 3 by 3 and says which way it is turned
+        [ 0  1 ]      t is 3 by 1 and says where it is
 
-The position is the object's own, measured from its 3D points. The rotation is the wrist's,
-because the glasses stay silent about which way an object faces.
+The position comes from the object's own 3D points. The rotation comes from the wrist,
+because the glasses never say which way an object is facing.
 
     python3 tools/object_pose.py
     python3 tools/object_pose.py pour_01 pour_02
-    python3 tools/object_pose.py --check     # proves these are rigid body transforms
+    python3 tools/object_pose.py --check     # proves these are real rigid body transforms
 
-It writes `outputs/object_<recording>_pose.csv` and needs the recordings, since the wrist
-poses live in them.
+It writes `outputs/object_<name>_pose.csv`. It needs the recordings, because the wrist
+poses live inside them.
 
-Every column is described in `docs/deliverables.md`. Why the wrist's rotation is the
-object's, plus why the two blocks of columns both exist, is in `docs/how-it-works.md`.
+Every column is listed in `docs/deliverables.md`.
 """
 
 import argparse
@@ -33,8 +32,7 @@ import numpy as np
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus, TrackingQuality
 from shared import turn_degrees
-# One copy of the span measure, shared with tools/touch_release.py so the two tools can never
-# disagree about which objects were carried and which ones sat still.
+# Borrowed so this tool and tools/touch_release.py always agree about which objects moved.
 from grip_from_object import travel_span
 
 REPO = Path(__file__).resolve().parent.parent
@@ -43,21 +41,20 @@ OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# The window length used when a row of tools/object_runs.csv does not carry one. Every row
-# does carry one today, so this is the fallback for a hand written row.
+# How long a window lasts when the run table does not say. Every row says today, so this
+# only catches a row typed by hand.
 WINDOW_S = 4.0
 
-# Below this much movement in the room an object counts as resting. A stationary object
-# measured 6.1 cm across its box here, carried ones 15 cm and more, so the line has room on
-# both sides. Twelve recordings are where it comes from. Nothing derives it, so treat it as
-# a rule of thumb and look at the number beside it.
+# Move less than this in the room and the object counts as sitting still. Our still object
+# moved 6.1 cm and our carried ones moved 15 cm and more, so the line sits in open ground
+# between them. It is a rule of thumb from twelve recordings.
 STATIC_CM = 10.0
 
 
 def turn_axis(R):
     """The axis a rotation turns about, as a unit vector."""
-    # The skew symmetric part of a rotation carries its axis. Near zero rotation the axis
-    # is meaningless, so we say so. Returning noise would look like an answer.
+    # A tiny turn has no real axis. We return nothing, because noise here would look
+    # like an answer.
     v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
     n = np.linalg.norm(v)
     return v / n if n > 1e-9 else np.array([np.nan, np.nan, np.nan])
@@ -74,8 +71,7 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
     vt, vM = [], []
     for i in range(p.get_num_data(vid)):
         v = p.get_vio_data_by_index(vid, i)
-        # Both quality flags, the same test the rest of the pipeline applies, because one
-        # bad pose would swing the object across the room with nothing to catch it.
+        # Both quality flags. One bad head pose would throw the object across the room.
         if v.status != VioStatus.VALID or v.pose_quality != TrackingQuality.GOOD:
             continue
         vt.append((v.capture_timestamp_ns - first) / 1e9)
@@ -96,8 +92,8 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
         if not (t_from <= t <= t_to):
             continue
         Td = np.asarray(h.transform_device_wrist.to_matrix()).reshape(4, 4)
-        # Hand samples run at 30 Hz and poses at 10, so each hand sample takes the pose
-        # nearest it in time. Matching by index would drift the two apart.
+        # Hand samples come 30 times a second and head poses 10 times, so each hand sample
+        # takes the head pose closest to it in time.
         ts.append(t)
         poses.append(vM[int(np.argmin(np.abs(vt - t)))] @ Td)
     return ts, poses
@@ -105,11 +101,10 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
 
 
 def check(labels):
-    """Verify that what we wrote is really SE(3), using the files we wrote.
+    """Check that what we wrote really is a rigid body transform.
 
-    Everything here is a property a rigid body transform has to have. The point of running
-    them against the committed pose files is that none of it is asserted. If the pipeline
-    produced something that was not a rotation, these numbers would say so.
+    Each test below is something a real rotation has to do. They run on the files we
+    actually wrote, so nothing here is taken on trust. A broken pose would show up.
     """
     print("A rigid body transform is written as a 4 by 4 matrix")
     print()
@@ -146,9 +141,9 @@ def check(labels):
                          [row[f"axis_{a}"] for a in "xyz"]))
         frames += len(mats)
 
-        # The two blocks have to describe one pose. Take the room block and measure it
-        # from its own first frame. What comes out must be the relative block, to the
-        # last decimal the file stores. This is what stops the two drifting apart silently.
+        # Both sets of columns describe the same pose. Measure the room set from its own
+        # first frame and you should get the other set back. This stops the two drifting
+        # apart without anybody noticing.
         if "room_m00" in rows[0]:
             def four(row, pre):
                 a = np.eye(4)
@@ -163,58 +158,49 @@ def check(labels):
                     worst["room block"],
                     float(np.abs(inv0 @ four(row, "room_m") - want).max()))
 
-        # A fixed transform to sandwich the rotation in. It stands in for the unknown
-        # offset X between
-        # the wrist and the object, which is the thing nobody can measure.
+        # A made up turn to wrap the rotation in. It stands in for the gap between the
+        # wrist and the object, which nobody can measure.
         ax = rng.normal(size=3)
         ax /= np.linalg.norm(ax)
         K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-        # Rodrigues at 37 degrees, an odd angle picked so the test is not accidentally
-        # passing because the rotation we sandwiched it in was near the identity.
+        # 37 degrees, an odd angle on purpose, so the test cannot pass by accident
+        # through being close to no turn at all.
         th = np.radians(37.0)
         X = np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * (K @ K)
 
         for k, (R, t, deg, axis_txt) in enumerate(mats):
-            # R R^T = I. A rotation preserves every length and every angle, which is the
-            # same as saying its transpose undoes it.
+            # A rotation keeps every length and every angle. That is the same as saying
+            # its transpose undoes it.
             worst["orthogonal"] = max(worst["orthogonal"],
                                       float(np.abs(R @ R.T - np.eye(3)).max()))
-            # det R = +1. An orthogonal matrix with determinant minus one is a reflection,
-            # which preserves lengths too and turns a left hand into a right hand. No
-            # physical movement does that.
+            # A determinant of minus one means a mirror image, which turns a left hand
+            # into a right hand. Nothing in the real world moves like that.
             worst["determinant"] = max(worst["determinant"],
                                        abs(float(np.linalg.det(R)) - 1.0))
-            # The pose is relative to the frame the hand closed on the object, which is the
-            # first row every pose file carries, so that row has to be exactly the identity
-            # with no translation at all.
+            # Every row is measured from the frame the hand closed on the object, which
+            # is the first row. So that row has to be exactly no turn and no movement.
             if k == 0:
                 worst["first frame"] = max(
                     worst["first frame"],
                     float(np.abs(np.hstack([R, t[:, None]])
                                  - np.hstack([np.eye(3), np.zeros((3, 1))])).max()))
-            # The trace of a rotation is 1 + 2 cos(theta), so one number out of nine gives
-            # the angle. This checks the column we wrote against the matrix we wrote.
+            # The angle falls out of the three numbers down the diagonal. This checks the
+            # angle column against the matrix beside it.
             worst["angle"] = max(worst["angle"], abs(turn_degrees(R) - deg))
-            # How much slack does this one frame deserve ? Two things set it. The angle
-            # column is stored to two decimals, so half of the last place, 0.005 of a
-            # degree, is there whatever we do. And the matrix is stored to six decimals, so
-            # the cosine we recover from it carries about 5e-7 of error.
+            # How close does this frame have to be ? The csv rounds the angle to two
+            # decimals, so half of the last place is always there. The matrix is rounded
+            # to six, which is a tiny error in the numbers we read back.
             #
-            # That second part is not a constant and this is the catch. We read the angle
-            # back through an arccos, whose slope is 1 over sin(theta). At a quarter turn
-            # that slope is 1 and the error stays tiny. At a half turn the sine goes to
-            # zero and the slope runs away, so the same 5e-7 in the cosine comes out as
-            # hundredths of a degree. grip_03b turns 179.8 degrees, which is as near a half
-            # turn as anything here gets and that one frame alone needs 0.008 degrees of
-            # room. So we work out the slack frame by frame and keep the largest.
+            # That tiny error grows near a half turn. Working the angle back out of the
+            # matrix stretches small errors more and more as the turn approaches 180
+            # degrees. grip_03b turns 179.8 degrees and needs 0.008 of a degree of room on
+            # its own. So the allowance is worked out for each frame and the largest is
+            # kept.
             cos_t = np.clip((float(np.trace(R)) - 1.0) / 2.0, -1.0, 1.0)
             sin_t = max(float(np.sqrt(max(1.0 - cos_t * cos_t, 0.0))), 1e-12)
-            # Dividing by the sine is right until the sine is tiny and then it says the
-            # error could be anything, which is not true. Right at a half turn the arccos
-            # stops behaving like a straight line and turns over and there the error goes
-            # like the square root of the error in the cosine. So the slack is whichever of
-            # the two is smaller, which comes out at about six hundredths of a degree at the
-            # very worst.
+            # The first sum blows up right at a half turn and claims the error could be
+            # anything, which is false. The second sum is what actually holds there. We
+            # take whichever is smaller, about six hundredths of a degree at worst.
             slack = min(5e-7 / sin_t, float(np.sqrt(2.0 * 5e-7)))
             angle_floor = max(angle_floor, 0.005 + np.degrees(slack))
             # The axis is a unit vector wherever it is defined at all.
@@ -232,9 +218,8 @@ def check(labels):
                                    float(np.abs(back_R - np.eye(3)).max()),
                                    float(np.abs(back_t).max()))
 
-        # Composition. The movement from frame a to frame b is T(a) inverse times T(b).
-        # Going a to b then b to c has to equal going a to c. This is the property that lets
-        # poses chain at all, so it is worth testing on the real matrices.
+        # Going from frame a to b, then b to c, has to be the same as going straight from
+        # a to c. Without this, poses could not be chained at all.
         if len(mats) >= 3:
             for _ in range(20):
                 i, j, k = sorted(rng.choice(len(mats), 3, replace=False))
@@ -250,12 +235,11 @@ def check(labels):
                     float(np.abs(R1 @ R2 - R3).max()),
                     float(np.abs(R1 @ t2 + t1 - t3).max()))
 
-        # The sandwich leaves the angle alone. This is what the whole pose rests on.
-        # While the object is gripped it sits at some fixed offset X from the wrist that
-        # nobody knows, so the object's movement is X inverse times the wrist's movement
-        # times X. The sandwich leaves the trace alone, so it leaves the angle alone.
-        # The object therefore turns by exactly the same angle as the wrist however X is
-        # chosen. That is what makes the wrist's rotation worth reporting as the object's.
+        # The whole project rests on this one. While the hand holds the object there is
+        # some fixed gap between the two that nobody can measure. Wrapping the wrist's
+        # turn in that gap gives the object's turn. This checks that the wrapping leaves
+        # the angle untouched, so the object turns exactly as far as the wrist does
+        # whatever the gap happens to be.
         for R, t, deg, _ in mats:
             worst["conjugation"] = max(worst["conjugation"],
                                        abs(turn_degrees(X.T @ R @ X) - turn_degrees(R)))
@@ -264,13 +248,10 @@ def check(labels):
         print("no pose files found, run this tool without --check first")
         return 1
 
-    # Each property is judged against what the file it was read from can actually hold.
-    # The matrix is stored to six decimal places, so a quantity built from several of its
-    # entries cannot come out better than about 1e-5 however correct the maths is. The
-    # angle column is stored to two decimal places, so half of the last place, 0.005 of a
-    # degree, is the floor there and near a half turn the arccos widens it further.
-    # Comparing everything against one tight number would fail the angle check on the
-    # precision of the csv and call it a mistake in the algebra.
+    # Each test is judged against what the file can actually hold. The matrix is rounded
+    # to six decimals and the angle to two, so nothing read back out of them can be
+    # perfect. Demanding perfection would fail these on rounding and call it a mistake in
+    # the maths.
     lines = [
         ("orthogonal", "R R^T = I", 1e-5, "a rotation preserves every length and angle"),
         ("determinant", "det R = +1", 1e-5, "a reflection is not a movement"),
@@ -305,11 +286,11 @@ def check(labels):
 
 
 def touch_release():
-    """When each hand closed on its object and when it let go, from tools/touch_release.py.
+    """When each hand closed on its object and when it let go.
 
-    This is what the identity matrix is anchored to. Without the file we fall back to the
-    window's first frame and we say so out loud, because a pose measured from a moment
-    nobody chose on purpose is worse than no pose at all.
+    Read from the file tools/touch_release.py writes. Every pose is measured from the
+    touch. Without the file we fall back to the first frame of the window and say so,
+    because a pose measured from a moment nobody chose means very little.
     """
     f = OUT / "touch_release.csv"
     if not f.exists():
@@ -340,8 +321,8 @@ def main():
 
     done = 0
     for r in runs:
-        # A row may name its outputs separately from the recording it reads, which is how
-        # one recording can carry two objects.
+        # A row can name its output separately from the recording, which is how one
+        # recording can hold two objects.
         name = r.get("label") or r["recording"]
         if a.only and name not in a.only:
             continue
@@ -350,23 +331,18 @@ def main():
             print(f"{name}: no recording, skipped")
             continue
         t0 = float(r["start_s"])
-        # The window has to be the one the pipeline actually tracked. Every row of
-        # tools/object_runs.csv carries its own length, chosen by tools/auto_window.py to
-        # cover one demonstration from grasp to release. Those run from 2.9 to 11.3
-        # seconds. A fixed four seconds here was left over from when every window was four
-        # seconds long. It left eleven of the thirteen pose files describing a different
-        # stretch of time than the trajectory beside them. On pick_02 it reported 56 cm
-        # of movement over a window whose tracked part only moved 45.
+        # The window has to be the one the pipeline actually tracked. Each row carries
+        # its own length, from 2.9 to 11.3 seconds, chosen to cover one demonstration.
         duration = float(r.get("duration_s") or WINDOW_S)
         ts, poses = wrist_poses(vrs[0], t0, t0 + duration)
-        # An array, because the touch is found by asking which sample time is nearest to it.
+        # An array, so we can ask which sample sits nearest the touch.
         ts = np.asarray(ts, dtype=float)
         if len(poses) < 5:
             print(f"{name}: too few wrist samples in the window, skipped")
             continue
 
-        # The object's position comes from its own points. The hand has no say in it. The
-        # pipeline already wrote those points in room coordinates, so this is a lookup.
+        # The object's position comes from its own points and the hand has no say in it.
+        # The pipeline already wrote them in room coordinates, so this just reads them.
         traj = OUT / f"object_{name}_trajectory.csv"
         ct, cx = [], []
         if traj.exists():
@@ -379,22 +355,20 @@ def main():
         for t, Tw in zip(ts, poses):
             T = Tw.copy()
             if len(ct):
-                # Hand samples and frames share a clock but not a rate, so each wrist pose
-                # takes the frame nearest it in time. Matching by index would drift apart.
+                # Hand samples and camera frames share a clock and not a rate, so each
+                # wrist pose takes the frame closest to it in time.
                 j = int(np.argmin(np.abs(ct - t)))
                 if abs(ct[j] - t) <= 0.05 and not np.isnan(cx[j]).any():
                     T[:3, 3] = cx[j]
-                    # Tagged with the sample it came from. The window now opens before the
-                    # hand arrives. The offset between a wrist and an object nobody is
-                    # holding means nothing, so those frames are left out below.
+                    # Tagged with the sample it came from. The window opens before the
+                    # hand arrives. The gap between a wrist and an object nobody is
+                    # holding means nothing, so those frames are dropped below.
                     offsets.append((len(obj), Tw[:3, :3].T @ (cx[j] - Tw[:3, 3])))
             obj.append(T)
 
-        # Did this object move at all ? A resting one owes nothing to the hand, so it gets
-        # one constant pose. The wrist's rotation frame by frame is for the carried ones.
-        # The same robust span tools/touch_release.py uses, so the two always agree about
-        # which objects are resting. See travel_span in tools/grip_from_object.py for why the
-        # plain max minus min is not good enough once the window starts at frame zero.
+        # Did this object move at all ? One that never did owes nothing to the hand, so
+        # it gets a single fixed pose. This uses the same measure as
+        # tools/touch_release.py, so the two always agree about which objects sat still.
         span = travel_span(cx)
         resting = span == span and span < STATIC_CM
         if resting:
@@ -402,14 +376,13 @@ def main():
             hold[:3, 3] = np.median(cx, axis=0)
             obj = [hold.copy() for _ in obj]
 
-        # Where does the pose start from ? The moment the hand closed on the object. That is
-        # the only instant with a physical meaning: before it the wrist is not attached to
-        # the object, so its rotation says nothing about the object. After the release it
-        # says nothing again. The window deliberately opens earlier than the touch and shuts
-        # later than the release, so those extra frames are tracked and then left out here.
+        # Where does the pose start ? At the moment the hand closed on the object. That
+        # is the only instant that means anything. Before it the wrist is not attached to
+        # the object and after the release it is not attached again. The window opens
+        # earlier and closes later on purpose. Those extra frames are dropped here.
         #
-        # A resting object has no touch to anchor on and keeps its whole window, because its
-        # pose is one fixed thing and the scatter around it is our error bar.
+        # An object that never moved has no touch to start from, so it keeps its whole
+        # window. The spread across that window is our error bar.
         if resting or name not in grips:
             lo, hi = 0, len(obj) - 1
         else:
@@ -421,29 +394,29 @@ def main():
                       f"window is kept instead")
                 lo, hi = 0, len(obj) - 1
 
-        # How far the object drifts within the hand's own frame, over the held stretch and
-        # nothing else. Small means the grip held and the rotation can be carried across to
-        # the object. Large means it did not. Measuring this over the whole window would
-        # mix in the reach and the release, where the wrist is not attached to the object
-        # and it would report a slip that never happened.
+        # How much the object slides around inside the hand while it is held. A small
+        # number means the grip was firm, so the wrist's rotation can be used as the
+        # object's. A large number means it was not. This is measured over the held
+        # stretch only. Over the whole window it would take in the reach, where the hand
+        # is nowhere near the object. That would report a slip that never happened.
         wander = float("nan")
         kept = [v for k, v in offsets if lo <= k <= hi]
         if len(kept) >= 10:
             o = np.array(kept)
             wander = float(np.median(np.linalg.norm(o - np.median(o, axis=0), axis=1)) * 100)
 
-        # The pose as it stands in the room, before anything is measured from anything else.
-        # This is the one a robot needs, because it says how the object was held at the
-        # start and not only how far it has turned since.
+        # The pose as it stands in the room, before anything is measured from anything
+        # else. A robot needs this one, because it says how the object was held to begin
+        # with and not only how far it has turned since.
         inv0 = np.linalg.inv(obj[lo])
         rel = [inv0 @ T for T in obj]
 
         dest = OUT / f"object_{name}_pose.csv"
         with dest.open("w", newline="") as f:
             w = csv.writer(f)
-            # frame still counts from the window's first frame, so it means the same thing
-            # here as it does in the trajectory file beside it and the two can be joined.
-            # since_touch_s starts at zero on the touch, which is what the live graph wants.
+            # `frame` counts from the window's first frame, the same as it does in the
+            # trajectory file, so the two files can be joined on it. `since_touch_s`
+            # starts at zero the moment the hand closed.
             w.writerow(["frame", "time_s", "since_touch_s", "turned_deg",
                         "axis_x", "axis_y", "axis_z", "grip_wander_cm"]
                        + [f"m{i}{j}" for i in range(3) for j in range(4)]
@@ -460,8 +433,8 @@ def main():
 
         turn = np.array([turn_degrees(T[:3, :3]) for T in rel[lo:hi + 1]])
         if resting:
-            # The scatter of a thing that never moves is the measurement error, so that is
-            # what gets reported. A rotation it never performed would be a fiction.
+            # How much a thing that never moved appears to wobble is our measurement
+            # error, so that is what gets printed.
             scat = float(np.median(np.linalg.norm(cx - np.median(cx, axis=0), axis=1)) * 100)
             print(f"{name:<14} resting, span {span:5.1f} cm. One fixed pose. "
                   f"Position scatter {scat:4.2f} cm, which is the measurement error")

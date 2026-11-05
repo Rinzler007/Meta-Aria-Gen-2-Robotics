@@ -1,41 +1,38 @@
 #!/usr/bin/env python3
-"""Find the frame your hand touches the object and the frame it lets go.
+"""Find the frame the hand closes on the object and the frame it lets go.
 
-Why this exists. The pose has to be measured from somewhere. Whichever frame you pick
-becomes the identity matrix. Pick it by eye and three takes of one task each claim to start
-square to the room when they really start as much as 140.3 degrees apart.
+**Why this matters.** Every pose is measured from somewhere. Whatever frame you pick
+becomes the zero. Picking by eye makes three takes of one task look like they all started
+square to the room, when they really started as much as 140 degrees apart.
 
-The moment that means something is the moment your hand closes on the object. That is when
-the grip forms, which is when the wrist and the object become locked together, which is the
-only reason we are allowed to read the object's rotation off the wrist at all. Before the
-touch the wrist tells us nothing about the object. After the release it tells us nothing
-again. So the touch is where the pose should start and the release is where it should stop.
+The moment that means something is the moment the hand closes. That is when the hand and
+the object become locked together, which is the only reason we may read the object's
+rotation off the wrist. Before the touch the wrist says nothing about the object. After the
+release it says nothing again.
 
-How we find it. Two things have to be true at once before we call a frame held.
+**How we find it.** Two things have to be true before a frame counts as held.
 
-The first one is the real test. While you are holding something, the object sits still
-inside your hand. So measure where the object is in the wrist's own frame and watch how much
-that reading wanders over half a second. While you are reaching for a jug it wanders 22 to
-42 cm, because the hand is moving and the jug is not. The instant your fingers close it
-drops to 3 to 16 cm and stays there until you let go.
+The first is the real test. While you hold something, it sits still inside your hand. So we
+work out where the object is from the wrist's point of view and watch how much that reading
+moves about over half a second. While you reach for a jug it swings about by 22 to 42 cm,
+because your hand is travelling and the jug is not. The instant your fingers close it drops
+to between 3 and 16 cm and stays there.
 
-The second one only rules out a silly case. A hand lying still on the table beside an object
-lying still on the table also looks locked together, because neither of them is moving. So a
-frame only counts if the hand is within 10 cm of the object or the object moved more than
-3 cm in that same half second.
+The second rules out a silly case. A hand lying still on the table beside an object lying
+still on the table also looks locked together, because neither of them is moving. So a
+frame only counts if the hand is within 10 cm of the object. It also counts if the object
+moved more than 3 cm in that same half second.
 
-Why not simply measure how close the hand is ? Because it fails
-on the spoons and it fails quietly. A spoon reconstructs thinly, so the one point that is
-actually inside your fingers is usually missing from its cloud and the distance never drops
-low enough to count. On grip_01 the frames show the spoon held from 2.2 s to 13.4 s and the
-distance test reported 11.22 s to 12.45 s, which is the last second of an eleven second
-carry. On scoop_01 the spoon is held for the whole window and it reported 1.83 s of it.
+**Why not just measure how close the hand is ?** Because it fails on spoons. It also
+fails quietly. A spoon reconstructs thinly, so the one point actually inside your fingers is
+usually missing and the distance never drops low enough. On grip_01 the frames show the
+spoon held from 2.2 s to 13.4 s while the distance test reported 11.22 s to 12.45 s.
 
     python3 tools/touch_release.py
     python3 tools/touch_release.py pour_02 grip_01
 
 It writes `outputs/touch_release.csv`. It needs the recordings, because the hand landmarks
-live in them.
+live inside them.
 """
 import argparse
 import csv
@@ -62,18 +59,15 @@ RUNS = REPO / "tools" / "object_runs.csv"
 # tools/object_pose.py, because the two have to agree about what counts as resting.
 STATIC_CM = 10.0
 
-# Distance alone says the hand is near the object. Near is not held. Reaching for a jug
-# puts your fingertips a couple of centimetres away well before they close, so a rule built
-# on distance starts the pose while you are still reaching.
+# Near is not the same as held. Reaching for a jug puts your fingertips a couple of
+# centimetres away long before they close.
 #
-# Wrapping is the better question. Being near something puts one sliver of it close to you.
-# Actually holding it puts a good part of its surface close to you, because your hand goes
-# round it. So we count the share of the object's points lying within WRAP_CM of a hand
-# landmark and call it held once that share clears WRAP_PCT.
+# Wrapping asks a better question. Being near something puts one sliver of it close to you.
+# Holding it puts a good part of its surface close to you, because your hand goes round it.
+# So we count how much of the object sits within WRAP_CM of a hand point.
 #
-# Be warned about how much this buys. On pour_02 it moves the touch from 2.40 s to 2.47 s
-# and the release from 11.60 s to 11.57 s. It is the more honest test and the gain is two
-# frames. Doing better than that needs something that actually senses a grip.
+# It buys very little. On pour_02 it moves the touch by two frames. Doing better needs
+# something that can actually sense a grip.
 WRAP_CM = 0.03
 WRAP_PCT = 1.0
 
@@ -104,12 +98,12 @@ LOCK_MIN_S = 0.4
 
 
 def rolling_spread(values, half):
-    """How far a reading wandered inside a window of frames around each frame.
+    """How much a reading moved about, inside a short window of frames around each frame.
 
-    We ask it of two things. Of the object's place in the wrist's frame, where a small answer
-    means the grip is holding. And of the object's place in the room, where a small answer
-    means the object is not going anywhere. Both are the size of the box the readings fill,
-    in centimetres, which is the unit every threshold in this file is written in.
+    We ask it twice. Of the object's place inside the hand, where a small answer means the
+    grip is holding. And of the object's place in the room, where a small answer means it
+    is going nowhere. Both come back as the size of the box the readings fill, in
+    centimetres.
     """
     out = np.full(len(values), np.nan)
     for i in range(len(values)):
@@ -125,14 +119,15 @@ def rolling_spread(values, half):
 
 
 def bridge(ok, seen, offsets, bridge_frames):
-    """Join up stretches that were only broken by a hiccup in the measurement.
+    """Join up stretches that a hiccup in the measurement broke apart.
 
-    Two kinds of hiccup. A short drop out, under half a second, which is a wobble and not a
-    release, because a real grip does not blink. And a stretch where the tracker lost the
-    object altogether, which can run much longer: grip_03b has 1.86 s of it, from 11.97 to
-    13.83 s. Having no measurement is not the same as having a measurement that says the
-    object was put down. So we look across the blind stretch and ask whether the object came
-    back in the same place inside the hand. If it did, the grip was never broken.
+    Two kinds of hiccup. A short gap under half a second, which is a wobble. A real grip
+    does not blink. And a longer gap where the tracker lost the object altogether. grip_03b
+    has 1.86 seconds of that.
+
+    Having no measurement is not the same as a measurement saying the object was put down.
+    So we look across the gap and ask whether the object came back in the same place inside
+    the hand. If it did, the grip was never broken.
     """
     n = len(ok)
     i = 0
@@ -186,10 +181,9 @@ def find(label, recording):
     centres = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                         if r["world_x"] else [np.nan] * 3 for r in rows])
 
-    # How far the object travelled in the room over the whole window. A thing that stayed
-    # put owes nothing to the hand and gets no interval. travel_span throws away the worst
-    # frame in twenty at each end, because we watch from the first frame of the recording now
-    # and one collapsed cloud there is enough to call a resting bowl a carried one.
+    # How far the object travelled in the room. One that stayed put gets no interval at
+    # all. The worst frame in twenty at each end is thrown away, because a single bad
+    # frame is enough to make a bowl look like it was carried.
     span = travel_span(centres)
     resting = span == span and span < STATIC_CM
 
@@ -214,11 +208,9 @@ def find(label, recording):
         wrap[k] = (gap < WRAP_CM).mean() * 100
     wrap = smooth_median(wrap, SMOOTH)
 
-    # Now the lock. Where is the object sitting inside the hand, frame by frame ?
-    #
-    # The wrist comes back on its own clock at 30 Hz and the object on the window's clock at
-    # 30 Hz, so every object frame takes the wrist sample nearest it in time. Matching the
-    # two by index would let them drift apart over a fifteen second window.
+    # Where is the object sitting inside the hand, frame by frame ? The wrist and the
+    # object come back on their own clocks, so each object frame takes the wrist sample
+    # closest to it in time.
     wt, wrists = wrist_poses(vrs[0], float(ts[0]), float(ts[-1]))
     wt = np.asarray(wt, dtype=float)
     offsets = np.full((len(ts), 3), np.nan)
@@ -256,20 +248,17 @@ def find(label, recording):
         held.append((float(ts[start]), float(ts[-1])))
     held = [(a, b) for a, b in held if b - a >= LOCK_MIN_S]
 
-    # Wrapping is a refinement at the two ends. It is never allowed to choose a stretch and
-    # it is never allowed to move an end by much.
+    # Wrapping tidies up the two ends. It never chooses the stretch and it never moves an
+    # end by much.
     #
-    # Letting wrapping choose the stretch outright was tried and it breaks the spoons. A
-    # spoon reconstructs thinly, often one end of it while the hand holds the other, so the
-    # share of its surface near the hand stays under one per cent through a perfectly good
-    # carry. On scoop_01 that turned a 2.63 s stretch into a 1.87 s one somewhere else
-    # entirely.
+    # Both of those limits are there for a reason. A spoon reconstructs thinly, often the
+    # far end of it while the hand holds the near end, so very little of its surface sits
+    # near the hand even during a good carry. Letting wrapping decide turned a 2.63 s
+    # stretch on scoop_01 into a 1.87 s one somewhere else entirely. Letting it trim
+    # freely pulled scoop_02's release in by more than three seconds while the frames
+    # plainly show the spoon still in the hand.
     #
-    # Letting it trim freely has the same disease in a milder form. On scoop_02 it pulled
-    # the release in from 16.05 s to 12.72 s while the frames plainly show the spoon still
-    # in the hand at 14.5 s. So it may nudge each end by at most WRAP_NUDGE_S, which is
-    # enough for the job it is good at. On pour_02, where the jug is fat enough for wrapping
-    # to read properly, it moves the touch by two frames and the release by one.
+    # So each end may move by WRAP_NUDGE_S at most.
     round_it = np.where(np.isnan(wrap), 0.0, wrap)
     cap = int(round(WRAP_NUDGE_S * 30))
     trimmed = []
@@ -300,10 +289,9 @@ def find(label, recording):
 
     # Which stretch is the demonstration ? The one that carried the object furthest.
     #
-    # The longest stretch was the old answer and it is the wrong one. A hand resting on the
-    # table beside a spoon can hold a lock for ages without either of them going anywhere
-    # and that quiet stretch can easily outlast the carry we actually care about. The task
-    # is the part where the object went somewhere, so that is the part we take.
+    # Taking the longest stretch is wrong. A hand resting on the table beside a spoon can
+    # look locked for ages without either of them going anywhere. That quiet stretch can
+    # easily outlast the carry we care about.
     def carried(ab):
         ia = int(np.argmin(np.abs(ts - ab[0])))
         ib = int(np.argmin(np.abs(ts - ab[1])))

@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""The handful of helpers more than one tool needs, kept in one place.
+"""Small helpers that more than one tool needs.
 
-Six small functions had grown copies across the tools, `turn_degrees` in five of them.
-Copies of a formula are the worst kind of duplication, because a correction to one leaves
-the others quietly wrong, so the tools go on agreeing with themselves while disagreeing
-with each other. There is one of each now.
+They live here so there is only one copy of each. Two copies of the same sum go wrong in
+different ways. Then two tools quietly disagree.
 
-It is deliberately short. Everything else in `tools/` is meant to be read on its own, with
-the reasoning for that job beside the code that does it. Only pieces that are genuinely the
-same calculation belong here. A file that collected anything merely similar would make
-every tool a tour of two files.
-
-This is imported, never run.
+This file is imported. It is never run on its own.
 """
 
 import csv
@@ -23,23 +16,19 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def turn_degrees(R):
-    """How far a rotation turns, whatever axis it turns about.
+    """How far a rotation turns, in degrees.
 
-    The trace of a rotation is 1 + 2 cos(theta), which is why the angle falls out of three
-    numbers down the diagonal and the axis never has to be worked out to get it.
+    It does not matter which way the turn goes. This only says how much.
     """
     return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
 def kabsch(a, b):
-    """The rotation and shift that best carry points `a` onto points `b`.
+    """The turn and the shift that best move the points `a` onto the points `b`.
 
-    This is the closed form least squares answer. The last step is worth explaining. The
-    singular value decomposition gives the best orthogonal matrix. An orthogonal matrix can
-    be a reflection as well as a rotation. A reflection would lay a mirrored copy of the
-    object onto itself and score beautifully while being physically impossible, so when the
-    determinant comes out negative we flip the smallest singular direction, which is the
-    cheapest correction that lands back on a true rotation.
+    The last step matters. The maths can hand back a mirror image, which fits beautifully
+    and is impossible in real life. A negative determinant is how we spot that, and
+    flipping one direction is the smallest fix that gives a real turn again.
     """
     ca, cb = a.mean(axis=0), b.mean(axis=0)
     U, _S, Vt = np.linalg.svd((a - ca).T @ (b - cb))
@@ -49,53 +38,45 @@ def kabsch(a, b):
 
 
 def width_cm(pts):
-    """How wide a cloud is across the middle 98 per cent, as a diagonal in centimetres.
+    """How wide a cloud of points is, in centimetres, corner to corner.
 
-    Why the middle 98 and not all of it ? Because one reconstructed point a metre off the
-    object would set the number on its own. What we want to know is how big the object came
-    out. How far the worst stray point landed is a different question.
+    The widest 1 per cent at each end is left out. One stray point a metre away would
+    otherwise decide the whole answer. What we want to know is how big the object is.
     """
     lo, hi = np.percentile(pts, [1, 99], axis=0)
     return float(np.linalg.norm(hi - lo) * 100)
 
 
 def our_labels():
-    """The labels this project's own recordings produce, read from tools/object_runs.csv.
+    """The names of our own objects, read from tools/object_runs.csv.
 
-    Why filter at all ? Because `outputs/` also holds runs of the pipeline on somebody
-    else's recording, which `tools/pilot_runs.csv` sets up so the grip detection can be
-    scored against outside labels. Those are not our demonstrations and they have no
-    business in a table reporting what our twelve recordings did. A tool that globbed the
-    folder would quietly fold them in.
+    Tools use this to know which results are ours. Listing the files in `outputs/` would
+    pick up anything else that landed there.
     """
     runs = REPO / "tools" / "object_runs.csv"
     return {r.get("label") or r["recording"] for r in csv.DictReader(runs.open())}
 
 
-# How far the object has to leave the spot it was picked up from before we call it a carry.
-# Five centimetres, which is three and a half times the 1.47 cm error bar, so a resting
-# object cannot cross it by accident. Moving this line between 3 and 10 cm changes the
-# numbers it produces by a few degrees, which docs/status.md records.
+# How far the object must leave its starting spot before we call it a carry. Five
+# centimetres is three and a half times our 1.47 cm error, so an object sitting still
+# cannot cross it by accident.
 CARRY_CM = 5.0
 
 
 def carry_stretch(from_start_cm, away_cm=CARRY_CM):
-    """Which rows are the carry, meaning the object is away from where it was picked up.
+    """Which rows are the carry, meaning the object has left where it was picked up.
 
-    Why does this exist ? Because a demonstration has two parts and only one of them is the
-    carry. You pick a spoon up and you might stir with it for four seconds before you take
-    it anywhere. Your wrist turns a lot while you stir. Counting from the touch puts all of
-    that turning into the total, so one take with four seconds of stirring and another with
-    half a second cannot be compared, even though the carry was the same both times.
+    A demonstration has two parts. You pick the spoon up and you may stir with it for a
+    few seconds. Then you carry it somewhere. Your wrist turns during both, so counting
+    from the moment you picked it up mixes the stirring into the answer. This finds the
+    carry on its own.
 
-    For eg. the three scoop takes read 117, 160 and 71 degrees from the touch. Counted from
-    the moment the spoon starts going somewhere they read 100, 98 and 97.
+    `from_start_cm` is one number per row, how far the object is from where it started.
+    We take the first row past the line and the last row past it, so a carry that comes
+    back home still counts as one carry.
 
-    `from_start_cm` is one number per row: how far the object is from where the hand closed
-    on it. We take the first row past the line and the last row past it, so a carry that
-    comes back home still counts as one carry.
-
-    Returns a pair of row numbers. It returns None when the object never went anywhere.
+    It gives back two row numbers. It gives back None when the object never went
+    anywhere.
     """
     far = np.nonzero(np.asarray(from_start_cm) > away_cm)[0]
     if len(far) < 2:
