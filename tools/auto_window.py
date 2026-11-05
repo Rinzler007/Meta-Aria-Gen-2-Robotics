@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Choose the window for each recording from the grip detection, with no hand picking.
+"""Choose the window for each recording from the grip detection, with nobody picking.
 
 The pipeline works on a window of a recording. Picking that window by eye leaves three
-takes of one task cut at three different points in the
-action. `tools/grasp_intervals.py` already finds when the hand takes hold and when it lets
-go, so the window can come straight from that: the whole hold, trimmed slightly at each
-end because the hand is still closing at the start and already opening at the finish.
+takes of one task cut at three different points in the action.
+`tools/grasp_intervals.py` already finds when the hand takes hold and when it lets go, so
+the window can come straight from that. It is the whole hold, trimmed a little at each end
+because the hand is still closing at the start and already opening at the finish.
 
     python3 tools/auto_window.py                   # compare against the hand picked windows
     python3 tools/auto_window.py --phase 21 84     # the same share of every grip
@@ -32,11 +32,10 @@ RUNS = REPO / "tools" / "object_runs.csv"
 # object sits awkwardly in those frames. Trimming both ends keeps the settled middle.
 TRIM_S = 0.6
 
-# In action mode we go the other way and open the window early, because the moment your
-# hand touches the object is the moment the pose has to start from. Trimming inwards put
-# that moment just outside the window, about six tenths of a second outside it on every one
-# of the twelve. A second and a half of run up puts it comfortably inside with room to spare
-# for the grip detection being a little early or late.
+# In action mode we do the opposite and open the window early, because the moment the hand
+# touches the object is where the pose has to start. Trimming inwards put that moment just
+# outside the window on every one of the twelve. A second and a half of run up puts it
+# comfortably inside.
 MARGIN_S = 1.5
 
 # Shorter than this is not a demonstration of anything.
@@ -61,18 +60,17 @@ def recording_seconds():
 def proposals(phase=None, action=False):
     """One window per recording, taken from where the hand was holding something.
 
-    Without `phase` we take the whole hold and trim a little off each end, which is the
-    original behaviour. With it we take that share of the hold instead, for eg. 21 to 84
-    per cent of it, so the same stretch of the action is tracked in every take.
+    Without `phase` we take the whole hold and trim a little off each end. With it we take
+    that share of the hold instead, so the same stretch of the action is tracked in every
+    take.
 
-    Why does the trim go away in phase mode ? The phase bounds already sit well inside the
-    hold, so trimming on top of them would move the cut and the three takes would no longer
-    line up, which is the whole thing we are trying to achieve.
+    The trim goes away in phase mode, because the phase bounds already sit well inside the
+    hold. Trimming on top of them would move the cut and the three takes would no longer
+    line up, which is the whole point.
 
-    With `action` we do the opposite of trimming. The window opens MARGIN_S before the hand
-    closed and shuts MARGIN_S after it opened, so the touch and the release both sit inside
-    what we track. That is what lets the pose start at the touch, which is a moment with a
-    meaning, in place of wherever somebody happened to cut the window.
+    With `action` we do the opposite of trimming. The window opens before the hand closed
+    and shuts after it opened, so the touch and the release both sit inside what we track.
+    That is what lets the pose start at the touch.
     """
     src = OUT / "grasp_intervals.csv"
     if not src.exists():
@@ -152,10 +150,9 @@ def main():
     fields = list(rows[0])
     if "duration_s" not in fields:
         fields.insert(fields.index("start_s") + 1, "duration_s")
-    # The prompt carries its own second, so moving the window no longer throws it away.
-    # Before
-    # we touch start_s we copy it into prompt_s, because today's start_s is exactly the
-    # moment each prompt was read off a frame and checked by eye.
+    # The click carries its own second, so moving the window no longer throws it away.
+    # We copy the old start into that column first, because the old start is exactly the
+    # moment each click was read off a frame and checked by eye.
     if "prompt_s" not in fields:
         fields.insert(fields.index("prompt_x"), "prompt_s")
         for r in rows:

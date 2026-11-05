@@ -1,36 +1,30 @@
 #!/usr/bin/env python3
 """Draw the two deliverables for one recording, so each can be read on its own.
 
-The shape of the object and the path it took get a panel each. A hundred and
-twenty copies of a soup tin laid along its path make a smear in which the object and the
-path are both invisible. This draws them apart.
+The shape of the object and the path it took get a panel each. A hundred copies of a soup
+tin laid along its path make a smear in which neither is visible. This draws them apart.
 
-    python3 tools/render_object_cloud.py                  # every recording, a two by two grid
+    python3 tools/render_object_cloud.py                  # every recording
     python3 tools/render_object_cloud.py pick_02 pour_01  # just these
-    python3 tools/render_object_cloud.py --row            # the same four panels in one row
+    python3 tools/render_object_cloud.py --row            # the four panels in one row
 
-The top row is the object and the bottom row is where it went.
+The top row is the object. The bottom row is where it went.
 
 **One frame** is the surface both cameras could see at a single instant. It is thin and
-one sided, since depth comes from matching what the two forward cameras each saw.
+one sided, because depth comes from matching what the two forward cameras each saw.
 
 **The object** is every frame carried back into the object's own frame, where the object
-stands still and the path falls away. It is drawn as a density, because a hundred thousand
-dots at any readable size paint a solid block. The dark core is the object and the pale halo
-is stereo noise.
+stands still and the path falls away. It is drawn as a shading, because a hundred thousand
+dots paint a solid block. The dark middle is the object and the pale edge is stereo noise.
 
-**The path from above** and **the height against time** are the trajectory, drawn with no
-surface points at all. The start is a circle and the finish is a cross.
+**The path from above** and **the height against time** use the trajectory alone, with no
+surface points. The start is a circle and the finish is a cross.
 
 The path is drawn in the wearer's own axes, so x runs across the body and y runs away from
-them in every recording. The odometry picks its horizontal directions from wherever the
-session began, which made the same carry across a table point a different way in each
-picture and left three takes of one task impossible to compare. `tools/view_frame.py`
-works the turn out. It is a turn about the vertical, so every distance and the height are
-exactly what they were.
+them in every recording. `tools/view_frame.py` works that turn out. It is a turn about the
+vertical, so every distance and every height is exactly what it was.
 
-It needs `tools/object_pose.py` and `tools/object_model.py` to have run, since the object's
-own frame is what the pose defines.
+It needs `tools/object_pose.py` and `tools/object_model.py` to have run first.
 """
 
 import argparse
@@ -52,10 +46,9 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import object_model as om
 
-# Which axis of the room frame points upwards ? We checked. Nobody assumed. The spoon is
-# lifted out of a bowl during these hundred frames and z is the axis that rises steadily
-# with it, gaining 9.1 cm between the first frames and the last while the other two wander
-# without going anywhere in particular.
+# Which axis points upwards ? We checked. Nobody assumed. The spoon is lifted out of a
+# bowl during these frames and z is the axis that climbs steadily with it, gaining 9.1 cm,
+# while the other two wander without going anywhere.
 UP = 2
 
 # The two axes that are not up, kept in this order so every panel agrees with every other.
@@ -64,12 +57,11 @@ AXIS = "xyz"
 
 
 def window_of(label):
-    """The recording a label was cut from and the second its window opened.
+    """Which recording a label came from, with the second its window opened.
 
-    The view frame is built from where the wearer was facing at that second, so these are
-    the two facts we have to carry over from tools/object_runs.csv. One recording can hold
-    two objects, for eg. the spoon being carried and the bowl it is carried to, which is
-    why the label and not the recording is what we match on.
+    The axes are built from where the wearer was facing at that second, so those are the
+    two facts we need. One recording can hold two objects, such as the spoon being carried
+    and the bowl it is carried to, which is why we match on the label.
     """
     for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
         if (r.get("label") or r["recording"]) == label:
@@ -81,8 +73,7 @@ def frame_to_show(clouds, keys):
     """Which single frame to draw as the example of what one frame gives you.
 
     The fullest one. A frame where stereo found almost nothing would be honest about the
-    worst case and useless as an illustration of what the method does. This panel is here
-    to show the shape of the problem. Finding its floor is a different question.
+    worst case and useless for showing what the method does.
     """
     sizes = [len(clouds[k]) for k in keys]
     return keys[int(np.argmax(sizes))], max(sizes)
@@ -123,10 +114,9 @@ def render(label, dest, row=False):
     else:
         names = ("x", "y", "z")
 
-    # Everything is drawn in centimetres about its own middle. The room frame's origin sits
-    # wherever the recording happened to start, so raw coordinates run to metres and tell a
-    # reader nothing. Taking the middle out leaves the shape and the distance travelled,
-    # which are the two things worth reading off a picture.
+    # Everything is drawn in centimetres about its own middle. The room's zero sits
+    # wherever the recording happened to start, so raw numbers run to metres and tell a
+    # reader nothing. Taking the middle out leaves the shape and the distance travelled.
     one = (z[best_key] - z[best_key].mean(axis=0)) * 100
     if V is not None:
         one = one @ V.T
@@ -185,11 +175,10 @@ def render(label, dest, row=False):
     ax.plot(way[0, FLAT[0]], way[0, FLAT[1]], "o", ms=11, mfc="none", mec="black", mew=2)
     ax.plot(way[-1, FLAT[0]], way[-1, FLAT[1]], "X", ms=12, color="black")
     ax.set_aspect("equal")
-    # A square window around the path, wide enough for whichever direction it ran furthest
-    # in. The two axes keep the same centimetre, so the shape of the path is still true.
-    # Without this a carry that goes thirty centimetres one way and five the other is drawn
-    # as a thin strip across the bottom of its own panel, which is exactly what a carry
-    # across a table looks like once the axes are named after the wearer.
+    # A square window around the path, sized by whichever direction it ran furthest in.
+    # Both axes keep the same centimetre, so the shape of the path stays true. Without
+    # this a carry that goes thirty centimetres one way and five the other is drawn as a
+    # thin strip along the bottom of its own panel.
     mid = (way[:, FLAT].max(axis=0) + way[:, FLAT].min(axis=0)) / 2
     half = float(np.ptp(way[:, FLAT], axis=0).max()) / 2 * 1.15 + 1.0
     ax.set_xlim(mid[0] - half, mid[0] + half)

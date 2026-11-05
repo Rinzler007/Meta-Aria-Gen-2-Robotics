@@ -9,11 +9,10 @@ can be fixed by recording again, which is impossible once you have gone home.
     python3 tools/check_recordings.py recordings/scoop_*.vrs
     python3 tools/check_recordings.py --manifest
 
-A note on the thresholds below. Hand tracking and pose quality are judged by *where* the
-missing samples sit, with the fraction of them having no bearing on it. Samples missing
-before the hand first appears cost nothing while a gap in the middle breaks the
-demonstration. Judging by fraction raises warnings on perfectly good recordings. A tool
-that cries wolf gets ignored.
+A note on the limits below. Hand tracking and position quality are judged by **where** the
+missing samples sit and not by how many there are. Samples missing before the hand first
+appears cost nothing. A gap in the middle breaks the demonstration. Judging by the count
+alone raises warnings on perfectly good recordings. A tool that cries wolf gets ignored.
 """
 
 import argparse
@@ -48,10 +47,9 @@ MAX_INTERNAL_GAP = 30
 # the top of every clip cover it.
 VIO_SETTLE_S = 2.0
 
-# Above this much head travel the wearer was walking about. Below it they were working
-# at a bench. A
-# bench recording keeps the head inside about 150 cm while walking across a room runs to
-# thousands, so the line has plenty of room on both sides.
+# Above this much head travel the wearer was walking about. Below it they were working at
+# a bench. A bench recording keeps the head inside about 150 cm while walking across a room
+# runs into thousands, so the line has plenty of room on both sides.
 WALKING_CM = 400.0
 
 
@@ -70,11 +68,11 @@ def rate_of(provider, label):
 
 
 def hand_report(provider):
-    """For each hand: how often it was seen, where the misses are and how far it moved.
+    """For each hand, how often it was seen, where the misses are and how far it moved.
 
-    The distance matters because it tells the two hands apart by what they were doing. The
-    hand holding the object travels a long way while the resting hand barely moves, so a
-    recording where only the resting hand was tracked is useless even at 100 percent.
+    The distance tells the two hands apart by what they were doing. The hand holding the
+    object travels a long way while the other barely moves, so a recording where only the
+    still hand was tracked is useless even if it was tracked perfectly.
     """
     sid = provider.get_stream_id_from_label("handtracking")
     n = provider.get_num_data(sid)
@@ -154,9 +152,10 @@ def vio_report(provider):
 def contact_sheet(provider, vrs_path):
     """Twelve frames spread across the recording, written next to the file.
 
-    This is the check the numbers cannot do for us. No measurement tells you the task was
-    out of shot or that the wearer was looking across the room at the critical moment. A
-    glance at twelve frames does.
+    This is the check no number can do. Nothing measurable tells you the task was out of
+    shot. Nothing tells you the wearer was looking across the room at the critical
+    moment. A glance
+    at twelve frames does.
     """
     sid = provider.get_stream_id_from_label("camera-rgb")
     if sid is None:
@@ -310,10 +309,9 @@ EXCLUDED = {
 def manifest(repo, dest):
     """Write docs/recordings.md from whatever is actually sitting in recordings/."""
     rec_dir = repo / "recordings"
-    # Symbolic links are skipped. A real recording of ours was copied into this folder off
-    # the glasses. A link points at somebody else's recording that was put here so the
-    # pipeline could be run on it, which `tools/pilot_runs.csv` does. That is not one of
-    # our recordings. Listing it here would put Meta's kitchen in our manifest.
+    # Links are skipped. Our own recordings were copied into this folder off the glasses.
+    # A link points at somebody else's recording that was put here to be run through the
+    # pipeline. That does not belong in our manifest.
     files = sorted(f for f in rec_dir.glob("*.vrs") if not f.is_symlink())
 
     lines = [
@@ -336,13 +334,13 @@ def manifest(repo, dest):
         "",
     ]
 
-    # The rows are collected as cells and the table is assembled at the end. Markdown
-    # renders a ragged table perfectly well, so why bother ? Because this file is read as
-    # plain text at least as often as it is rendered. An unpadded regeneration of a padded
-    # file also rewrites every row and buries the one line that actually changed.
-    # The Drive links live in their own file so that a link can be added or corrected
-    # without touching this code, so the slide table and this manifest read the same
-    # list. A recording with no link gets an empty cell. A broken link would be worse.
+    # The rows are collected first and the table is lined up at the end. A ragged table
+    # renders fine. This file is read as plain text as often as it is rendered. An
+    # unpadded rewrite would change every row and bury the one line that really changed.
+    #
+    # The video links live in their own file, so a link can be added or corrected without
+    # touching this code. A recording with no link gets an empty cell, which is better
+    # than a broken link.
     links, pose_links = {}, {}
     link_file = rec_dir.parent / "tools" / "video_links.csv"
     if link_file.exists():

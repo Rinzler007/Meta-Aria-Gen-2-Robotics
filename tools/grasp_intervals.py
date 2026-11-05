@@ -5,15 +5,14 @@ A recording is one long clip and only part of it is the task. The rest is reachi
 settling and tidying. Bracketing the task automatically is what would let a caregiver
 record all day without somebody watching every clip afterwards.
 
-What is measured is how flat the hand is. The 21 landmarks are fitted with a cloud, whose
-smallest principal size is reported against the total of all three. An open hand is close
-to a plane and scores near zero. A hand wrapped around an object scores higher. So taking
-hold raises the number and letting go lowers it.
+What is measured is how flat the hand is. An open hand is nearly flat and scores near
+zero. A hand wrapped around an object is not flat and scores higher. So taking hold raises
+the number and letting go lowers it.
 
-Flatness is what works. How spread out the hand is cannot see a tin
-being picked up: across the three tin recordings the hand reads 4.8 to 5.3 cm of spread
-while reaching and 4.4 to 5.3 cm while carrying, which leaves no gap to find. Flatness
-separates the same recordings from about 0.02 to about 0.13.
+Flatness is what works. How spread out the hand is cannot see a tin being picked up. Across
+the three tin recordings the hand reads 4.8 to 5.3 cm of spread while reaching and 4.4 to
+5.3 cm while carrying, which leaves no gap at all. Flatness separates the same recordings
+from about 0.02 to about 0.13.
 
     python3 tools/grasp_intervals.py
     python3 tools/grasp_intervals.py scoop_01 pour_02
@@ -43,10 +42,8 @@ RUNS = REPO / "tools" / "object_runs.csv"
 # change that lasts. A single sample dip is noise and a grasp is not that quick.
 SMOOTH = 9
 
-# Below this the two levels are too close together to call. The line is drawn from our
-# twelve recordings, where the spoon and the jug separate by 1.05 cm or more while the tin
-# manages at most 0.98, so read it as a rough guide. Nothing calibrated it. pick_01 sits
-# close enough to it to prove the point.
+# Below this the two levels sit too close together to tell apart. The line comes from our
+# twelve recordings and nothing calibrated it, so read it as a rough guide.
 MIN_GAP = 0.04
 
 # An interval shorter than this is not a demonstration of anything. It is the hand passing
@@ -123,10 +120,10 @@ def two_levels(sm, bins=64):
 
 def intervals(ts, sm, cut, gap, held_above=True):
     """Stretches where the hand is closed, with hysteresis so it cannot chatter at the cut."""
-    # Two thresholds. A single line would have the state flipping back and
-    # forth on every wobble while the signal sits near it, chopping one grasp into a dozen.
-    # Holding raises flatness, so crossing upward starts a hold. The two thresholds sit
-    # either side of the cut so the state cannot chatter while the signal hovers on it.
+    # Two lines and not one. A single line would flip back and forth on every wobble
+    # while the reading sits near it, chopping one grasp into a dozen. Holding raises
+    # flatness, so crossing the upper line starts a hold and crossing the lower one ends
+    # it.
     sign = 1.0 if held_above else -1.0
     enter = sign * (cut + 0.1 * gap)
     leave = sign * (cut - 0.1 * gap)
@@ -173,10 +170,9 @@ def main():
         t0 = chosen.get(name)
         covered = ""
         if best and t0 is not None:
-            # How much of the window we picked by eye falls inside the detected grasp ?
-            # How much of a window supplied by the caller falls inside the detected hold.
-            # A fraction says more here than a yes or no, since a detection that misses by
-            # a tenth of a second is a different thing from one that misses outright.
+            # How much of the window the caller gave us falls inside the hold we found.
+            # A share says more than a yes or no, because a detection that misses by a
+            # tenth of a second is not the same thing as one that misses completely.
             overlap = max(0.0, min(best[1], t0 + 4.0) - max(best[0], t0))
             covered = f"{overlap / 4.0:.0%}"
 

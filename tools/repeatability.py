@@ -15,15 +15,14 @@ second thing from one recording, for eg. `scoop_01_bowl`, are left out, since th
 takes of a task.
 
 **Seven measures were tried and the best is still tens of per cent out.** Net displacement
-is the worst, because somebody who picks a spoon up and puts it back has moved it nowhere,
-so the number collapses towards zero and its spread blows up.
+is the worst. Somebody who picks a spoon up and puts it back has moved it nowhere, so that
+number collapses towards zero and its spread blows up.
 
 **Most of the disagreement is the windows.** The window start is chosen by where a usable
-prompt point exists, which has nothing to do with the phase of the task, so three takes can
+click point exists, which has nothing to do with the phase of the task, so three takes can
 be cut at a stir, a lift and a carry. Every one of the twelve covers 21 to 84 per cent of
 its own grip, so that common stretch can be compared directly.
 
-Cutting there roughly halves the best measure's worst case, from 66 per cent to 42.
 `docs/status.md` has the whole table and what it means.
 """
 
@@ -42,11 +41,10 @@ OUT = REPO / "outputs"
 
 
 def measures(label, phase=None, grips=None):
-    """Seven ways of saying how big a demonstration was, from the files the pipeline wrote.
+    """Seven ways of saying how big a demonstration was.
 
-    With `phase` the window is cut to the same share of the grip in every take, for eg.
-    21 to 84 per cent of it, so three takes are compared over the same part of the action.
-    Without it the whole tracked window is used, which is what the pipeline produced.
+    With `phase` every take is cut to the same share of its own grip, so three takes are
+    compared over the same part of the action. Without it the whole tracked window is used.
     """
     traj = OUT / f"object_{label}_trajectory.csv"
     pose = OUT / f"object_{label}_pose.csv"
@@ -79,19 +77,14 @@ def measures(label, phase=None, grips=None):
     wobble = sum(turn_degrees(R[k - 1].T @ R[k]) for k in range(1, len(R)))
 
     # How far the wrist turned during the carry alone. Why have this as well as the plain
-    # max ? Because a demonstration has two parts. You pick the object up, you may hold it
-    # still for a while, then you take it somewhere. Our takes hold still for anything from
-    # 0.1 to 4.0 seconds and the wrist turns the whole time, so the plain max compares a
-    # take with four seconds of stirring in it against a take with none. Measuring from the
-    # first frame of the carry leaves the holding out of both.
-    # Measured from where the object was when the hand closed on it, which the pose file's
-    # own first row holds. The trajectory's first row is earlier than that, since the window
-    # deliberately opens before the touch, so using it would call the reach part of the carry.
-    # Read straight out of the pose file, which holds the held stretch and nothing else, so
-    # its first row is the moment the hand closed. Going through the trajectory rows instead
-    # would mix in the reach and the part after the release, where the nearest pose is just
-    # the last held one repeated. tools/render_pose.py draws this same number on the figure
-    # and the two have to agree, so they read the same rows.
+    # largest ? Because a demonstration has two parts. You pick the object up, you may hold
+    # it still a while, then you take it somewhere. Our takes hold still for anything from
+    # 0.1 to 4.0 seconds and the wrist turns the whole time, so the plain largest compares
+    # a take with four seconds of stirring against a take with none.
+    #
+    # It is read straight out of the pose file, which holds the held stretch and nothing
+    # else. Going through the trajectory would mix in the reach and the part after the
+    # release. tools/render_pose.py draws this same number, so the two read the same rows.
     ppos = np.array([[float(r[f"room_m{i}3"]) for i in range(3)] for r in po])
     pR = np.stack([np.array([float(r[f"m{a}{b}"]) for a in range(3) for b in range(3)]
                             ).reshape(3, 3) for r in po])
@@ -126,10 +119,10 @@ def grips():
 
 
 def window_alignment():
-    """Where each window starts inside the grip it was cut from, as a share of that grip.
+    """Where each window starts inside its own grip, as a share of that grip.
 
-    Why as a share and not in seconds. A grip that lasts four seconds and one that lasts
-    fifteen are not comparable in seconds. What matters is whether three takes were cut at
+    A share and not seconds, because a grip that lasts four seconds and one that lasts
+    fifteen cannot be compared in seconds. What matters is whether three takes were cut at
     the same point in the action.
     """
     g_file = OUT / "grasp_intervals.csv"
@@ -163,13 +156,12 @@ def task_values(name, phase, g):
 
 
 def draw(phase, name="box_cm"):
-    """Three takes of each task, measured over the whole window and over the same phase.
+    """Three takes of each task, over the whole window and over the same share of the grip.
 
-    What is there to see ? Three dots in a row that sit on top of each other are three
-    takes that agree. Three dots strung out across the panel are three takes that do not.
-    The right hand panel is the same four tasks after every take is cut to the same share
-    of its own grip, so the two panels together say how much of the disagreement was the
-    windows being cut in different places.
+    Three dots sitting on top of each other are three takes that agree. Three dots strung
+    across the panel are three takes that do not. The right hand panel is the same four
+    tasks cut to the same share of each grip, so the two together say how much of the
+    disagreement came from the windows.
     """
     import matplotlib
     matplotlib.use("Agg")

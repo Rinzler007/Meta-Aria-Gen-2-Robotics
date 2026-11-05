@@ -1,48 +1,38 @@
 #!/usr/bin/env python3
-"""Draw the SE(3) pose, so the 4 by 4 matrices can be looked at.
+"""Draw the pose, so the 4 by 4 matrices can be looked at.
 
-`tools/object_pose.py` writes one matrix per frame. Sixteen numbers per row is the right
-thing to hand a robot and the wrong thing to put in front of a person. This draws it.
+`tools/object_pose.py` writes one matrix per frame. Sixteen numbers a row is the right
+thing to hand a robot and the wrong thing to put in front of a person.
 
-    python3 tools/render_pose.py              # every recording, a two by two grid
+    python3 tools/render_pose.py              # every recording, four panels each
     python3 tools/render_pose.py pour_02      # just this one
-    python3 tools/render_pose.py --row        # the same four panels in one row, for a slide
-    python3 tools/render_pose.py --formula    # the matrix and every column of the pose file
+    python3 tools/render_pose.py --row        # the same four panels in one row
+    python3 tools/render_pose.py --formula    # the matrix beside every column of the file
 
 The four panels.
 
-**How far it has turned** since your hand closed on it, in degrees. One number out of
-nine, taken from the trace, because a rotation turns by a definite amount whatever axis it
-turns about.
+**How far it has turned** since your hand closed on it, in degrees.
 
-**Which way it has turned**, as the three components of a unit vector. Flat lines mean the
-object kept turning about one axis, which is what pouring looks like. Scribble means the
-turn is too small for its axis to mean anything, since an axis is undefined at zero.
+**Which way it has turned**, as three numbers naming the axis it turned about. Flat lines
+mean it kept turning about one axis, which is what pouring looks like. Scribble means the
+turn is too small for its axis to mean anything.
 
-**Where it has moved**, the three components of t, in centimetres.
-
-**Which axes are these ?** The pose file measures every frame from the touch, so the axes
-inside it are the wrist's own axes at the instant the hand closed on the object. The wrist
-was held at a different angle in every take, so the same carry across a table came out on a
-different axis in each picture and the three takes of one task could not be read against
-each other. Here the picture is turned into the wearer's own axes before anything is drawn,
-so x runs across the body, y runs away from the wearer and z runs up, in every recording.
-`tools/view_frame.py` works that turn out and `tools/animate_pose.py` has always drawn the
-videos this way. The file itself is untouched and still carries both.
+**Where it has moved**, in centimetres.
 
 **The matrix itself** at the start, the middle and the end, so the numbers a robot would
 read sit beside the curves that describe them. Above those three sits the way the object
-was already facing when the hand closed on it, taken from the `room_m` block. The three
-blocks under it are measured from that moment, so the first of them is the identity by
-construction and says nothing about how the object was being held. An arm told only that a
-jug turned 94 degrees still has to be told which way the jug was pointing, so that goes
-where a reader meets it first.
+was already facing when the hand closed on it. The three below are measured from that
+moment, so the first of them is always no turn at all and says nothing about how the
+object was being held. An arm told only that a jug turned 94 degrees still has to be told
+which way the jug was pointing.
 
-`--formula` writes `outputs/se3_formula.png`, which draws the matrix next to every column of
-the pose file and the algebra each one came from.
+**Which axes are these ?** The pose file measures every frame from the touch, so its axes
+are the wrist's at the instant the hand closed. The wrist sat at a different angle in
+every take. The picture is turned into the wearer's own axes first, so x runs across the
+body, y runs away and z runs up, in every recording. `tools/view_frame.py` works that turn
+out. The file itself is untouched.
 
-To see the pose moving, `tools/animate_pose.py` plays the recording beside the object's axes
-turning in the room.
+To see the pose moving, `tools/animate_pose.py` plays the recording beside it.
 """
 
 import argparse
@@ -78,23 +68,19 @@ def window_of(label):
 
 
 def wearer_frame(label, A0):
-    """The rotation that carries this pose file's own axes into the wearer's axes.
+    """The turn that takes this pose file's own axes into the wearer's axes.
 
-    It is two turns applied one after the other. The pose file measures everything from the
-    touch, so its axes are the wrist's axes at the moment the hand closed. The wrist sat
-    at a different angle in every take. `A0` is the room rotation of that first frame, so
-    multiplying by it undoes the first turn and puts us back in the room. The room's own
-    horizontal directions were then picked by the odometry from wherever the wearer happened
-    to be standing when the session began, so `view_rotation` turns those about the vertical
-    until x runs across the body, y runs away from the wearer and z runs up.
+    It is two turns one after the other. The pose file measures everything from the touch,
+    so its axes are the wrist's at the moment the hand closed. Undoing the first frame's
+    own rotation puts us back in the room. The room's horizontal directions were picked by
+    the glasses from wherever the wearer was standing, so a second turn about the vertical
+    points them across the body, away and up.
 
-    Both pieces are rotations, so every distance and every angle in the figure is exactly
-    what it was. Only the names on the axes change. The first panel cannot move at all,
-    since rewriting a rotation in other axes leaves its trace alone.
+    Both are turns, so every distance and every angle stays exactly what it was. Only the
+    names on the axes change.
 
-    We return None when the recording has no good pose at the moment the window opened. The
-    caller then leaves the axes as they are and says so on the picture, because a frame we
-    could not work out is worse than no frame if nobody is told.
+    It gives back None when the recording has no good position at the moment the window
+    opened. The caller then leaves the axes alone and says so on the picture.
     """
     recording, start_s = window_of(label)
     if recording is None:
@@ -111,13 +97,11 @@ def wearer_frame(label, A0):
 def formula(dest):
     """Draw what is actually inside a pose file, so the csv can be read without guessing.
 
-    The file has nineteen columns and the names on their own say very little. This puts the
-    matrix on the left and every column beside it, with the piece of algebra that produced
-    it where there is one. A formula with no column next to it tells a reader nothing about
-    the file they have been handed, so none are shown here on their own.
+    The column names on their own say very little. This puts the matrix on the left and
+    every column beside it, with the sum that produced it where there is one.
 
-    Matplotlib's maths renderer has no matrix environment, so the brackets and the blocks
-    inside them are drawn by hand.
+    The drawing tool has no way to draw a matrix, so the brackets and the blocks inside
+    them are drawn by hand.
     """
     fig = plt.figure(figsize=(16.5, 5.6))
     BLUE, RED, GREY = "#1C7293", "#B85042", "#808080"
@@ -263,11 +247,10 @@ def render(label, dest, row=False):
         axes = grid.ravel()
 
     # --- how far it has turned ---------------------------------------------------------
-    # Which part of this was the carry ? A demonstration has two parts. You pick the object
-    # up, you may hold it still for a while, then you take it somewhere. The wrist turns
-    # during both. Counting only from the touch mixes them, so two takes of one action come
-    # out far apart when one of them held still for longer. We shade the carry and we print
-    # both numbers, so nobody compares two takes using the mixed one by mistake.
+    # Which part of this was the carry ? A demonstration has two parts. You pick the
+    # object up, you may hold it still a while, then you take it somewhere. The wrist
+    # turns during both, so counting from the touch alone mixes them. We shade the carry
+    # and print both numbers.
     ax = axes[0]
     ax.plot(t0, deg, color="#6D2E46", lw=2)
     span = carry_stretch(np.linalg.norm(pc, axis=1))
@@ -316,12 +299,10 @@ def render(label, dest, row=False):
     ax = axes[3]
     ax.axis("off")
     picks = [0, len(t) // 2, len(t) - 1]
-    # The way the object was already facing when the hand closed on it. Every block under
-    # it is measured from this moment, so every one of them starts at the identity and says
-    # nothing at all about how the object was being held to begin with. An arm told only
-    # that a jug turned 94 degrees still has to be told which way the jug was pointing, so
-    # this one goes at the top where a reader meets it first. Its three columns are the
-    # object's own x, y and z written in the wearer's axes.
+    # The way the object was already facing when the hand closed on it. Everything below
+    # is measured from that moment and so begins at no turn at all, which says nothing
+    # about how the object was being held. So this one goes at the top, where a reader
+    # meets it first.
     blocks = []
     if W is not None:
         blocks.append("which way it was facing at the touch\n"
