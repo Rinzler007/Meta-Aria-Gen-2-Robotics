@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
-"""Merge the per frame surfaces into one model of the object.
+"""Merge each frame's surface into one model of the object.
 
-Each frame holds the side of the object the cameras could see at that instant. Stacked
-along the path the object travelled they make a smear, so the shape of the thing and the
-route it took end up tangled together. One frame gives you the shape with hardly any
-points. The stack gives you plenty of points and the wrong shape.
+Each frame holds the side of the object the cameras could see at that instant. Stack those
+along the path the object travelled and you get a smear, with the shape of the thing and
+the route it took tangled together. One frame gives you the shape with hardly any points.
+The stack gives you plenty of points and the wrong shape.
 
-Separating them needs the object's pose in each frame, so every frame's points can be
-carried back into the object's own frame, where the object stands still and the path falls
-away. Pooled there they describe one object seen from many angles.
+Pulling them apart needs the object's pose in each frame. With it, every frame's points can
+be carried back into the object's own frame, where the object stands still and the path
+falls away. Pooled there they describe one object seen from many angles.
 
     python3 tools/object_model.py
     python3 tools/object_model.py pour_01
 
-It works on all thirteen windows. A spoon comes out 12 to 20 cm across, a soup tin 14 to
-16, the red bowl 24 and a jug 45 to 52, from stacks that ran 25 to 93 cm. So for the
-carried objects most of what the stack held was the journey.
+A spoon comes out 12 to 20 cm across, a soup tin 14 to 16, the red bowl 24 and a jug 45 to
+52, from stacks that ran 25 to 93 cm. So for a carried object most of what the stack held
+was the journey.
 
 The jugs are the weak case, because a jug turns most while being carried and is therefore
-most exposed to the rotation being rough. `tools/object_model_refine.py` corrects that
-frame by frame. `docs/status.md` has the rest of the story.
+most exposed to a rough rotation.
 
-This builds the model, measures it against the stack and keeps it only where it is
-genuinely narrower. A model that comes out wider is left unwritten.
+This builds the model, measures it against the stack and keeps it only where it is really
+narrower. A model that comes out wider is thrown away.
 """
 
 import argparse
@@ -41,13 +40,11 @@ OUT = REPO / "outputs"
 
 
 def load_pose(name):
-    """The 3 by 3 rotation and the displacement for every frame, from the pose file.
+    """The turn and the movement for every frame, read from the pose file.
 
-    The matrix in that file is the pose relative to the first frame, which is what the
-    professor asked for and what `tools/object_pose.py` writes. Its translation is therefore
-    how far the object has moved since the window opened, starting at zero. It is not where
-    the object is in the room and using it as though it were is what the comment in `build`
-    is about.
+    That file measures every row from the first frame, so its movement column is how far
+    the object has gone since the window opened. It is not where the object is in the room.
+    The comment in `build` explains why that difference matters.
     """
     f = OUT / f"object_{name}_pose.csv"
     if not f.exists():
@@ -92,16 +89,15 @@ def build(name):
         j = int(np.argmin(np.abs(pt - tc)))
         if abs(pt[j] - tc) > 0.05:
             continue
-        # Undo the frame's pose. Take the points about where the object was standing, then
-        # turn them back by however far it had turned and what is left is the object
-        # sitting still in its own frame whichever way it happened to be facing.
+        # Undo this frame's pose. Centre the points on where the object was standing,
+        # then turn them back by however far it had turned. What is left is the object
+        # sitting still in its own frame.
         #
-        # The centre has to be the object's position in the room and not the translation in
-        # the pose file. Subtracting a displacement of a few centimetres from points that
-        # sit two thirds of a metre from the room origin leaves them out there and the
-        # rotation then swings them around the origin on a two thirds of a metre arm. That
-        # turns a jug into a cloud a metre wide, which is what makes a carried object come
-        # out wider pooled than stacked.
+        # The centre must be the object's position in the room. The pose file's own
+        # translation is how far it has moved since the start, which is only a few
+        # centimetres. Using that would leave the points sitting two thirds of a metre
+        # from the room's origin. The turn would then swing them around on that long arm
+        # and spread a jug into a cloud a metre wide.
         pooled.append((pts - centre[i]) @ pR[j])
     if not pooled:
         return None
@@ -128,11 +124,10 @@ def main():
         z = np.load(npz)
         keys = [k for k in z.files if k.startswith("frame_")]
         stack = np.vstack([z[k] for k in keys])
-        # How wide the smear is against how wide the object is. A big drop means the stack
-        # was mostly travel. Both are measured across the middle 98 per cent of their
-        # points and they have to be measured the same way or the comparison is rigged:
-        # the full extent of the stack against the trimmed extent of the model would show a
-        # drop even where the pose did nothing at all.
+        # How wide the smear is against how wide the object is. A big drop means the
+        # stack was mostly travel. Both are measured the same way, trimming the outer 1
+        # per cent at each end. Measuring them differently would show a drop even where
+        # the pose had done nothing at all.
         d_stack = width_cm(stack)
         d_model = width_cm(pooled)
 

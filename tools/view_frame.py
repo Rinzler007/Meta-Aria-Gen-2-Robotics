@@ -1,47 +1,39 @@
 #!/usr/bin/env python3
-"""Say where the object went in words a viewer of the video can check: right, forward, up.
+"""Give the room's axes names a viewer can check: right, forward and up.
 
-The room frame comes from the glasses' own odometry, which picks its horizontal directions
-when the session starts, from wherever the wearer happened to be facing. So `world_x` means
-a different direction in every recording. Watch a scooping clip where the arm clearly sweeps
-left and right, then look at the graph: the line climbs the axis labelled y. The
-measurement is correct and the label is meaningless.
+The glasses pick their horizontal directions when the session starts, from wherever the
+wearer happened to be facing. So `world_x` points a different way in every recording. Watch
+a scooping clip where the arm plainly sweeps left and right, then look at the graph and the
+line climbs the axis labelled y. The measurement is right and the label means nothing.
 
 This turns the room about the vertical until the axes line up with the way the wearer was
 facing when the window opened.
 
-    x  across the body, to the wearer's right, the direction an arm sweeps in
+    x  across the body, to the wearer's right
     y  away from the wearer, towards whatever they are working on
     z  against gravity
 
-Only the horizontal pair moves and only by a turn about the vertical, so every distance,
-every angle and the shape of the path are unchanged. The axes simply acquire names.
+Only the two horizontal axes move. They move by a turn about the vertical, so no distance
+and no angle changes. The axes simply get names.
 
     python3 tools/view_frame.py                 # every recording
     python3 tools/view_frame.py scoop_01        # one of them
-    python3 tools/view_frame.py --smooth 9      # also calm the line down, see below
+    python3 tools/view_frame.py --smooth 9      # also calm the line down
 
-It prints a table and writes nothing. The turn it works out is what every figure and every
-video in this project is drawn in, through `view_rotation` below.
+It prints a table and writes nothing. Every figure and every video in this project is
+drawn in the axes it works out.
 
-**Does it work ?** The three takes of the grip task are one spoon carried across a table
-three times. In room coordinates their travel lands on whichever axis the odometry chose.
+**Does it work ?** The three grip takes are one spoon carried across a table three times.
+In room coordinates their travel lands on whichever axis the glasses happened to pick.
 Here all three put it on `x`, at 31.2, 28.9 and 32.7 cm.
 
-**Who else uses this turn ?** Every picture in the project that shows a direction.
-`tools/render_pose.py` and `tools/render_object_cloud.py` draw their panels in these axes
-and `tools/animate_pose.py` draws the videos in them. A rotation needs one extra step
-before it can come along, which `run_one` explains where it does it.
+**About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because
+the object's position is the middle of whatever patch of surface stereo found that frame
+and the patch keeps changing. `--smooth` halves that jump.
 
-**About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because the
-object's position is the centre of whatever patch of surface stereo recovered that frame and
-the patch changes. `--smooth` fits a short quadratic through each window and takes the
-middle, which halves that jump at a cost of about 5 per cent of the box the object stayed
-inside.
-
-It makes the position no more accurate. `docs/status.md` explains why: the error is slow
-and it follows the head, where a filter removes the fast part. So use `--smooth` to make a
-video easier to watch and quote the unsmoothed columns.
+It does not make the position more accurate. The error is slow and it follows the head,
+and smoothing only removes the fast part. So use `--smooth` to make a video easier to
+watch and quote the unsmoothed columns.
 """
 
 import argparse
@@ -71,26 +63,22 @@ UP = np.array([0.0, 0.0, 1.0])
 def view_rotation(recording, t_s, reach=2.0):
     """The turn about the vertical that points the room's axes the way the wearer faces.
 
-    We take the colour camera's own line of sight at the moment the window opens, flatten it
-    onto the floor and call that forward. Why flatten it ? Because the wearer is looking down
-    at a table, so the raw line of sight dives towards the floor. A frame built on it
-    would tilt every measurement by however far the head happened to be bowed. Right is then
-    forward crossed with up, which is the ordinary way round.
+    We take the camera's own line of sight when the window opens and flatten it onto the
+    floor. That is forward. Flattening matters, because the wearer is looking down at a
+    table and the raw line of sight dives at the floor. Building on it would tilt every
+    measurement by however far the head was bowed. Right is then forward crossed with up.
 
-    Why `reach` ? Because the odometry needs about a second of walking around before it will
-    call a pose good. Four of our windows now open before that. For eg. `grip_01` opens
-    at 0.42 s while its first good pose lands at 1.12 s. Giving up there would leave the
-    axes unnamed, so we reach forward to the earliest good pose, up to `reach` seconds.
+    **Why `reach` ?** The glasses need about a second of movement before they call their
+    own position good. Four of our windows open before that. Giving up there would leave
+    the axes unnamed, so we reach forward to the first good moment, up to `reach` seconds.
 
-    Is that honest ? The wearer is standing at a table in the opening second and hardly
-    turns. Measured across all twelve recordings the facing moves 0.0 to 8.6 degrees in the
-    first half second and 0.5 to 12.0 degrees in the first whole second, so the furthest
-    reach we actually use costs around ten degrees of yaw. The caller is told how far it
-    had to go so that it can say so on the picture.
+    **Is that fair ?** The wearer is standing at a table in that opening second and hardly
+    turns. Across all twelve recordings the facing moves at most 12 degrees in the first
+    whole second, so the longest reach we use costs about ten degrees. The caller is told
+    how far it had to reach, so it can say so on the picture.
 
-    Returns the 3 by 3 taking a room vector to a view vector, beside how many seconds away
-    the pose it used was. Both come back as None and nan when there is no good pose at all
-    within `reach`.
+    It gives back the turn, with how many seconds away the moment it used was. Both come
+    back empty when there is no good moment within `reach`.
     """
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
     if not vrs:
@@ -130,11 +118,11 @@ def view_rotation(recording, t_s, reach=2.0):
 
 
 def smooth(a, window):
-    """A short quadratic fitted through each window of frames, evaluated at the middle one.
+    """A gentle curve fitted through each short run of frames, read at the middle one.
 
-    Why a quadratic and not an average ? Because an average of a curve sits inside the curve,
-    so a hand sweeping round a corner would have the corner shaved off and the path would
-    come out shorter than it was. A quadratic follows a bend.
+    Why a curve and not an average ? Because an average of a bend sits inside the bend, so
+    a hand sweeping round a corner would have the corner shaved off and the path would come
+    out shorter than it really was. A curve follows the bend.
     """
     if window < 5:
         return a
@@ -149,10 +137,9 @@ def smooth(a, window):
 def run_one(label, row, window):
     """Measure one recording's travel along the wearer's own axes.
 
-    Nothing is written to disk. The three numbers that come back are what the table in
-    `main` prints, which is the check that the axes mean what they are called. The tools
-    that draw pictures take the turn from `view_rotation` above and apply it themselves,
-    so a file holding the same path a second time would only be a copy going stale.
+    Nothing is written to disk. The three numbers that come back are what the table prints,
+    which is the check that the axes mean what they are called. The tools that draw
+    pictures take the turn from `view_rotation` above and apply it themselves.
     """
     traj = OUT / f"object_{label}_trajectory.csv"
     if not traj.exists():
