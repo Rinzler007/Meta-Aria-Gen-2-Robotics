@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Small helpers that more than one tool needs.
+"""Share small numerical helpers between the reporting and drawing tools.
 
-They live here so there is only one copy of each. Two copies of the same sum go wrong in
-different ways. Then two tools quietly disagree.
-
-This file is imported. It is never run on its own.
+These functions calculate turning angles, point alignment, cloud spread, project labels
+and a displacement-based carry interval. Other tools import them.
 """
 
 import csv
@@ -16,19 +14,21 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def turn_degrees(R):
-    """How far a rotation turns, in degrees.
+    """Return the shortest angle represented by a rotation, from 0 to 180 degrees.
 
-    It does not matter which way the turn goes. This only says how much.
+    Add its three diagonal entries to obtain the trace, apply the rotation-angle formula
+    and convert radians to degrees. Clip the arccos input to its valid range.
     """
     return float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1.0, 1.0))))
 
 
 def kabsch(a, b):
-    """The turn and the shift that best move the points `a` onto the points `b`.
+    """Find the rigid rotation and translation best aligning corresponding point arrays a
+    and b.
 
-    The last step matters. The maths can hand back a mirror image, which fits beautifully
-    and is impossible in real life. A negative determinant is how we spot that, and
-    flipping one direction is the smallest fix that gives a real turn again.
+    Subtract their centres and use singular-value decomposition to fit a rotation.
+    Correct the determinant if the result would be a reflection, then recover
+    translation.
     """
     ca, cb = a.mean(axis=0), b.mean(axis=0)
     U, _S, Vt = np.linalg.svd((a - ca).T @ (b - cb))
@@ -38,45 +38,34 @@ def kabsch(a, b):
 
 
 def width_cm(pts):
-    """How wide a cloud of points is, in centimetres, corner to corner.
+    """Measure the XYZ bounding-box diagonal between the 1st and 99th coordinate
+    percentiles.
 
-    The widest 1 per cent at each end is left out. One stray point a metre away would
-    otherwise decide the whole answer. What we want to know is how big the object is.
+    Inputs are in metres and the returned spread is centimetres. This describes the
+    cloud's extent; it has not been validated as physical object size.
     """
     lo, hi = np.percentile(pts, [1, 99], axis=0)
     return float(np.linalg.norm(hi - lo) * 100)
 
 
 def our_labels():
-    """The names of our own objects, read from tools/object_runs.csv.
-
-    Tools use this to know which results are ours. Listing the files in `outputs/` would
-    pick up anything else that landed there.
-    """
+    """Read this project's output labels from tools/object_runs.csv."""
     runs = REPO / "tools" / "object_runs.csv"
     return {r.get("label") or r["recording"] for r in csv.DictReader(runs.open())}
 
 
-# How far the object must leave its starting spot before we call it a carry. Five
-# centimetres is three and a half times our 1.47 cm error, so an object sitting still
-# cannot cross it by accident.
+# Select a carry once displacement from the reference exceeds 5 cm. This is a heuristic
+# threshold; position scatter can affect the selection.
 CARRY_CM = 5.0
 
 
 def carry_stretch(from_start_cm, away_cm=CARRY_CM):
-    """Which rows are the carry, meaning the object has left where it was picked up.
+    """Return the first and last rows whose reference displacement exceeds the carry
+    threshold.
 
-    A demonstration has two parts. You pick the spoon up and you may stir with it for a
-    few seconds. Then you carry it somewhere. Your wrist turns during both, so counting
-    from the moment you picked it up mixes the stirring into the answer. This finds the
-    carry on its own.
-
-    `from_start_cm` is one number per row, how far the object is from where it started.
-    We take the first row past the line and the last row past it, so a carry that comes
-    back home still counts as one carry.
-
-    It gives back two row numbers. It gives back None when the object never went
-    anywhere.
+    The input contains distances in centimetres. At least two rows must cross the
+    threshold; otherwise return None. The interval can include a later return towards
+    the starting position.
     """
     far = np.nonzero(np.asarray(from_start_cm) > away_cm)[0]
     if len(far) < 2:

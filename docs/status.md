@@ -1,97 +1,156 @@
-# How accurate it is and what is unsolved
+# What we can say about the current results
 
-*Start with [the README](../README.md). For what each output holds, read
-[docs/deliverables.md](deliverables.md).*
+[Start here](../README.md) | [How it works](how-it-works.md) | [Read the outputs](deliverables.md)
 
-## What the project does today
+This describes the local `clean-project` implementation reviewed on 7 November
+2026, starting at commit `981c825`. Earlier discussions mention a different
+repair branch. Check the branch before expecting that branch's changes here.
 
-Twelve recordings go in. Thirteen objects come out, each with a path through the room and a
-cloud of 3D points. Every number below is measured on those recordings.
+The project produces estimated paths from stereo and wrist-based turning from
+the recorded hand tracker. It is an experimental pipeline. We can inspect its
+behaviour and check its matrix arithmetic. Physical object-pose accuracy remains
+unmeasured against an independent position and angle reference.
 
-| | |
+## What the saved counts mean
+
+| Saved result | Meaning |
 | --- | --- |
-| Frames with a 3D position | 4,826 |
-| Points recovered per object | 128,553 to 1,011,167 |
-| Position error, measured on an object that never moves | 1.47 cm typical |
-| SE(3) pose, every property verified | 3,697 frames |
+| Twelve selected recordings | Three takes each of pouring, scooping, picking and gripping. |
+| Thirteen object runs | Those twelve plus the stationary bowl in `scoop_01`. |
+| 4,826 trajectory rows | Processed video frames with a saved object position. |
+| 3,697 pose rows | Retained wrist-time samples with a pose written by the current rules. |
+| Nine pose checks passing | The saved matrices and angle calculations agree to their stored precision. |
 
-## The source of the error bar
+These counts were read from the current files. They can change after a rerun.
+In particular, the pose-row count includes assigned stationary poses and wrist
+position fallbacks described below.
 
-One recording contains a red bowl that nobody touches. It should measure no movement at
-all, so whatever movement it appears to have is our error.
+## What the stationary bowl tells us
 
-Seen through the glasses it appears to travel **33.2 cm**, purely because the wearer's head
-moves. Converting into room coordinates brings that down to **14.9 cm**. It falls to **5.8 cm**
-once the worst frame in twenty at each end is dropped. A typical frame is out by **1.47 cm**.
+The red bowl stays on the table while the glasses move. The pipeline calculates
+its position in 451 video frames, covering about 15 seconds. If every estimate
+agreed, all 451 positions would land at one place.
 
-That figure comes from one object in one recording. A carried object has no equivalent
-check, because nobody knows where it truly was. Treat 1.47 cm as the best case.
+To summarise the spread, the code takes the median X, Y and Z coordinates as a
+central position. It measures each estimate's 3D distance from that position,
+sorts the 451 distances and takes the middle one, number 226.
 
-The bowl is watched for the whole fifteen seconds of the recording, so it survives more
-head movement than a shorter window would give it.
+| Coordinates used | Middle distance from the calculated central position |
+| --- | --- |
+| Relative to the glasses | 6.96 cm |
+| After conversion into the room | 1.47 cm |
 
-**What is left still follows the head.** The room conversion removes most of the head
-movement and then stops. The remainder correlates **+0.85** with how far the head has
-moved, so a recording where the wearer walks about more will have a larger error.
+The room conversion makes the positions group more closely. The graph shows
+top views of those same estimates, centred separately and drawn at the same
+scale. The quoted distances use all three coordinates.
 
-`tools/check_room_frame.py` reproduces all of this.
+The full XYZ bounding-box diagonal falls from 33.2 cm to 14.9 cm. This is the
+extent of the estimates, rather than distance travelled along a path. The
+1.47 cm value measures scatter around the pipeline's own median. A fixed bias
+could remain, so it cannot establish absolute position error. A carried object
+also changes visibility and has no equivalent independent check in these recordings.
 
-## Three takes of one task disagree
+`check_room_frame.py` can regenerate the diagnostic with the raw recording.
+The source also compares remaining scatter with glasses movement. Such a
+correlation can suggest an issue worth investigating, but it does not identify
+its cause by itself.
 
-Each task was performed three times. If the measurement were steady, the three takes would
-agree. The spread below is how far apart the three land as a percentage of their own
-average, so lower is better.
+## Implementation limitations confirmed in this checkout
 
-| Measure | scoop | pour | pick | grip | worst |
-| --- | --- | --- | --- | --- | --- |
-| How long it lasted | 9% | 17% | 30% | 28% | 30% |
-| Box diagonal | 56% | 22% | 11% | 4% | 56% |
-| Path length | 15% | 40% | 55% | 16% | 55% |
-| Height range | 91% | 56% | 29% | 8% | 91% |
-| Largest turn | 61% | 35% | 39% | 69% | 69% |
-| Total turn | 61% | 21% | 69% | 56% | 69% |
-| Net displacement | 184% | 122% | 56% | 106% | 184% |
+### Pose positions can fall back to the wrist
 
-Three takes of gripping agree to **4 per cent** on the box diagonal, which shows the
-measuring works when the windows line up. The window start is chosen by where a usable
-click point exists, which has nothing to do with the phase of the task, so three takes of
-one job can be cut at a stir, a lift and a carry.
+The pose builder starts with each wrist transform and replaces its position
+only when a stereo object position is within 50 milliseconds. If none is close
+enough, the wrist position remains. The file has no source flag distinguishing it.
 
-Cutting every take to the same share of its grip improves most measures.
-`tools/repeatability.py --phase 21 84` reproduces that.
+Comparing saved pose times with trajectory times found 114 such rows: 56 in
+`scoop_02`, 53 in `grip_03b` and 5 in `grip_02`. This follows the production code's
+fallback path. A downstream calculation can therefore treat a wrist position as
+an object position. The trajectory CSV remains the place to inspect successful
+camera-derived object positions.
 
-**So the best this project has is the box diagonal over a phase aligned window.** That is
-good enough to tell one task from another. It is too loose to tell two takes of the same
-task apart.
+### Stationary-object orientation is assigned
 
-## What is still open
+When the trimmed position span is below 10 cm, the pose builder treats the
+object as stationary, fixes its position at the median and assigns identity
+rotation. This produces a stable pose by construction. Position staying in one
+place alone cannot establish that an object did not turn about that place.
 
-**The jug comes out too wide.** A spoon pools to 14 to 22 cm and a tin to 14 to 16, which
-are their real sizes. A jug pools to 47 to 52 cm, which is two to three times too big. The
-stereo matcher sees through the glass and returns the surface behind it as well as the
-front, so the cloud is deep along the line of sight. Its position jitters about 0.6 to 0.95
-cm per frame as a result.
+### The frame counters differ
 
-**The touch is late on one recording.** `scoop_03` has its touch detected 2.3 seconds after
-the frames show the spoon being held. The other twelve are right to within half a second.
+Trajectory `frame` counts requested video frames. Pose `frame` counts wrist
+samples. Despite a comment in `object_pose.py`, these files cannot safely be
+joined on `frame`. Use their times and a stated tolerance. The output guide
+also explains the different numbering inside the cloud archive.
 
-**The outline can slide onto the wrong object.** A spoon and the bowl it sits in cover a
-similar number of pixels, so the outline can move from one to the other while the area
-check stays quiet. Watching the frames is the only reliable guard, which
-`tools/check_tracking.py` makes easy.
+### The combined cloud needs an alignment review
 
-## What has never been checked
+The cloud builder subtracts room-coordinate object centres from room-coordinate
+points, then applies the relative rotation from the pose file. That rotation
+is expressed relative to the initial wrist axes. These are different bases.
+The point offsets and rotation need to use consistent coordinates before that
+operation can be interpreted as undoing the object's orientation.
 
-**The object's rotation against anything outside this project.** The rotation is the
-wrist's, carried to the object on the assumption that the grip holds the two together.
-Nothing in these recordings can confirm that, because nobody knows the true angle of a
-spoon in a kitchen.
+The resulting picture is useful for inspecting the attempted combination.
+Its width has yet to be validated as the object's physical size. Keeping a
+model because it is narrower than the original moving stack also cannot
+establish that its shape is right. Transparent surfaces, changing visible
+patches and outline errors are additional possible sources of spread.
 
-**A recording made to test the turning would settle it.** Hold an opaque object still, turn
-it by about 30 degrees and pause, then 60, then 90, then bring it back to where it started,
-all without carrying it anywhere. The angle should sit still during each pause, climb
-between them and return near zero at the end. That single recording would be the first end
-to end check of the glasses, the hand and this code together.
+### The displayed clock has a different start
 
-**The object's position against outside ground truth.** The 1.47 cm comes from our own
-bowl. Nothing independent has confirmed it.
+The pose video waits 0.2 seconds at each end of a sufficiently long detected
+hold. Its caption clock begins at the trimmed trajectory time. The angle still
+uses the pose file's first row as its reference. Compare the saved times when
+checking an exact video moment against the angle graph.
+
+### Reruns depend on the environment and cache
+
+The batch runner expects Jupyter under `~/projectaria_gen2_python_env/bin/`.
+An environment at another path needs a runner change or direct notebook use.
+The notebook cache tag uses the label and tenths-of-a-second start, duration
+and prompt time. It omits the prompt pixel, model and depth settings. Changing
+these can reuse stale intermediates unless the affected cache is rebuilt.
+
+## What needs visual checking
+
+An outline can switch to the bowl or cereal while keeping a plausible area.
+Inspect frames across the whole window. Transparent jugs can give poor stereo
+matches. Thin spoons can provide only a few usable points. The visible-surface
+average can move even when a fixed physical point on the object stays still.
+
+Touch and release are estimated using thresholds. Check them against the video.
+A small object-in-wrist spread is evidence compatible with a steady grip, but
+the code's assumptions still need testing. This checkout prints a warning for
+large grip wander; it continues writing rotations.
+
+## What the three takes tell us
+
+`repeatability.csv` reports differences in duration, displacement, path length,
+bounding-box diagonal, height range and turning measures. For example, its
+grip bounding-box spread is about 4 percent. That describes agreement among
+three recorded actions. The wearer can perform those actions differently, so
+agreement alone does not measure tracking accuracy.
+
+Selecting the same fraction of each estimated hold makes the comparison more
+consistent. It remains a comparison of demonstrations and processing choices.
+The code also computes carry turning over its own detected carry interval, so
+phase selection does not give every reported measure an identical time interval.
+
+## Possible next steps to discuss
+
+For the code meeting, first agree on the objective: estimating an object's path
+and estimating its turning under a steady-grip assumption. Then decide which
+implementation issues above to repair and which evidence is needed for the claims.
+
+My suggestion is a short controlled recording of one opaque object at known
+positions and angles, with pauses and a return to the starting orientation.
+The pauses show whether the estimates settle. An independent position and angle
+reference lets us measure how close they are. Returning near zero checks return
+behaviour; an angle guide or another reference is needed to check angle accuracy.
+
+A separate 3D scan could support a future method that matches a known object
+shape to camera observations. That requires adding a matching method and
+testing it. A scan would supply reference geometry. It would not by itself
+provide the object's true pose throughout the recording. Treat this as a
+proposal for discussion with Dasharadhan and the professors.

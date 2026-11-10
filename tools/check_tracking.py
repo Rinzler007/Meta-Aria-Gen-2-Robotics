@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
-"""Draw frames from a run with the tracked outline on top of them.
+"""Save video frames with cached object outlines for visual inspection.
 
-The pipeline watches the outline's area for drift. Area catches the two loud failures, an
-outline collapsing to nothing and an outline swallowing the table. The quiet failure gets
-past it. An outline that slides off a spoon onto a bowl of similar size keeps its area
-while tracking the wrong thing. The tracker's own confidence stays perfect throughout.
+Check that the outline stays on the intended object throughout the window. A plausible
+mask area alone can miss a switch to another object.
 
-Looking at the frames is the only check for that, so this makes looking cost one command.
-
-    python3 tools/check_tracking.py pour_01
-    python3 tools/check_tracking.py pour_01 --frames 0 30 60 119
-    python3 tools/check_tracking.py grip_02 --frames 0 60 --zoom
-
-`--zoom` crops each panel around the outline and puts two side by side, which is the shape
-a slide wants.
-
-It reads the cached outlines and the exported frames, so it needs a run that has already
-happened. It works nothing out for itself.
+Example: python3 tools/check_tracking.py pour_01 Use --frames to choose indices and
+--zoom for cropped panels. This reads existing cached masks and frames; it does not
+rerun SAM 2.
 """
 
 import argparse
@@ -34,15 +24,14 @@ CACHE = REPO / "cache"
 
 
 def find_tag(recording):
-    """Cache names carry the window, so one recording can have more than one run behind it."""
-    # A re-pointed run is written beside the original under its own name. It is a second
-    # version of the same window, so it must never be mistaken for the window itself.
+    """Find the newest ordinary mask-cache tag matching this recording name."""
+    # Exclude separately named retracking caches from the ordinary run selection.
     hits = [p for p in sorted(CACHE.glob(f"masks_{recording}_*.npz"))
             if not p.stem.endswith("_retrack")]
     if not hits:
         raise SystemExit(f"no cached masks for {recording}. Run the notebook on it first.")
-    # The most recent run is the one the committed outputs came from, so that is the one
-    # worth looking at when there is a choice.
+    # Choose the newest matching mask cache by modification time. Check its settings when
+    # several cached runs exist.
     newest = max(hits, key=lambda p: p.stat().st_mtime)
     return re.sub(r"^masks_|\.npz$", "", newest.name)
 
@@ -67,13 +56,12 @@ def main():
         raise SystemExit(f"no exported frames in cache/frames_{tag}")
     H, W = iio.imread(frames[0]).shape[:2]
 
-    # Without a list we spread eight frames over the window, weighted towards the opening
-    # frames. A prompt sitting on the wrong object shows itself there first.
+    # Use selected frame indices or the default sample list, keeping only indices inside the
+    # cache.
     picks = a.frames or [0, 8, 16, 30, 60, 90, 110, len(keys) - 1]
     picks = [p for p in picks if 0 <= p < len(keys)]
 
-    # A panel drawn from the re-pointed run, so one picture can carry the whole story: the
-    # outline where it started, where it drifted to, then where re-pointing sent it.
+    # Optionally include a panel from a separately cached retracking run.
     extra = None
     if a.retrack_at is not None:
         rt = CACHE / f"masks_{tag}_retrack.npz"
@@ -95,9 +83,7 @@ def main():
         img = iio.imread(frames[k])
         box = slice(None), slice(None)
         if a.zoom and m.any():
-            # Crop around the outline so a small one fills the panel. The same crop is used
-            # on every panel of a zoomed sheet, taken from the first, so the two pictures
-            # are at the same scale and a shrinking outline really looks like it shrank.
+            # Use the first selected outline to set one shared crop for all zoomed panels.
             ys, xs = np.where(np.unpackbits(z[keys[picks[0]]])[:H * W].reshape(H, W).astype(bool))
             cy, cx, r = int(ys.mean()), int(xs.mean()), 360
             box = (slice(max(0, cy - r), min(H, cy + r)),
@@ -118,7 +104,7 @@ def main():
                      fontsize=12 if a.zoom else 9)
         ax.axis("off")
 
-    # Any axes left over from an uneven grid would otherwise show an empty white box.
+    # Hide unused panels at the end of the grid.
     for ax in np.atleast_1d(axes).ravel()[n_panels:]:
         ax.axis("off")
 

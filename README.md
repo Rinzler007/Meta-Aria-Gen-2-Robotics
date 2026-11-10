@@ -1,139 +1,96 @@
-# Object tracking from Meta Aria Gen 2 recordings
+# Following an object with Meta Aria Gen 2 glasses
 
-This project takes a recording made with Meta Aria Gen 2 glasses and works out two things
-about an object the wearer handles.
+Imagine picking up a jug, pouring into a bowl and putting it down somewhere else.
+This project uses the glasses' recording to estimate where the jug went and how it
+turned. A pose video plays the recording beside a moving graph so we can inspect
+those estimates while watching the action.
 
-| What it produces | Where it goes |
+The position comes from the cameras. The turning comes from Meta's wrist tracking,
+with the assumption that the object stays fixed in the hand during a grip.
+
+## Start by watching one example
+
+Open [the pouring pose video](videos/pour_02_pose.mp4). The left side shows the
+recording. On the right, the black dot is the calculated object position, the line
+joins earlier positions and the three coloured arrows show the wrist's directions
+at that position. The graph is built from saved measurements.
+
+The arrows use the wrist as a guide to the held object's turning. The project has
+yet to measure the physical object-pose error against an independent reference.
+The [current limitations](docs/status.md) explain what needs care in this checkout.
+
+## What goes in and what we calculate
+
+A `.vrs` file is one recording containing several channels, called streams. A camera
+stream is a video. The code reads it one frame at a time. A frame is a still picture. Other
+streams contain timed hand-tracking and glasses-motion measurements.
+
+| Available in the recording | What this project does with it |
 | --- | --- |
-| The path the object travels through the room | `outputs/object_<name>_trajectory.csv` |
-| The object's surface as 3D points, frame by frame | `outputs/object_<name>_clouds.npz` |
+| Colour video | SAM 2 follows the selected object's outline. |
+| Left and right front-camera videos | Stereo matching estimates distances to visible details. |
+| Camera calibration | Tells the code the cameras' geometry and how they are mounted. |
+| Glasses pose, called VIO | Expresses the object position in the recording's room coordinates. |
+| Hand landmarks and wrist pose | Helps choose the action window and supplies wrist orientation. |
 
-Twelve recordings were made on 8 October 2026. They hold thirteen objects, because
-`scoop_01` has a second one worth tracking. Across those thirteen, 4,826 frames carry a 3D
-position and each object has between 128,553 and 1,011,167 points.
+For each processed video frame, the code recovers 3D locations on the visible
+object and averages the retained locations into one representative position.
+Repeating this over time gives the trajectory, which means the object's estimated
+path. The [method guide](docs/how-it-works.md) follows this calculation from start
+to finish and explains where each formula gets its inputs.
 
-## What the glasses give and what this code adds
+## What was recorded
 
-The glasses record video at 30 frames a second. A chip inside them also works out 21 points
-on each hand and where the glasses themselves are in the room.
+There are three selected takes each of pouring, scooping, picking and gripping.
+That gives twelve recordings from 8 October 2026. We also track the stationary
+red bowl in `scoop_01`, giving thirteen object runs. The bowl lets us inspect how
+much a stationary object's calculated position wanders.
 
-The glasses never say where an object is or which way it faces. This code works that out.
-It follows the object's outline through the video. It uses the two forward cameras to
-measure how far away the object is and turns that into 3D points. Then it converts those
-points out of the wearer's head and into the room.
+The saved files currently contain 4,826 successful position rows and 3,697 pose
+rows. These are counts of saved results. Their meaning and limitations are in the
+[output guide](docs/deliverables.md).
 
-## What is measured and what is borrowed
+## A reading order for the code discussion
 
-The object's position is measured from the object's own 3D points.
+1. Watch `pour_02_pose.mp4` and identify the dot, line and arrows.
+2. Read [how it works](docs/how-it-works.md), following the jug through each step.
+3. Open `tools/object_runs.csv` to see the recording, time window and prompt pixel.
+4. Follow `notebooks/object_pipeline.ipynb` from its settings to its saved trajectory.
+5. Read `tools/touch_release.py` and `tools/object_pose.py` for the wrist-based pose.
+6. Read `tools/animate_pose.py` for how those saved results become the pose video.
+7. Discuss the [limitations and possible next steps](docs/status.md).
 
-The object's rotation is the wrist's rotation. The glasses report which way a hand is
-turned and they say nothing about which way a spoon is turned, so while the hand holds the
-object the two are treated as turning together.
+You can follow that route without rerunning the pipeline. The notebook includes
+outputs from a saved run. Its current settings select the bowl, so compare its
+`LABEL` with the example you are discussing.
 
-## Running it
+## Find the right guide
 
-```bash
-python3 -m venv ~/projectaria_gen2_python_env
-source ~/projectaria_gen2_python_env/bin/activate
-pip install -r requirements.txt
-```
-
-These read files that are already committed, so they work on a fresh copy with no
-recordings present.
-
-```bash
-python3 tools/object_summary.py       # every recording in one table
-python3 tools/object_pose.py --check  # proves the poses are real rigid body transforms
-python3 tools/render_object_cloud.py  # redraws the object figures
-```
-
-`docs/running.md` has the full order for a new recording.
-
-## How accurate it is
-
-One recording contains a bowl that nobody touches. It should measure no movement at all, so
-whatever movement it appears to have is our error. A typical frame is out by **1.47 cm**.
-
-That number comes from one object in one recording. A carried object has no equivalent
-check, so treat 1.47 cm as the best case.
-
-`docs/status.md` lists what is accurate and what is still open.
-
-## Where to look
-
-| What you want | Where it is |
+| Question | Guide |
 | --- | --- |
-| How the method works, step by step | `docs/how-it-works.md` |
-| What is inside every output file | `docs/deliverables.md` |
-| Which commands to run and in what order | `docs/running.md` |
-| How accurate it is and what is unsolved | `docs/status.md` |
-| Which recordings exist | `docs/recordings.md` |
-| How to make a new recording | `docs/glasses_runbook.md` |
+| How does the calculation work? | [How it works](docs/how-it-works.md) |
+| What do the graphs, matrices and file columns mean? | [Reading the outputs](docs/deliverables.md) |
+| How do I set up and run it? | [Running the project](docs/running.md) |
+| What has been checked and what remains uncertain? | [Current status](docs/status.md) |
+| Which recordings exist? | [Recording list](docs/recordings.md) |
+| How were the glasses used to record them? | [Glasses runbook](docs/glasses_runbook.md) |
 
-## Every file in this repository
+## Repository layout
 
-### The pipeline
+| Location | Purpose |
+| --- | --- |
+| `notebooks/object_pipeline.ipynb` | Main object outline, stereo and position calculation. |
+| `tools/object_runs.csv` | Settings for each object run. |
+| `tools/` | Helpers for setup, pose calculation, figures and reports. The [running guide](docs/running.md#tool-map) maps them. |
+| `outputs/` | Saved positions, poses, point clouds and figures. |
+| `videos/` | Exported recordings and pose videos. |
+| `docs/` | These guides. |
+| `reports/` | Earlier weekly reports, kept as project history. |
+| `recordings/` | Local raw recordings, excluded from Git. |
+| `cache/` | Intermediate frames, videos and masks that can be reused. |
+| `models/` | SAM 2 weights used by the notebook. |
+| `vendor/` | Extracted Meta SDK samples for device work. |
 
-```
-notebooks/object_pipeline.ipynb   Turns one recording into the path and the point cloud
-tools/run_all_objects.py          Runs that notebook over every recording
-tools/object_runs.csv             The window and the click point for each recording
-```
-
-### Building the pose
-
-```
-tools/touch_release.py     Finds when the hand closed on the object and when it let go
-tools/object_pose.py       Writes the 4 by 4 pose for every frame
-tools/grip_from_object.py  Distance from the hand to the object, used by the two above
-tools/object_model.py      Pools every frame into one model of the object
-tools/shared.py            Five small helpers that several tools need
-```
-
-### Drawing the results
-
-```
-tools/render_object_cloud.py  The object and the path it took, four panels
-tools/render_pose.py          The turning, the axis and the movement
-tools/animate_pose.py         The videos, recording beside pose
-tools/view_frame.py           Works out the across and away and up axes for those three
-tools/export_video.py         Exports a recording to mp4
-tools/export_ply.py           Rebuilds the PLY clouds for CloudCompare or MeshLab
-```
-
-### Setting up a new recording
-
-```
-tools/check_recordings.py  Checks a recording is usable and writes docs/recordings.md
-tools/find_prompt.py       Finds a pixel on the object to click
-tools/grasp_intervals.py   Finds when a hand is holding something, from the hand shape
-tools/auto_window.py       Proposes the window for each recording from the grip
-tools/check_tracking.py    Draws frames with the tracked outline on them
-```
-
-### Reporting
-
-```
-tools/object_summary.py      Every run in one table and one figure
-tools/repeatability.py       Whether the three takes of a task agree
-tools/object_head_motion.py  How far the glasses moved during each window
-tools/check_room_frame.py    How much head movement the room conversion removes
-```
-
-### Results
-
-```
-outputs/    The thirteen trajectories, point clouds and figures
-videos/     The twelve recordings and the thirteen pose videos
-docs/       The written explanation
-reports/    The weekly reports, one per week
-```
-
-### Folders kept out of git
-
-```
-recordings/  The raw .vrs files, 5.1 GB
-cache/       Working files that the pipeline rebuilds when they are missing
-models/      The SAM 2 model, downloaded on demand
-vendor/      Meta's sample code, extracted in one command
-```
+To begin with the saved results, read the guides and watch the videos. To run code,
+use the [setup instructions](docs/running.md). Most reporting and drawing commands
+write files, so the running guide distinguishes inspection from regeneration.

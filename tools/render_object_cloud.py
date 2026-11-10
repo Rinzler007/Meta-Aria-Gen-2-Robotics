@@ -1,30 +1,15 @@
 #!/usr/bin/env python3
-"""Draw the two deliverables for one recording, so each can be read on its own.
+"""Draw one surface snapshot, the attempted combined cloud and two trajectory plots.
 
-The shape of the object and the path it took get a panel each. A hundred copies of a soup
-tin laid along its path make a smear in which neither is visible. This draws them apart.
+Example: python3 tools/render_object_cloud.py pick_02 pour_01 Use --row to place the
+four panels across one row.
 
-    python3 tools/render_object_cloud.py                  # every recording
-    python3 tools/render_object_cloud.py pick_02 pour_01  # just these
-    python3 tools/render_object_cloud.py --row            # the four panels in one row
+A snapshot dot is a retained stereo surface location. Dark hexagons in the combined
+panel contain more projected points. The path and height plots use saved trajectory
+positions. The combined cloud has the alignment limitation described in docs/status.md.
 
-The top row is the object. The bottom row is where it went.
-
-**One frame** is the surface both cameras could see at a single instant. It is thin and
-one sided, because depth comes from matching what the two forward cameras each saw.
-
-**The object** is every frame carried back into the object's own frame, where the object
-stands still and the path falls away. It is drawn as a shading, because a hundred thousand
-dots paint a solid block. The dark middle is the object and the pale edge is stereo noise.
-
-**The path from above** and **the height against time** use the trajectory alone, with no
-surface points. The start is a circle and the finish is a cross.
-
-The path is drawn in the wearer's own axes, so x runs across the body and y runs away from
-them in every recording. `tools/view_frame.py` works that turn out. It is a turn about the
-vertical, so every distance and every height is exactly what it was.
-
-It needs `tools/object_pose.py` and `tools/object_model.py` to have run first.
+This reads saved poses and clouds, calls the model builder directly and uses raw
+recordings to obtain wearer-facing display axes when available.
 """
 
 import argparse
@@ -35,8 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import matplotlib
-# A file backend, chosen before pyplot loads, because this runs in a terminal with no
-# window for a figure to appear in.
+# Save plots directly to image files when running from a terminal.
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -46,23 +30,16 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import object_model as om
 
-# Which axis points upwards ? We checked. Nobody assumed. The spoon is lifted out of a
-# bowl during these frames and z is the axis that climbs steadily with it, gaining 9.1 cm,
-# while the other two wander without going anywhere.
+# Use coordinate index 2, z, as up in the recording's gravity-aligned room frame.
 UP = 2
 
-# The two axes that are not up, kept in this order so every panel agrees with every other.
+# Keep the two horizontal coordinate indices in a consistent order.
 FLAT = [i for i in range(3) if i != UP]
 AXIS = "xyz"
 
 
 def window_of(label):
-    """Which recording a label came from, with the second its window opened.
-
-    The axes are built from where the wearer was facing at that second, so those are the
-    two facts we need. One recording can hold two objects, such as the spoon being carried
-    and the bowl it is carried to, which is why we match on the label.
-    """
+    """Find the recording and window start associated with this output label."""
     for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
         if (r.get("label") or r["recording"]) == label:
             return r["recording"], float(r["start_s"])
@@ -70,17 +47,15 @@ def window_of(label):
 
 
 def frame_to_show(clouds, keys):
-    """Which single frame to draw as the example of what one frame gives you.
-
-    The fullest one. A frame where stereo found almost nothing would be honest about the
-    worst case and useless for showing what the method does.
+    """Choose the successful frame containing the most surface points for the snapshot
+    panel.
     """
     sizes = [len(clouds[k]) for k in keys]
     return keys[int(np.argmax(sizes))], max(sizes)
 
 
 def render(label, dest, row=False):
-    """Draw the four panels for one object run. Returns what was measured, for printing."""
+    """Save the four-panel figure and return the measurements printed in the report."""
     npz = OUT / f"object_{label}_clouds.npz"
     traj_csv = OUT / f"object_{label}_trajectory.csv"
     if not npz.exists() or not traj_csv.exists():
@@ -100,38 +75,35 @@ def render(label, dest, row=False):
     path = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                      for r in rows])
 
-    # Face the wearer, so that two takes of one task can be laid side by side. Imported here
-    # and not at the top, because view_frame loads the Aria libraries and we only want that
-    # cost when there is a path to turn.
+    # Build fixed wearer-facing axes from this recording and window start for the path and
+    # single-frame surface plot.
     from view_frame import view_rotation
     recording, start_s = window_of(label)
     V, _gap = (view_rotation(recording, start_s) if recording else (None, None))
     if V is not None:
         path = path @ V.T
-        # The single frame of surface is in room coordinates too, so it comes along. The
-        # pooled model does not, since that one already lives in the object's own frame.
+        # Use the same display directions for the room-coordinate path and snapshot. The
+        # attempted pooled cloud is displayed separately.
         names = ("across the body", "away from the body", "up")
     else:
         names = ("x", "y", "z")
 
-    # Everything is drawn in centimetres about its own middle. The room's zero sits
-    # wherever the recording happened to start, so raw numbers run to metres and tell a
-    # reader nothing. Taking the middle out leaves the shape and the distance travelled.
+    # Convert metres to centimetres. Centre the snapshot and pooled cloud on their own
+    # centres; draw the path relative to its starting position.
     one = (z[best_key] - z[best_key].mean(axis=0)) * 100
     if V is not None:
         one = one @ V.T
     obj = (model - np.median(model, axis=0)) * 100
     way = (path - path[0]) * 100
 
-    # Two by two to read on a screen. A slide leaves a wide strip under the text and
-    # nothing else, so that case gets one row instead.
+    # Use a two-by-two layout by default or four panels in a row with --row.
     if row:
         fig, axes = plt.subplots(1, 4, figsize=(22, 5.0))
     else:
         fig, grid = plt.subplots(2, 2, figsize=(13, 10.5))
         axes = grid.ravel()
 
-    # --- one frame -------------------------------------------------------------------
+    # Panel 1: retained surface locations from one successful frame.
     ax = axes[0]
     ax.scatter(one[:, FLAT[0]], one[:, UP], s=3, color="#36454F", alpha=0.55)
     ax.set_aspect("equal")
@@ -140,18 +112,16 @@ def render(label, dest, row=False):
     ax.set_ylabel("height (cm)")
     ax.grid(alpha=0.25)
 
-    # --- the object ------------------------------------------------------------------
+    # Panel 2: the attempted combination of surface snapshots across time.
     ax = axes[1]
-    # The middle 98 per cent sets the limits. A handful of points a long way out would
-    # otherwise shrink the object to a dot in the corner of its own panel, which is what
-    # depth noise does to every one of these clouds.
+    # Set the combined-cloud view using the 1st and 99th coordinate percentiles, with a
+    # small margin.
     lo, hi = np.percentile(obj, [1, 99], axis=0)
     pad = 0.12 * max(hi - lo)
     xlim = (lo[FLAT[0]] - pad, hi[FLAT[0]] + pad)
     ylim = (lo[UP] - pad, hi[UP] + pad)
-    # A logarithmic count scale, because the core holds hundreds of times more points than
-    # the halo. On a linear scale the halo disappears entirely and the picture stops being
-    # honest about how much noise is in the cloud.
+    # Count projected points in small hexagons. Higher counts appear darker on a logarithmic
+    # scale.
     hb = ax.hexbin(obj[:, FLAT[0]], obj[:, UP], gridsize=70, cmap="magma_r",
                    bins="log", extent=(*xlim, *ylim), mincnt=1)
     ax.set_aspect("equal")
@@ -166,19 +136,16 @@ def render(label, dest, row=False):
     cbd.set_label("points per cell")
     ax.grid(alpha=0.2)
 
-    # --- the path from above ----------------------------------------------------------
+    # Panel 3: the estimated route viewed from above.
     ax = axes[2]
     sc = ax.scatter(way[:, FLAT[0]], way[:, FLAT[1]], c=t_s - t_s[0], cmap="viridis", s=14)
     ax.plot(way[:, FLAT[0]], way[:, FLAT[1]], color="#999999", lw=1, zorder=0)
-    # Start and finish marked, because a coloured line alone leaves a reader guessing which
-    # end it began at.
+    # Mark the first position with a circle and the last with a cross.
     ax.plot(way[0, FLAT[0]], way[0, FLAT[1]], "o", ms=11, mfc="none", mec="black", mew=2)
     ax.plot(way[-1, FLAT[0]], way[-1, FLAT[1]], "X", ms=12, color="black")
     ax.set_aspect("equal")
-    # A square window around the path, sized by whichever direction it ran furthest in.
-    # Both axes keep the same centimetre, so the shape of the path stays true. Without
-    # this a carry that goes thirty centimetres one way and five the other is drawn as a
-    # thin strip along the bottom of its own panel.
+    # Use a square plotting area with equal distance scales so the route's shape stays
+    # readable.
     mid = (way[:, FLAT].max(axis=0) + way[:, FLAT].min(axis=0)) / 2
     half = float(np.ptp(way[:, FLAT], axis=0).max()) / 2 * 1.15 + 1.0
     ax.set_xlim(mid[0] - half, mid[0] + half)
@@ -190,7 +157,7 @@ def render(label, dest, row=False):
     ax.set_ylabel(f"{names[FLAT[1]]} (cm)")
     ax.grid(alpha=0.25)
 
-    # --- the height against time -------------------------------------------------------
+    # Panel 4: estimated height relative to the starting position over elapsed time.
     ax = axes[3]
     ax.plot(t_s - t_s[0], way[:, UP], color="#B85042", lw=2)
     rise = float(way[:, UP].max() - way[:, UP].min())
@@ -202,12 +169,11 @@ def render(label, dest, row=False):
     cb = fig.colorbar(sc, ax=axes[2], fraction=0.045, pad=0.02)
     cb.set_label("seconds")
 
-    # The caption has to describe the layout it is actually drawn in.
+    # Choose the caption matching the selected panel arrangement.
     where = "the object, then where it went" if row else "top row is the object, bottom row is where it went"
     fig.suptitle(f"{label}:  {where}", fontsize=13, y=0.99)
     fig.tight_layout()
-    # Saved before anything can close the figure. Calling show() first closes it and a
-    # savefig afterwards writes a blank white image, which has caught this project out.
+    # Save the figure before closing it.
     fig.savefig(dest, dpi=140, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
@@ -233,9 +199,8 @@ def main():
         label = re.sub(r"^object_|_clouds\.npz$", "", npz.name)
         if args.only and label not in args.only:
             continue
-        # Runs of the pipeline on somebody else's recording live in this folder too, put
-        # there so the grip detection could be scored outside our lab. They are not our
-        # demonstrations, so they stay out of our figures unless they are asked for by name.
+        # By default, render only labels listed in this project's run table. Explicit labels
+        # can select other saved results.
         if not args.only and label not in mine:
             continue
         dest = OUT / (f"object_{label}_cloud_row.png" if args.row

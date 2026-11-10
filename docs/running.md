@@ -1,167 +1,209 @@
-# Running this repository
+# Running the project
 
-*Start with [the README](../README.md). For what these commands are doing, read
-[docs/how-it-works.md](how-it-works.md).*
+[Start here](../README.md) | [How it works](how-it-works.md) | [Read the outputs](deliverables.md)
 
-## Setup
+Run the commands below from the repository root unless a step says otherwise.
+You can read the code, tables and videos before rerunning anything. Regeneration
+commands replace files in `outputs/` or `videos/`, so use a working copy when
+you want to preserve the current results.
+
+## 1. Set up the recorded environment
 
 ```bash
 python3 -m venv ~/projectaria_gen2_python_env
 source ~/projectaria_gen2_python_env/bin/activate
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 ```
 
-## What runs without a recording
+The requirements file pins the versions used for this project. Device access,
+notebook execution and result analysis use different parts of that environment.
+The current batch runner expects Jupyter at the environment path above.
 
-The recordings are 5.1 GB and git keeps them out, so a fresh copy of this repository
-arrives with the code and the results. These commands read what is committed.
+To rebuild positions, put the raw `.vrs` files in `recordings/` and make sure
+the notebook can load `models/sam2_b.pt`. The notebook checks that both folders
+exist. Raw recordings, model weights and intermediate cache files are excluded
+from Git. See the [glasses runbook](glasses_runbook.md) for recording and download.
+
+## 2. Inspect saved results first
+
+Open `videos/pour_02_pose.mp4`, `outputs/object_pour_02_cloud.png` and
+`outputs/object_pour_02_trajectory.csv`. The [output guide](deliverables.md)
+explains the panels and columns.
+
+This command reads saved pose files and prints the numerical checks:
 
 ```bash
-python3 tools/object_summary.py       # every recording in one table
-python3 tools/repeatability.py        # whether the three takes of a task agree
-python3 tools/object_pose.py --check  # proves the poses are real rigid body transforms
-python3 tools/render_object_cloud.py  # redraws the object figures
-python3 tools/render_pose.py          # redraws the pose figures
-python3 tools/export_ply.py           # rebuilds the PLY clouds, which git ignores
+python3 tools/object_pose.py --check
 ```
 
-Every video is committed as well, both the twelve recordings and the thirteen pose videos
-made from them, so they can be watched without the `.vrs` files.
+It passed on 3,697 rows in the reviewed checkout. Read [status](status.md) for
+what those checks establish and the implementation limitations they cannot detect.
 
-## The shortest run on one recording
+## 3. Rebuild one existing run
 
-With the recording present, these four commands produce both deliverables and a video.
+Use `pour_02`, which has a recording, chosen window and prompt in the run table.
+The optional notebook copy below keeps execution outputs out of the committed
+notebook. It must sit beside the original because the notebook locates the
+repository from its parent folder.
 
 ```bash
-python3 tools/run_all_objects.py pour_01   # the path and the point cloud
-python3 tools/touch_release.py             # when the hand closed on the object and let go
-python3 tools/object_pose.py               # the 4 by 4 pose per frame
-python3 tools/animate_pose.py pour_01      # the video, to see whether it worked
+python3 tools/run_all_objects.py pour_02 --notebook notebooks/object_pipeline_local.ipynb
+python3 tools/check_tracking.py pour_02
+python3 tools/touch_release.py pour_02
+python3 tools/object_pose.py pour_02
+python3 tools/animate_pose.py pour_02
 ```
 
-That writes these.
+The first command calculates masks, stereo points and the trajectory. The second
+writes sample frames with outlines for visual inspection. Touch/release then
+estimates the held interval. The pose tool combines object position with wrist
+orientation. The final command makes `videos/pour_02_pose.mp4`.
 
-| File | What it is |
-| --- | --- |
-| `outputs/object_pour_01_trajectory.csv` | The path, one row per frame |
-| `outputs/object_pour_01_clouds.npz` | The point cloud, frame by frame |
-| `outputs/object_pour_01_pose.csv` | The pose from the touch to the release |
-| `outputs/touch_release.csv` | One row per object |
-| `videos/pour_01_pose.mp4` | The recording beside the pose turning |
+The local notebook copy is an extra working file. It is not automatically ignored
+by Git. Without `--notebook`, the runner edits and executes the main notebook in place.
 
-A cold run takes about fifteen minutes and almost all of it is the first command. Outlines
-are cached per window, so a second run of the same window takes about three.
+Cached masks can shorten a repeat run. Before changing the prompt pixel, model
+or calculation settings, review the cache limitation in [status](status.md).
+Do not assume that a rerun recomputed every intermediate result.
 
-## Setting up a new recording
+## 4. Prepare a new recording
 
-### 1. Check the recording is usable
+### Check the file
 
 ```bash
 python3 tools/check_recordings.py recordings/*.vrs
-python3 tools/check_recordings.py --manifest   # refreshes docs/recordings.md
 ```
 
-### 2. Find when the hand was holding something
+Read the stream, hand-tracking and VIO checks, then inspect the generated contact
+sheets to see whether the task stays in view. A technically usable file still
+needs this visual check.
+
+To rebuild the recording inventory from local raw files:
+
+```bash
+python3 tools/check_recordings.py --manifest
+```
+
+This replaces `docs/recordings.md`, including its introductory text. Run it only
+when the local recordings are the set you intend to inventory. In that table,
+Hand tracking describes detections of the estimated acting hand, Pose counts
+accepted glasses poses and Head gives the glasses' accumulated travel. The
+stationary label in Head means below the tool's walking threshold.
+
+### Propose the action window
 
 ```bash
 python3 tools/grasp_intervals.py
-python3 tools/auto_window.py --action          # shows the window it would choose
-python3 tools/auto_window.py --action --write  # writes it into tools/object_runs.csv
+python3 tools/auto_window.py --action
 ```
 
-### 3. Pick a pixel on the object
+The first command writes the hand-shape plots and intervals. The second prints
+window proposals. Review them against the video before writing them:
+
+```bash
+python3 tools/auto_window.py --action --write
+```
+
+That command updates existing rows in `tools/object_runs.csv`. For a new recording,
+add a row yourself. The hand-shape tool also needs the new name in that table,
+or you can pass its recording name directly to inspect it first.
+
+### Choose the object and prompt
 
 ```bash
 python3 tools/find_prompt.py scoop_01 --from 2.84 --to 4.84
 ```
 
-That writes a contact sheet of candidate pixels into `outputs/`. Open it and pick the frame where the object looks most plainly like itself. Put that
-pixel and its second into `tools/object_runs.csv`.
+This existing example searches a short interval and writes candidate outlines
+for inspection. For a new run, use its name and a suitable interval. Choose a
+frame where the object is clear and record the selected pixel and time.
 
-Two things to watch for. On a transparent object the search tends to return whatever solid
-thing is behind it. And a pixel that looks clean on one frame can still fail, because this
-runs the single frame matcher while the pipeline runs the video one.
+| Run-table field | What to enter |
+| --- | --- |
+| `recording` | Filename prefix before the appended date and time, for example `pour_02`. |
+| `label` | Output name if different from the recording. The bowl uses `scoop_01_bowl`. |
+| `start_s` | Window start, in seconds from the first colour frame. |
+| `duration_s` | Window duration, in seconds. |
+| `prompt_s` | Time of the frame containing the selected prompt pixel. Keep it inside the window. |
+| `prompt_x`, `prompt_y` | Pixel column and row in the original colour frame. |
+| `note` | What is being followed and anything the next reader should watch for. |
 
-### 4. Run the pipeline
+Run the pipeline for the new label and inspect outlines across the window.
+Changing a window also requires checking that the saved prompt still belongs
+to a usable frame inside it.
+
+The current pose builder defaults to the right wrist, matching the selected
+October takes. The run table has no hand-side field. A new left-handed take
+needs an implementation review before its pose is interpreted.
+
+## 5. Rebuild figures and reports
+
+After positions and poses exist, these commands write additional results:
 
 ```bash
-python3 tools/run_all_objects.py           # everything in object_runs.csv
-python3 tools/run_all_objects.py pour_01   # or one recording
+python3 tools/object_model.py pour_02
+python3 tools/render_object_cloud.py pour_02
+python3 tools/render_pose.py pour_02
+python3 tools/animate_pose.py pour_02 --still
 ```
 
-### 5. Look at the frames
+The model and combined-cloud panel are diagnostic attempts with the alignment
+limitation documented in [status](status.md). The cloud renderer calls the model
+builder directly; it does not depend on a previously saved model archive.
+
+For the full set, omit labels. These reporting commands also write files:
 
 ```bash
-python3 tools/check_tracking.py pour_01
+python3 tools/object_head_motion.py
+python3 tools/object_summary.py
+python3 tools/repeatability.py
+python3 tools/repeatability.py --phase 21 84
+python3 tools/export_ply.py
 ```
 
-The drift check inside the pipeline watches the area of the outline. It catches an outline
-collapsing or swallowing the table. Telling you the outline is on the right object is
-beyond it, so use your eyes.
+Run head-motion reporting before the summary if you want those values included.
+The repeatability tool reads trajectory and pose files directly. Its phase
+selection uses `grasp_intervals.csv`. To recompute all positions, run
+`run_all_objects.py` without labels, then rebuild touch/release and pose files
+before drawing their downstream results.
 
-### 6. Build everything that depends on the runs
+`animate_pose.py --smooth 9` smooths the displayed position line over nine
+samples. It leaves the saved position tables unchanged. Use unsmoothed data for
+reporting movement measures and state any display smoothing when showing a video.
 
-```bash
-python3 tools/touch_release.py        # when the hand closed on the object and let go
-python3 tools/object_pose.py          # the 4 by 4 pose per frame
-python3 tools/object_head_motion.py   # how far the glasses moved per window
-python3 tools/object_model.py         # one model of the object from every frame
-python3 tools/grip_from_object.py     # how close the hand came to the object
-python3 tools/render_object_cloud.py  # the object and its path
-python3 tools/render_pose.py          # the turning
-python3 tools/view_frame.py           # the travel along the wearer's own axes
-python3 tools/animate_pose.py --smooth 9   # the videos
-python3 tools/object_summary.py       # every run in one table
-python3 tools/repeatability.py        # whether the three takes agree
-python3 tools/export_ply.py           # the PLY clouds
-python3 tools/object_pose.py --check  # proves the poses are rigid body transforms
-```
+## Tool map
 
-The order matters in four places. `touch_release.py` runs before `object_pose.py`, because
-the pose is measured from the touch and that is the tool that finds it. `object_pose.py`
-runs before the model tool and before `render_object_cloud.py`, since both undo the pose it
-writes. `object_summary.py` picks up the head motion when it is there. And
-`repeatability.py` reads the summary.
-
-## What every tool does
-
-### The pipeline
-
-| Tool | What it does |
+| Tool | Purpose |
 | --- | --- |
-| `run_all_objects.py` | Runs the notebook over everything in `object_runs.csv` |
-| `touch_release.py` | Finds when the hand closed on the object and when it let go |
-| `object_pose.py` | Writes the 4 by 4 pose per frame |
-| `grip_from_object.py` | Distance from the hand to the object |
-| `object_model.py` | Pools every frame into one model of the object |
-| `shared.py` | The five helpers more than one tool needs |
+| `run_all_objects.py` | Applies each run-table row to the main notebook and executes it. |
+| `grasp_intervals.py` | Proposes holding periods from hand shape. |
+| `auto_window.py` | Converts those periods into processing-window proposals. |
+| `find_prompt.py` | Shows candidate SAM prompt pixels and outlines. |
+| `check_tracking.py` | Writes frames with tracked outlines for inspection. |
+| `touch_release.py` | Estimates touch and release using object and hand measurements. |
+| `object_pose.py` | Writes wrist-based pose tables or checks saved matrices with `--check`. |
+| `grip_from_object.py` | Computes distances between the hand and recovered object surface. |
+| `object_model.py` | Attempts to align and combine clouds from multiple times. |
+| `render_object_cloud.py` | Draws the four cloud and trajectory panels. |
+| `render_pose.py` | Draws angle, movement and matrix illustrations. |
+| `animate_pose.py` | Draws pose videos or selected still moments. |
+| `view_frame.py` | Defines display directions and can print movement ranges. |
+| `object_head_motion.py` | Summarises glasses movement during processing windows. |
+| `object_summary.py` | Writes a table and figure comparing runs. |
+| `repeatability.py` | Compares measures across three takes of each task. |
+| `check_room_frame.py` | Inspects the stationary bowl before and after the room conversion. |
+| `check_recordings.py` | Checks raw files and can rebuild the recording inventory. |
+| `export_video.py` | Exports colour footage as MP4. |
+| `export_ply.py` | Exports stacked clouds for a 3D viewer. |
+| `shared.py` | Imported helpers for angles, alignment, cloud width and carry selection. |
 
-### Drawing
+## A small validation recording to discuss
 
-| Tool | What it does |
-| --- | --- |
-| `render_object_cloud.py` | The object and its path, four panels per recording |
-| `render_pose.py` | The turning, the axis, the movement and the matrices |
-| `animate_pose.py` | The mp4 of the recording beside the pose |
-| `view_frame.py` | The across and away and up axes. Prints a table and writes nothing |
-| `export_video.py` | Exports a recording to mp4 |
-| `export_ply.py` | Rebuilds the PLY clouds |
+One proposed next check is an opaque object placed at known positions and turned
+to known angles, with pauses and a return to its start. Keep it and the working
+hand in view. Record the reference positions and angles independently, then
+compare saved estimates at the pauses. A flat angle plateau shows stable
+behaviour. Agreement with the reference angle measures correctness.
 
-### Preparing a recording
-
-| Tool | What it does |
-| --- | --- |
-| `check_recordings.py` | Validates a recording and writes the manifest |
-| `find_prompt.py` | Searches for usable pixels to click |
-| `grasp_intervals.py` | When a hand is holding something, from the hand shape |
-| `auto_window.py` | Proposes the window from the grip |
-| `check_tracking.py` | Draws frames with the tracked outline on them |
-
-### Reporting
-
-| Tool | What it does |
-| --- | --- |
-| `object_summary.py` | Every run in one table and one figure |
-| `repeatability.py` | Whether the three takes of a task agree |
-| `object_head_motion.py` | How far the glasses moved during each window |
-| `check_room_frame.py` | How much head movement the room conversion removes |
+This is a suggested experiment for discussion. The [status guide](status.md)
+separates it from what has already been checked.

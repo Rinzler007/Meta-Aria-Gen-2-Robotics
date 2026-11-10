@@ -1,27 +1,13 @@
 #!/usr/bin/env python3
-"""Merge each frame's surface into one model of the object.
+"""Attempt to combine surface snapshots from several times into one object cloud.
 
-Each frame holds the side of the object the cameras could see at that instant. Stack those
-along the path the object travelled and you get a smear, with the shape of the thing and
-the route it took tangled together. One frame gives you the shape with hardly any points.
-The stack gives you plenty of points and the wrong shape.
+Each snapshot contains visible surface points in room coordinates. The builder centres
+each group and applies the relative pose rotation before stacking the groups. Its
+current coordinate-basis mismatch is documented in docs/status.md.
 
-Pulling them apart needs the object's pose in each frame. With it, every frame's points can
-be carried back into the object's own frame, where the object stands still and the path
-falls away. Pooled there they describe one object seen from many angles.
-
-    python3 tools/object_model.py
-    python3 tools/object_model.py pour_01
-
-A spoon comes out 14 to 21 cm across, a soup tin 14 to 16 and a jug 47 to 52, from stacks
-that ran 37 to 79 cm. So for a carried object most of what the stack held was the journey.
-The red bowl barely shrinks, because it never moved, so its stack was already the object.
-
-The jugs are the weak case, because a jug turns most while being carried and is therefore
-most exposed to a rough rotation.
-
-This builds the model, measures it against the stack and keeps it only where it is really
-narrower. A model that comes out wider is thrown away.
+Example: python3 tools/object_model.py pour_01 The command saves a model NPZ only when
+its trimmed spread is smaller than the original stack. Treat it as an alignment
+diagnostic.
 """
 
 import argparse
@@ -40,11 +26,10 @@ OUT = REPO / "outputs"
 
 
 def load_pose(name):
-    """The turn and the movement for every frame, read from the pose file.
+    """Read relative rotations and translations from a saved pose table.
 
-    That file measures every row from the first frame, so its movement column is how far
-    the object has gone since the window opened. It is not where the object is in the room.
-    The comment in `build` explains why that difference matters.
+    The m columns are measured from the first retained pose. Their translations use the
+    initial reference axes; room_m holds the room-coordinate version.
     """
     f = OUT / f"object_{name}_pose.csv"
     if not f.exists():
@@ -59,7 +44,9 @@ def load_pose(name):
 
 
 def build(name):
-    """Pool every frame's points into the object's own frame."""
+    """Return the attempted combined cloud and pose arrays or None if required inputs do
+    not match.
+    """
     npz = OUT / f"object_{name}_clouds.npz"
     traj = OUT / f"object_{name}_trajectory.csv"
     got = load_pose(name)
@@ -69,16 +56,15 @@ def build(name):
 
     rows = list(csv.DictReader(traj.open()))
     ct = np.array([float(r["time_s"]) for r in rows])
-    # Where the object actually is in the room, frame by frame. This is the centre the
-    # points have to be taken about before the rotation is undone and it has to come from
-    # here because the pose file carries displacement since the touch instead.
+    # Read object centres from the trajectory's room columns, in the same coordinates as the
+    # surface points.
     centre = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                        for r in rows])
     z = np.load(npz)
     keys = sorted(k for k in z.files if k.startswith("frame_"))
     if len(keys) != len(ct):
-        # The trajectory only carries frames where points were found, so the clouds and the
-        # rows line up one to one by construction. A mismatch means something else is wrong.
+        # Require one successful-frame cloud per trajectory row before pairing them in
+        # order.
         return None
 
     pooled = []
@@ -89,15 +75,10 @@ def build(name):
         j = int(np.argmin(np.abs(pt - tc)))
         if abs(pt[j] - tc) > 0.05:
             continue
-        # Undo this frame's pose. Centre the points on where the object was standing,
-        # then turn them back by however far it had turned. What is left is the object
-        # sitting still in its own frame.
-        #
-        # The centre must be the object's position in the room. The pose file's own
-        # translation is how far it has moved since the start, which is only a few
-        # centimetres. Using that would leave the points sitting two thirds of a metre
-        # from the room's origin. The turn would then swing them around on that long arm
-        # and spread a jug into a cloud a metre wide.
+        # Subtract each frame's room-coordinate centre, then apply the saved relative
+        # rotation. This attempts to remove movement and turning. The rotation uses initial-
+        # wrist axes while the point offsets use room axes, so the coordinate bases need
+        # review. See docs/status.md.
         pooled.append((pts - centre[i]) @ pR[j])
     if not pooled:
         return None
@@ -124,15 +105,13 @@ def main():
         z = np.load(npz)
         keys = [k for k in z.files if k.startswith("frame_")]
         stack = np.vstack([z[k] for k in keys])
-        # How wide the smear is against how wide the object is. A big drop means the
-        # stack was mostly travel. Both are measured the same way, trimming the outer 1
-        # per cent at each end. Measuring them differently would show a drop even where
-        # the pose had done nothing at all.
+        # Compare the original stacked cloud and the attempted aligned cloud using the same
+        # trimmed bounding-box diagonal.
         d_stack = width_cm(stack)
         d_model = width_cm(pooled)
 
-        # A model wider than the stack it came from has been scattered by the pose.
-        # It was never assembled by it, so it is measured and discarded. Nothing is written out.
+        # Write a model archive only if its measured spread is smaller than the stacked
+        # cloud. A smaller spread alone does not establish the correct shape.
         better = d_model < d_stack
         if better:
             np.savez_compressed(OUT / f"object_{name}_model.npz",

@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
-"""Measure how far the glasses themselves moved during each window.
+"""Measure glasses movement during each configured processing window.
 
-Any measurement taken from the glasses has to be read beside this. Your hand and your head
-belong to the same person, so the head follows the hand and the gap between them stays
-small. An object on a table owes your head nothing, so turning your head makes the glasses
-record a large movement for an object that never moved.
+Read accepted VIO positions and calculate straight start-to-end displacement and
+accumulated travel in room coordinates.
 
-That is why converting into room coordinates shrinks the object's apparent movement while
-growing the wrist's. How far the head went is what explains the difference.
-
-    python3 tools/object_head_motion.py
-
-It needs the recordings, so it does not run on a fresh copy. Its output is committed and
-`tools/object_summary.py` picks it up when it is there.
+Run: python3 tools/object_head_motion.py This requires raw recordings and writes
+outputs/object_head_motion.csv for the summary tool to read.
 """
 
 import csv
@@ -34,11 +27,8 @@ RECORDINGS = REPO / "recordings"
 
 
 def vrs_for(name):
-    """Which recording a result came from.
-
-    Output names usually match their recording. One recording can hold a second object,
-    such as scoop_01_bowl, so when the full name finds nothing we drop the last part and
-    look again.
+    """Find the raw recording for a result label, trying shorter prefixes for additional
+    objects.
     """
     hits = sorted(RECORDINGS.glob(f"{name}_*.vrs"))
     if not hits and "_" in name:
@@ -47,19 +37,18 @@ def vrs_for(name):
 
 
 def head_motion(vrs, t_from, t_to):
-    """Net and total travel of the device origin in the room frame, over one window."""
+    """Calculate start-to-end and accumulated glasses travel within one time window."""
     provider = data_provider.create_vrs_data_provider(str(vrs))
     rgb_id = provider.get_stream_id_from_label("camera-rgb")
     vio_id = provider.get_stream_id_from_label("vio")
-    # Every time in the pipeline is measured from the first colour frame, so we have to
-    # start from the same place or the window would sit somewhere else entirely.
+    # Use the first colour frame as the time origin, matching the object run settings.
     first_ns = provider.get_image_data_by_index(rgb_id, 0)[1].capture_timestamp_ns
 
     ts, ps = [], []
     for i in range(provider.get_num_data(vio_id)):
         v = provider.get_vio_data_by_index(vio_id, i)
-        # The same two quality flags the pipeline uses, so we are measuring the head over
-        # the poses the object positions were actually built from.
+        # Keep glasses poses that pass the same two quality checks used by the position
+        # pipeline.
         if v.status != VioStatus.VALID or v.pose_quality != TrackingQuality.GOOD:
             continue
         t = (v.capture_timestamp_ns - first_ns) / 1e9

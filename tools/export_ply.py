@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Rebuild the PLY point clouds from the committed npz files.
+"""Export saved per-frame clouds as PLY files for a 3D viewer.
 
-The PLY files stay out of git on purpose. The npz already holds every point, kept frame by
-frame. The PLY is those same points with the frames poured into one list, so carrying both
-would store the same 66 MB twice over.
+Example: python3 tools/export_ply.py scoop_01 pour_02
 
-A PLY has to be downloaded and opened in CloudCompare or MeshLab either way, so a command
-that takes a second costs nothing.
-
-    python3 tools/export_ply.py
-    python3 tools/export_ply.py scoop_01 pour_02
-
-It runs on a fresh copy with no recordings, because the npz files are committed.
+The NPZ inputs already contain the points in room coordinates. This stacks them and
+writes an ASCII PLY beside each archive. Raw recordings are not required.
 """
 
 import argparse
@@ -25,7 +18,7 @@ OUT = REPO / "outputs"
 
 
 def write_ply(path, pts):
-    """Plain ASCII PLY. No colours and no faces, since these are loose points."""
+    """Write XYZ points as an ASCII PLY with no mesh faces or colour attributes."""
     with path.open("w") as f:
         f.write("ply\nformat ascii 1.0\n")
         f.write(f"element vertex {len(pts)}\n")
@@ -36,9 +29,7 @@ def write_ply(path, pts):
 
 
 def main():
-    # Every other tool in this folder answers --help, so this one does too. Reading the
-    # arguments by hand meant that asking it for help made it look for a cloud called
-    # "--help" and complain that there wasn't one.
+    # Read optional object labels from the command line.
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to export; default is all of them")
     only = set(ap.parse_args().only)
@@ -52,9 +43,8 @@ def main():
         if only and name not in only:
             continue
         z = np.load(npz)
-        # The per frame arrays are already in room coordinates, so stacking them is the
-        # whole conversion. The frame each point came from is what gets lost here, which
-        # is why the npz stays the file to work from.
+        # Stack the room-coordinate surface arrays into one list of XYZ points. The PLY
+        # export loses their frame grouping; the NPZ preserves it.
         pts = np.vstack([z[k] for k in sorted(z.files) if k.startswith("frame_")])
         out = OUT / f"object_{name}_cloud_world.ply"
         write_ply(out, pts)

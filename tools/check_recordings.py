@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
-"""Check Aria recordings and build the manifest in docs/recordings.md.
+"""Inspect raw recordings and optionally rebuild their Markdown inventory.
 
-Two jobs, because they ask the same questions of the same files.
+Report camera rates, hand detections, VIO quality and glasses movement. The acting hand
+is estimated from wrist travel, so inspect the footage too.
 
-Run it on a fresh recording while you are still standing in the lab. A problem found now
-can be fixed by recording again, which is impossible once you have gone home.
-
-    python3 tools/check_recordings.py recordings/scoop_*.vrs
-    python3 tools/check_recordings.py --manifest
-
-A note on the limits below. Hand tracking and position quality are judged by **where** the
-missing samples sit and not by how many there are. Samples missing before the hand first
-appears cost nothing. A gap in the middle breaks the demonstration. Judging by the count
-alone raises warnings on perfectly good recordings. A tool that cries wolf gets ignored.
+Example: python3 tools/check_recordings.py recordings/scoop_*.vrs Use --manifest to
+replace docs/recordings.md with a generated inventory.
 """
 
 import argparse
@@ -23,8 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import matplotlib
-# We pick a file backend before pyplot loads, because this runs in a terminal where there
-# is no window for a figure to appear in.
+# Save contact sheets directly to files when running from a terminal.
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -33,28 +25,24 @@ from projectaria_tools.core.sensor_data import (
     TimeDomain, TimeQueryOptions, VioStatus, TrackingQuality)
 
 
-# The streams the rest of the pipeline reads. A recording missing any of these was made on
-# the wrong profile and nothing downstream will work.
+# Check for the streams expected by this recording profile. Some, such as eyegaze, are
+# checked here even though the object pipeline does not read them.
 REQUIRED = ["camera-rgb", "handtracking", "vio", "vio_high_frequency",
             "eyegaze", "slam-front-left", "slam-front-right"]
 
-# A gap inside the tracked stretch cannot be filled in by interpolation, so a recording
-# carrying one has effectively ended there. One second at thirty samples a second.
+# Flag an internal hand-tracking gap longer than 30 samples, about one second at 30 Hz.
 MAX_INTERNAL_GAP = 30
 
-# VIO needs a moment to work out where it is when a recording starts. Anything rejected
-# inside this window is startup. Nothing has failed. The two still seconds we record at
-# the top of every clip cover it.
+# Treat the first two seconds separately when reporting rejected VIO poses.
 VIO_SETTLE_S = 2.0
 
-# Above this much head travel the wearer was walking about. Below it they were working at
-# a bench. A bench recording keeps the head inside about 150 cm while walking across a room
-# runs into thousands, so the line has plenty of room on both sides.
+# Label accumulated glasses travel above 400 cm as walking. Smaller travel can still include
+# head movement.
 WALKING_CM = 400.0
 
 
 def rate_of(provider, label):
-    """A stream's real sampling rate, taken from the file index without reading records."""
+    """Estimate a stream's sample rate and duration from its first and last timestamps."""
     sid = provider.get_stream_id_from_label(label)
     if sid is None:
         return None, None, None
@@ -68,11 +56,9 @@ def rate_of(provider, label):
 
 
 def hand_report(provider):
-    """For each hand, how often it was seen, where the misses are and how far it moved.
+    """Summarise detections, internal gaps and accumulated wrist travel for each hand.
 
-    The distance tells the two hands apart by what they were doing. The hand holding the
-    object travels a long way while the other barely moves, so a recording where only the
-    still hand was tracked is useless even if it was tracked perfectly.
+    These measurements help choose an acting hand and flag recordings for inspection.
     """
     sid = provider.get_stream_id_from_label("handtracking")
     n = provider.get_num_data(sid)
@@ -84,7 +70,7 @@ def hand_report(provider):
     for i in range(n):
         s = provider.get_hand_pose_data_by_index(sid, i)
         for label, side in (("left", s.left_hand), ("right", s.right_hand)):
-            # A hand out of view produces nothing at all. It never gives a poor reading.
+            # Skip this hand when the tracker returned no detection for the sample.
             if side is None:
                 continue
             seen[label].append(i)
@@ -98,9 +84,8 @@ def hand_report(provider):
             out[label] = None
             continue
         p = np.array(pos[label])
-        # Missing samples before the first sighting and after the last one are the hand
-        # being out of shot at the edges of the clip. Those cost us nothing. Gaps in the
-        # middle are the ones that break a demonstration.
+        # Measure gaps between the first and last detections. Also retain the overall
+        # detection fraction.
         internal = np.diff(idx) - 1
         out[label] = {
             "count": idx.size,
@@ -118,7 +103,7 @@ def hand_report(provider):
 
 
 def vio_report(provider):
-    """Pose quality, plus where in the recording the rejected samples actually sit."""
+    """Count accepted glasses poses and locate rejected samples within the recording."""
     sid = provider.get_stream_id_from_label("vio")
     if sid is None:
         return None
@@ -142,21 +127,15 @@ def vio_report(provider):
         "total": n,
         "bad_after_settle": sum(1 for t in bad_times if t > VIO_SETTLE_S),
         "last_bad_s": max(bad_times) if bad_times else 0.0,
-        # How far the glasses themselves travelled, which separates working at a bench
-        # from walking across a room.
+        # Add distances between consecutive accepted glasses positions to estimate
+        # accumulated head travel.
         "head_travel_cm": float(np.linalg.norm(np.diff(pos, axis=0), axis=1).sum() * 100),
         "head_span_cm": np.ptp(pos, axis=0) * 100,
     }
 
 
 def contact_sheet(provider, vrs_path):
-    """Twelve frames spread across the recording, written next to the file.
-
-    This is the check no number can do. Nothing measurable tells you the task was out of
-    shot. Nothing tells you the wearer was looking across the room at the critical
-    moment. A glance
-    at twelve frames does.
-    """
+    """Save twelve video frames so a person can check whether the task stays in view."""
     sid = provider.get_stream_id_from_label("camera-rgb")
     if sid is None:
         return None
@@ -168,27 +147,28 @@ def contact_sheet(provider, vrs_path):
         d, rec = provider.get_image_data_by_time_ns(
             sid, int(t_ns), TimeDomain.DEVICE_TIME, TimeQueryOptions.CLOSEST)
         ax.imshow(d.to_numpy_array())
-        # Seconds from the start, because that is what you type into a notebook later.
+        # Label each picture with seconds from the first colour frame.
         ax.set_title(f"t = {(rec.capture_timestamp_ns - first)/1e9:.1f} s", fontsize=11)
         ax.axis("off")
     fig.suptitle(Path(vrs_path).name, fontsize=13)
     plt.tight_layout()
 
     out = Path(vrs_path).with_suffix(".contact.png")
-    # Save before anything can close the figure or we write a blank white image.
+    # Save the contact sheet before closing its figure.
     fig.savefig(out, dpi=90, bbox_inches="tight")
     plt.close(fig)
     return out
 
 
 def measure(vrs_path):
-    """Everything we know how to ask about one recording, in one dictionary."""
+    """Collect stream, hand and VIO measurements for one raw recording."""
     provider = data_provider.create_vrs_data_provider(str(vrs_path))
     present = {provider.get_label_from_stream_id(s) for s in provider.get_all_streams()}
     n_rgb, duration, rgb_hz = rate_of(provider, "camera-rgb")
 
     hands = hand_report(provider)
-    # Whichever hand travelled furthest is the one that did the work.
+    # Estimate the acting hand as the detected hand with the largest accumulated wrist
+    # movement.
     acting = None
     if any(hands.values()):
         acting = max((l for l in hands if hands[l]),
@@ -207,20 +187,18 @@ def measure(vrs_path):
 
 
 def verdict(m):
-    """Decide pass or fail and say why in words, so that nobody has to read a number."""
+    """Apply the recording checks and return explanations for any flagged conditions."""
     problems = []
 
     if m["missing_streams"]:
         problems.append(f"missing streams: {', '.join(m['missing_streams'])}")
 
-    # Profile 8 would give ten frames a second here and that mismatch is exactly what
-    # choosing profile 10 was meant to avoid.
+    # Flag colour-video rates below 25 fps because these runs expect roughly 30 fps.
     if m["rgb_hz"] and m["rgb_hz"] < 25:
         problems.append(f"colour video at {m['rgb_hz']:.1f} fps, so not profile 10")
 
-    # The hand doing the work is the only one that has to be tracked well. A recording can
-    # sit at 100 percent on the resting hand and still be useless, which is what happened
-    # to grip_03.
+    # Check the estimated acting hand's coverage. Good tracking of the other hand alone
+    # cannot supply the required wrist pose.
     a = m["acting"]
     if a is None:
         problems.append("no hand tracked at all")
@@ -237,8 +215,7 @@ def verdict(m):
     if v is None:
         problems.append("no vio stream")
     elif v["bad_after_settle"] > 0:
-        # Rejections inside the settling window are startup. Rejections after it are a
-        # tracker that genuinely struggled.
+        # Report VIO rejections after the opening settling period for inspection.
         problems.append(f"{v['bad_after_settle']} poses rejected after the first "
                         f"{VIO_SETTLE_S:.0f} s, so tracking struggled mid recording")
 
@@ -246,7 +223,7 @@ def verdict(m):
 
 
 def check(paths, sheets=True):
-    """Print a full report for each recording and return True when all of them passed."""
+    """Print each recording's report and return whether all files pass the checks."""
     ok_all = True
     for p in paths:
         m = measure(p)
@@ -296,8 +273,7 @@ def check(paths, sheets=True):
     return ok_all
 
 
-# Recordings we know to be superseded, with the reason. A failed take is evidence rather
-# than rubbish, so we keep the file and record why it is not used.
+# Keep known excluded recordings in the inventory with the reason for their exclusion.
 EXCLUDED = {
     "grip_03": "superseded by grip_03b. The device tracked only the idle left hand for "
                "the whole 15 s and never found the right hand holding the spoon, although "
@@ -307,17 +283,15 @@ EXCLUDED = {
 
 
 def manifest(repo, dest):
-    """Write docs/recordings.md from whatever is actually sitting in recordings/."""
+    """Replace docs/recordings.md with an inventory of the local raw recordings."""
     rec_dir = repo / "recordings"
-    # Links are skipped. Our own recordings were copied into this folder off the glasses.
-    # A link points at somebody else's recording that was put here to be run through the
-    # pipeline. That does not belong in our manifest.
+    # Inventory local raw files and skip symbolic links.
     files = sorted(f for f in rec_dir.glob("*.vrs") if not f.is_symlink())
 
     lines = [
         "# The recordings",
         "",
-        # A reader can land on this file straight from a search, so point them home.
+        # Link the generated inventory back to the project overview.
         "*Start with [the README](../README.md). This table is generated, so edits by "
         "hand are lost on the next run.*",
         "",
@@ -334,18 +308,12 @@ def manifest(repo, dest):
         "",
     ]
 
-    # The rows are collected first and the table is lined up at the end. A ragged table
-    # renders fine. This file is read as plain text as often as it is rendered. An
-    # unpadded rewrite would change every row and bury the one line that really changed.
-    #
-    # The video links live in their own file, so a link can be added or corrected without
-    # touching this code. A recording with no link gets an empty cell, which is better
-    # than a broken link.
+    # Read fallback video links from a separate CSV. Build and align the Markdown table
+    # after all rows have been collected.
     links, pose_links = {}, {}
     link_file = rec_dir.parent / "tools" / "video_links.csv"
     if link_file.exists():
-        # Two links per recording. One plays the clip on its own and the other plays it
-        # beside the object's axes turning, which is what `tools/animate_pose.py` writes.
+        # Read separate links for the exported recording and the pose video.
         rows_in = list(csv.DictReader(link_file.open()))
         links = {r["recording"]: r["url"] for r in rows_in}
         pose_links = {r["recording"]: r.get("pose_url", "") for r in rows_in}
@@ -355,9 +323,7 @@ def manifest(repo, dest):
 
     notes = []
     for f in files:
-        # The device appends a timestamp like _20261008_150452 to whatever name we gave it
-        # at record time. Splitting on that recovers our own name and dropping the suffix
-        # covers the older files that carry no timestamp at all.
+        # Remove the device-added date/time suffix to recover the recording name.
         stem = f.name.split("_2026")[0]
         if stem.endswith(".vrs"):
             stem = stem[:-4]
@@ -368,9 +334,8 @@ def manifest(repo, dest):
             lines.append(f"| `{f.name}` | ? | ? | ? | ? | ? | ? | could not open: {exc} |")
             continue
 
-        # The task is the name with its take number removed, so scoop_01 and scoop_02 group
-        # together. We match the trailing take with a pattern. Stripping characters would
-        # eat real letters off a name that happens to end in one of them.
+        # Remove a trailing take number to group names such as scoop_01 and scoop_02 under
+        # scoop.
         m_task = re.match(r"^(.*?)_\d+[a-z]?$", stem)
         task = m_task.group(1) if m_task else stem
         a = m["acting"]
@@ -391,9 +356,8 @@ def manifest(repo, dest):
             problems = verdict(m)
             status = "usable" if not problems else "check: " + "; ".join(problems)
 
-        # Both videos are committed, so we link the copies in the repository whenever they
-        # are there. A reader then watches the exact files that sit beside the results. The
-        # Drive links stay as the fallback for a recording we never exported or rendered.
+        # Prefer existing repository video files. Use the saved Drive links when a local
+        # export is unavailable.
         vids = Path(__file__).resolve().parent.parent / "videos"
         url = (f"../videos/{stem}.mp4" if (vids / f"{stem}.mp4").exists()
                else links.get(stem, ""))
@@ -405,12 +369,11 @@ def manifest(repo, dest):
                       f"[watch]({pose_url})" if pose_url else "-"])
         print(f"  measured {f.name}")
 
-    # Each column is as wide as its widest cell, so every pipe lines up down the page.
+    # Pad columns so the inventory is also easy to read as plain text.
     width = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
     pad = lambda row: "| " + " | ".join(c.ljust(w) for c, w in zip(row, width)) + " |"
     lines.append(pad(table[0]))
-    # The separator under the header has to be at least three dashes wide to be a
-    # separator at all. Matching the column width keeps the rule straight.
+    # Write the Markdown header separator with at least three dashes per column.
     lines.append("| " + " | ".join("-" * max(w, 3) for w in width) + " |")
     lines += [pad(r) for r in table[1:]]
 
@@ -462,7 +425,7 @@ def main():
                     help="skip the contact sheets, which are the slow part")
     args = ap.parse_args()
 
-    # The repository is two levels up from this file, so the script works from anywhere.
+    # Locate the repository from this script's path.
     repo = Path(__file__).resolve().parent.parent
 
     if args.manifest:

@@ -1,39 +1,14 @@
 #!/usr/bin/env python3
-"""Give the room's axes names a viewer can check: right, forward and up.
+"""Define fixed display axes across the wearer, away from them and up.
 
-The glasses pick their horizontal directions when the session starts, from wherever the
-wearer happened to be facing. So `world_x` points a different way in every recording. Watch
-a scooping clip where the arm plainly sweeps left and right, then look at the graph and the
-line climbs the axis labelled y. The measurement is right and the label means nothing.
+Project the camera's facing direction near the window start onto the horizontal plane.
+This defines forward; right is perpendicular to forward and up. The resulting display
+axes stay fixed through the action.
 
-This turns the room about the vertical until the axes line up with the way the wearer was
-facing when the window opened.
-
-    x  across the body, to the wearer's right
-    y  away from the wearer, towards whatever they are working on
-    z  against gravity
-
-Only the two horizontal axes move. They move by a turn about the vertical, so no distance
-and no angle changes. The axes simply get names.
-
-    python3 tools/view_frame.py                 # every recording
-    python3 tools/view_frame.py scoop_01        # one of them
-    python3 tools/view_frame.py --smooth 9      # also calm the line down
-
-It prints a table and writes nothing. Every figure and every video in this project is
-drawn in the axes it works out.
-
-**Does it work ?** The three grip takes are one spoon carried across a table three times.
-In room coordinates their travel lands on whichever axis the glasses happened to pick.
-Here all three put it on `x`, at 31.2, 28.9 and 32.7 cm.
-
-**About the wobble.** The line jumps about 0.55 cm between neighbouring frames, because
-the object's position is the middle of whatever patch of surface stereo found that frame
-and the patch keeps changing. `--smooth` halves that jump.
-
-It does not make the position more accurate. The error is slow and it follows the head,
-and smoothing only removes the fast part. So use `--smooth` to make a video easier to
-watch and quote the unsmoothed columns.
+Example: python3 tools/view_frame.py scoop_01 Use --smooth 9 to inspect smoothed
+position ranges. This tool prints a report and writes no results. Its helpers are also
+used by the drawing tools. Smoothing changes the displayed estimates and does not
+establish better physical accuracy.
 """
 
 import argparse
@@ -54,31 +29,17 @@ OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# Gravity's direction in the room frame. The odometry is gravity aligned, which we checked
-# by watching one device axis hold to this one across a whole recording with a spread of
-# 0.012. So the vertical is known and only the two horizontal axes are up for grabs.
+# Use positive room z as up. Only the horizontal directions are changed for display.
 UP = np.array([0.0, 0.0, 1.0])
 
 
 def view_rotation(recording, t_s, reach=2.0):
-    """The turn about the vertical that points the room's axes the way the wearer faces.
+    """Return a room-to-display rotation and the time gap to the selected glasses pose.
 
-    We take the camera's own line of sight when the window opens and flatten it onto the
-    floor. That is forward. Flattening matters, because the wearer is looking down at a
-    table and the raw line of sight dives at the floor. Building on it would tilt every
-    measurement by however far the head was bowed. Right is then forward crossed with up.
-
-    **Why `reach` ?** The glasses need about a second of movement before they call their
-    own position good. Four of our windows open before that. Giving up there would leave
-    the axes unnamed, so we reach forward to the first good moment, up to `reach` seconds.
-
-    **Is that fair ?** The wearer is standing at a table in that opening second and hardly
-    turns. Across all twelve recordings the facing moves at most 12 degrees in the first
-    whole second, so the longest reach we use costs about ten degrees. The caller is told
-    how far it had to reach, so it can say so on the picture.
-
-    It gives back the turn, with how many seconds away the moment it used was. Both come
-    back empty when there is no good moment within `reach`.
+    Use the nearest accepted VIO pose within reach seconds of t_s. Combine it with
+    camera mounting calibration, project camera forward onto the floor and build
+    right/forward/up directions. Return an unavailable result when the data cannot
+    define those axes.
     """
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
     if not vrs:
@@ -94,8 +55,8 @@ def view_rotation(recording, t_s, reach=2.0):
     best, gap = None, np.inf
     for i in range(p.get_num_data(vid)):
         v = p.get_vio_data_by_index(vid, i)
-        # The same two quality flags the rest of the pipeline uses. One bad pose here would
-        # name the axes after a direction the wearer was never facing.
+        # Keep accepted VIO samples with good pose quality when choosing the display
+        # orientation.
         if v.status != VioStatus.VALID or v.pose_quality != TrackingQuality.GOOD:
             continue
         t = (v.capture_timestamp_ns - first) / 1e9
@@ -109,8 +70,8 @@ def view_rotation(recording, t_s, reach=2.0):
     T = best @ T_device_rgb
     fwd = T[:3, 2] - UP * (T[:3, 2] @ UP)
     n = np.linalg.norm(fwd)
-    # Looking straight up or straight down leaves nothing to flatten, so there is no honest
-    # forward to be had. We say so and leave the axes alone.
+    # If the camera points almost vertically, its horizontal projection cannot define a
+    # reliable forward direction.
     if n < 1e-3:
         return None, float("nan")
     fwd /= n
@@ -118,16 +79,15 @@ def view_rotation(recording, t_s, reach=2.0):
 
 
 def smooth(a, window):
-    """A gentle curve fitted through each short run of frames, read at the middle one.
+    """Smooth each position coordinate with a local quadratic Savitzky-Golay filter.
 
-    Why a curve and not an average ? Because an average of a bend sits inside the bend, so
-    a hand sweeping round a corner would have the corner shaved off and the path would come
-    out shorter than it really was. A curve follows the bend.
+    Use an odd window fitting the sample count. This can make a display easier to follow
+    but can also change curves and movement measures.
     """
     if window < 5:
         return a
     from scipy.signal import savgol_filter
-    # The window cannot be longer than the recording. It also has to be odd to have a middle.
+    # Use an odd smoothing window that fits inside the available samples.
     n = min(window, len(a) if len(a) % 2 else len(a) - 1)
     if n < 5:
         return a
@@ -135,11 +95,8 @@ def smooth(a, window):
 
 
 def run_one(label, row, window):
-    """Measure one recording's travel along the wearer's own axes.
-
-    Nothing is written to disk. The three numbers that come back are what the table prints,
-    which is the check that the axes mean what they are called. The tools that draw
-    pictures take the turn from `view_rotation` above and apply it themselves.
+    """Calculate one trajectory's ranges along the display axes and return them for
+    printing.
     """
     traj = OUT / f"object_{label}_trajectory.csv"
     if not traj.exists():
@@ -151,8 +108,7 @@ def run_one(label, row, window):
     rows = list(csv.DictReader(traj.open()))
     w = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                   for r in rows])
-    # Measured from where the object started, because a viewer wants to know how far it went
-    # from there and not where the odometry happened to put its origin.
+    # Subtract the first object position and express displacement in the fixed display axes.
     v = (w - w[0]) @ R.T
     v = smooth(v, window)
 
@@ -181,8 +137,8 @@ def main():
             continue
         a, b, c = got["range"]
         which = ["right and left", "forward and back", "up and down"][int(np.argmax(got["range"]))]
-        # A window that opens before the odometry is ready borrows the facing from the first
-        # good pose after it. A reader deserves to know when that happened.
+        # Report when the closest accepted pose is more than 0.05 seconds from the requested
+        # display reference time.
         late = f"   facing taken {got['gap']:.2f} s later" if got["gap"] > 0.05 else ""
         print(f"{label:<16} {a:8.1f}cm {b:10.1f}cm {c:6.1f}cm   {which}{late}")
         done.append(got)

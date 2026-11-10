@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Collect every run into one table and one figure.
+"""Summarise the saved trajectories in a table and figure.
 
-The pipeline prints its numbers as it goes, which is fine for one recording and useless
-for twelve. This reads the trajectories back off disk and puts them side by side, so a
-claim about the results is a claim about all of them.
+Run: python3 tools/object_summary.py
 
-    python3 tools/object_summary.py
-
-It needs only the committed trajectory files, so it runs on a fresh copy with no
-recordings at all.
+Read positions and surface-point counts from committed outputs. Include the optional
+glasses-movement report if present. The command writes outputs/object_summary.csv and
+its figure. Raw recordings are not required.
 """
 
 import csv
@@ -27,30 +24,28 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 OUT = REPO / "outputs"
 
-# Each task gets its own colour so the figure can be read by task. Reading it by row would
-# tell you less. The order here is the order the recordings were made in.
+# Give each task a consistent colour and display order.
 TASKS = ["scoop", "pour", "pick", "grip"]
 COLOURS = {"scoop": "#2C5F2D", "pour": "#065A82", "pick": "#B85042", "grip": "#6D2E46"}
 
 
 def measures(p):
-    """Read one trajectory file and reduce it to the handful of numbers worth comparing."""
+    """Calculate saved-frame counts, surface-point counts and movement measures for one
+    trajectory.
+    """
     rows = list(csv.DictReader(p.open()))
     dev = np.array([[float(r["device_x"]), float(r["device_y"]), float(r["device_z"])] for r in rows])
     wld = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])] for r in rows])
     pts = np.array([int(r["n_points"]) for r in rows])
 
     def reduce(a):
-        # Net displacement is where the object ended up relative to where it started. For
-        # these tasks the two containers sit a fixed distance apart, so this is the one
-        # quantity the task itself pins down and the one we can expect to repeat.
+        # Measure the straight-line distance between the first and last saved positions.
         net = np.linalg.norm(a[-1] - a[0]) * 100
-        # Path length adds up every step, which also adds up every bit of per frame noise,
-        # so it runs high and varies more. We keep it because it is the obvious measure
-        # and showing that it varies is part of the point.
+        # Add distances between successive saved positions to calculate path length.
+        # Position noise can increase this total.
         path = np.linalg.norm(np.diff(a, axis=0), axis=1).sum() * 100
-        # The diagonal of the box the object stayed inside depends only on the extremes,
-        # so noise cannot accumulate in it the way it does in a path length.
+        # Measure the diagonal of the box enclosing all saved positions. Outliers can
+        # enlarge it.
         diag = np.linalg.norm(a.max(axis=0) - a.min(axis=0)) * 100
         return net, path, diag
 
@@ -72,9 +67,7 @@ def main():
     if not files:
         raise SystemExit("no object trajectories in outputs/")
 
-    # tools/object_head_motion.py writes this from the recordings. It is optional, since
-    # a fresh clone has no recordings to compute it from and when it is there it answers
-    # the question the rest of the table provokes.
+    # Include the saved glasses-movement report when it is available.
     head = {}
     hm = OUT / "object_head_motion.csv"
     if hm.exists():
@@ -83,19 +76,17 @@ def main():
     rows = []
     for p in files:
         name = re.sub(r"^object_|_trajectory\.csv$", "", p.name)
-        # The task is the first word of the name. A name carrying a third part, for eg.
-        # scoop_01_bowl, is a second object from the same recording. It is not another take
-        # of the task, so it is shown and kept out of the per task spread below.
+        # Infer the task from the label prefix. Additional objects such as scoop_01_bowl are
+        # shown but excluded from the three-take comparison.
         task = name.split("_")[0]
         r = dict(recording=name, task=task, **measures(p))
         h = head.get(name)
-        # Without the head figures we still write the columns, empty, so the file keeps
-        # one shape whether or not somebody had the recordings to hand.
+        # Keep the head-motion columns in the output schema even when their values are
+        # unavailable.
         r["head_net_cm"] = float(h["head_net_cm"]) if h else ""
         r["head_path_cm"] = float(h["head_path_cm"]) if h else ""
         rows.append(r)
-    # Sort by the task order we record in, so the table reads in the order someone watching
-    # the footage would meet them. Alphabetical order would scatter them.
+    # Sort results by the configured task order and then by label.
     rows.sort(key=lambda r: (TASKS.index(r["task"]) if r["task"] in TASKS else 99, r["recording"]))
 
     csv_path = OUT / "object_summary.csv"
@@ -104,9 +95,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    # The figure answers the one question the table is bad at: does the room frame
-    # correction behave the same way for an object as it did for the wrist ?
-    # Wide and short, so twelve rows still read at slide and page size.
+    # Plot device-coordinate and room-coordinate movement measures side by side.
     fig, axes = plt.subplots(1, 2, figsize=(17, 0.3 * len(rows) + 2.4))
     y = np.arange(len(rows))[::-1]
 
@@ -126,8 +115,8 @@ def main():
         ax.grid(axis="x", color="#EEEEEE")
         ax.set_axisbelow(True)
 
-    # Filled is what the glasses record, hollow is the same thing measured against the
-    # room. We say so once. Repeating it on both panels would only add clutter.
+    # Use filled markers for device-coordinate results and hollow markers for room-
+    # coordinate results.
     axes[0].scatter([], [], s=46, color="#36454F", label="relative to the glasses")
     axes[0].scatter([], [], s=46, facecolors="none", edgecolors="#36454F", linewidths=1.8,
                     label="relative to the room")
@@ -138,14 +127,12 @@ def main():
     png = OUT / "object_summary.png"
     fig.savefig(png, dpi=150)
 
-    # Print the table so a run of this script is also a readable report. Two files
-    # appearing in outputs/ on their own would not be.
+    # Print a readable summary as well as writing the CSV and figure.
     print(f"{'recording':<12} {'frames':>6} {'points':>9} {'net dev':>8} {'net room':>9} "
           f"{'diag dev':>9} {'diag room':>10} {'ratio':>6} {'head':>6}")
     for r in rows:
-        # The ratio is here because it is the first thing anyone asks for, having seen it
-        # work for the wrist. The head column sits next to it because the two have to be
-        # read together: see the note printed underneath.
+        # Show the ratio of room to device net displacement beside the glasses displacement
+        # for context.
         ratio = r["net_room_cm"] / r["net_dev_cm"] if r["net_dev_cm"] else float("nan")
         h = f"{r['head_net_cm']:.1f}" if r["head_net_cm"] != "" else "-"
         print(f"{r['recording']:<12} {r['frames']:>6} {r['points']:>9,} "
@@ -153,12 +140,11 @@ def main():
               f"{r['diag_dev_cm']:>8.1f}  {r['diag_room_cm']:>9.1f} "
               f"{ratio:>6.2f} {h:>6}")
 
-    # A spread across takes of the same task is the thing we can actually defend, so we
-    # work it out here. Leaving it to be eyeballed off the table invites a wrong reading.
+    # Report variation between repeated takes. This describes agreement between
+    # demonstrations, which can also differ physically.
     print()
     for task in TASKS:
-        # Takes only, so a second object tracked from the same recording does not get
-        # counted as a fourth take of its task.
+        # Exclude extra objects from the same recording when grouping the selected takes.
         t = [r for r in rows if r["task"] == task and r["recording"].count("_") == 1]
         if len(t) < 2:
             continue

@@ -1,148 +1,208 @@
-# The output files
+# Reading the saved results
 
-*Start with [the README](../README.md). For how these are produced, read
-[docs/how-it-works.md](how-it-works.md).*
+[Start here](../README.md) | [How it works](how-it-works.md) | [Current limitations](status.md)
 
-Every file lands in `outputs/`. `<name>` is the object, for example `pour_02`.
+Use `pour_02` as the example below. Replace it with another object label to read
+that run. Files normally go in `outputs/`; pose videos go in `videos/`.
 
-| File | What it holds |
+## Start with the picture you recognise
+
+Open `videos/pour_02_pose.mp4`. The recording plays on the left. On the right,
+the black dot is one estimated object position and the growing line joins earlier
+positions. The grey line gives the whole displayed route. Red, green and blue are
+the wrist's directions, drawn at the object position.
+
+The usual graph axes are x across the wearer to their right, y away from them
+and z up. These display axes are fixed using the glasses' facing direction near
+the window start. They stay fixed as the video plays. The coloured wrist arrows
+turn inside them. The same saved position data also supplies the static trajectory plots.
+
+## The main files
+
+| File | What you can inspect |
 | --- | --- |
-| `object_<name>_trajectory.csv` | Where the object was, one row per frame |
-| `object_<name>_clouds.npz` | The object's 3D points, kept frame by frame |
-| `object_<name>_pose.csv` | The 4 by 4 pose per frame, from the touch to the release |
-| `object_<name>_cloud.png` | The object and the path it took, four panels |
-| `object_<name>_pose.png` | The turning, the axis, the movement and three matrices |
-| `object_<name>_pose_moments.png` | Six moments of the recording with the pose under each |
+| `object_pour_02_trajectory.csv` | One position for each processed frame with a usable stereo result. |
+| `object_pour_02_clouds.npz` | The retained 3D surface points, separated by successful frame. |
+| `object_pour_02_pose.csv` | Position and wrist-based orientation, with a turning angle. |
+| `object_pour_02_cloud.png` | A surface snapshot, combined-cloud attempt and two path plots. |
+| `object_pour_02_pose.png` | Turning and movement plots with pose matrices. |
+| `object_pour_02_pose_moments.png` | Selected video moments beside the corresponding pose drawings. |
+| `videos/pour_02_pose.mp4` | Recording and estimated pose shown together over time. |
 
-## The trajectory
+## The trajectory table
 
-`object_<name>_trajectory.csv` is the main deliverable. One row per frame.
+A CSV is a plain-text table that Python or a spreadsheet can read.
 
 | Column | Meaning |
 | --- | --- |
-| `frame` | Which frame of the window this is, counting from zero |
-| `time_s` | Seconds from the first colour frame of the recording |
-| `n_points` | How many 3D points were found on the object that frame |
-| `device_x`, `device_y`, `device_z` | Where the object is, measured from the glasses, in metres |
-| `world_x`, `world_y`, `world_z` | Where the object is in the room, in metres |
+| `frame` | Requested video frame within the processing window, starting at zero. Missing results leave gaps. |
+| `time_s` | Requested sample time in seconds from the first colour frame. |
+| `n_points` | Number of retained 3D locations averaged for this position. |
+| `device_x`, `device_y`, `device_z` | Representative position relative to the glasses, in metres. |
+| `world_x`, `world_y`, `world_z` | That position expressed in the recording's room frame, in metres. |
 
-**Use the world columns.** The device columns move when the head moves, so a motionless
-object appears to travel in them. The world columns have the head taken out.
+Use the world columns to study movement through the room. Each recording has its
+own room frame, so coordinate values from two takes do not describe a shared origin.
+The reported position is the mean of retained visible surface locations. Which
+surface parts are recovered can change during the action.
 
-## The point clouds
+```python
+import csv
 
-`object_<name>_clouds.npz` holds one array per frame plus the two trajectories.
+with open("outputs/object_pour_02_trajectory.csv") as f:
+    rows = list(csv.DictReader(f))
 
-| Key | Shape | Contents |
-| --- | --- | --- |
-| `frame_000` … `frame_NNN` | `(N, 3)` | The object's points for that frame, in room coordinates |
-| `trajectory_world` | `(N, 4)` | Frame number, then the centre in room coordinates |
-| `trajectory_device` | `(N, 5)` | Frame number, the centre seen from the glasses, then the point count |
+first = rows[0]
+print("Time in the recording:", first["time_s"], "seconds")
+print("Position in metres:", [first["world_" + a] for a in "xyz"])
+```
 
-`N` changes from frame to frame, from a few hundred points on a spoon to a couple of
-thousand on a jug, because it depends on how much of the object both cameras could see.
+## How to read the four cloud panels
+
+The figure made by `render_object_cloud.py` usually has two rows. With `--row`,
+the same four panels appear in a single row. Read the panel titles.
+
+**One frame.** Imagine pausing the tin video and finding a 3D location on each
+visible detail that gives a usable stereo match. Every dot is one of those
+locations. Together they describe part of the visible surface. The graph shows
+a side view in centimetres, centred on that snapshot. Thin regions and holes
+are places where few or no points survived the depth and mask checks. The tool
+chooses the frame containing the most retained points for this example panel.
+
+**The object, every frame pooled.** The code tries to combine many surface
+snapshots into one shape. It subtracts the estimated object position at each
+time and tries to undo the turning. The renderer divides the side view into
+small hexagons. It counts how many projected points land in each hexagon and
+draws higher counts darker. A dark patch is an area where many estimates overlap.
+
+The displayed width is the diagonal of the XYZ bounding box after trimming the
+outer 1 percent at each end of each coordinate. It describes the reconstructed
+cloud's spread. This checkout's alignment has a frame mismatch, described in
+[status](status.md#the-combined-cloud-needs-an-alignment-review). A compact or
+dark shape alone does not establish reconstruction accuracy.
+
+**The path from above.** Every dot is one saved object position, as if looking
+down at the table. Colour advances through time. A circle marks the start and a
+cross marks the finish. The displayed displacement is the straight distance
+between those two positions. It differs from the distance along the whole route.
+
+**The height against time.** Left to right is elapsed time from the first saved
+trajectory row. Up and down is height relative to the displayed starting
+position, in centimetres. A rise shows the estimated object being lifted.
+
+The notebook also produces a picture stacking all frames' points in room
+coordinates. That picture contains the route as well as the surface. A large
+stack can come from a small object being carried across the table.
+
+## Reading the point-cloud archive in Python
+
+An NPZ is a compressed collection of named NumPy arrays. The coordinates are in metres.
+
+| Key | Contents |
+| --- | --- |
+| `frame_000`, `frame_001`, ... | An array of XYZ surface locations for each successful frame, in room coordinates. |
+| `trajectory_world` | Requested frame number followed by room X, Y and Z, for successful frames. |
+| `trajectory_device` | Requested frame number, device X, Y and Z then point count. Includes failed frames with NaNs. |
+
+The cloud keys count successful frames consecutively. After a failed frame,
+`frame_060` need not mean requested video frame 60. Match the sorted cloud keys
+to the ordered trajectory CSV rows or `trajectory_world` rows.
 
 ```python
 import numpy as np
-z = np.load("outputs/object_scoop_01_clouds.npz")
-frame_60 = z["frame_060"]            # (N, 3) in metres, room coordinates
-path = z["trajectory_world"][:, 1:]  # the trajectory on its own
+
+with np.load("outputs/object_pour_02_clouds.npz") as z:
+    keys = sorted(k for k in z.files if k.startswith("frame_"))
+    first_surface = z[keys[0]]  # One XYZ row per retained surface point.
+    path = z["trajectory_world"][:, 1:4]
 ```
 
-`tools/export_ply.py` writes a PLY beside each one for CloudCompare or MeshLab. The PLY has
-every frame stacked together, so the frame each point came from is lost. Use the npz for
-work and the PLY for looking.
+The PLY export stacks those surface points into a file for a 3D viewer. Use the
+NPZ when the time or frame each group came from matters. A model NPZ is the
+separate attempted combination made by `object_model.py`.
 
-## The pose
+## The pose table
 
-`object_<name>_pose.csv` holds one 4 by 4 matrix per frame. SE(3) is the standard way
-robotics writes down that an object is in one place and turned one way.
+This checkout writes 32 columns per pose row. A row combines a position with an
+orientation. Read the [method guide](how-it-works.md#10-compare-the-current-orientation-with-the-start)
+for the relative rotation and angle calculation.
 
-    T = [ R  t ]      R is 3 by 3 and says which way it is turned
-        [ 0  1 ]      t is 3 by 1 and says where it is
-
-| Column | Meaning |
+| Column group | Meaning |
 | --- | --- |
-| `frame` | Which frame of the window this is |
-| `time_s` | Seconds from the first colour frame of the recording |
-| `since_touch_s` | Seconds since the hand closed on the object, so it starts at zero |
-| `turned_deg` | How far the object has turned since the hand closed on it |
-| `axis_x`, `axis_y`, `axis_z` | The axis it turned about, as a unit vector |
-| `grip_wander_cm` | How far the object drifts inside the hand while it is held |
-| `m00` … `m23` | The top three rows of T, read across. The fourth row is always 0 0 0 1 |
-| `room_m00` … `room_m23` | The same pose written in the room |
+| `frame` | Wrist sample index within the window. This differs from the trajectory's frame index. |
+| `time_s` | Wrist sample time in seconds from the first colour frame. |
+| `since_touch_s` | Time since the first retained pose row. Usually anchored near the estimated touch. |
+| `turned_deg` | Shortest wrist orientation change from that reference, from 0 to 180 degrees. |
+| `axis_x`, `axis_y`, `axis_z` | Direction of the relative rotation axis, in the reference frame. Empty where the calculation leaves it undefined. |
+| `grip_wander_cm` | Median distance of object-in-wrist offsets from their median, over the retained interval. One summary value repeated on each row. |
+| `m00` through `m23` | Top three rows of the relative 4 by 4 pose matrix. |
+| `room_m00` through `room_m23` | Top three rows of the pose in room coordinates. |
 
-This file covers the held stretch only. Its first row is the frame the hand closed on the
-object and its last row is the frame it let go.
+For a matrix, the first digit is the row and the second is the column, counting
+from zero. Columns 0 to 2 describe directions. Column 3 gives position in metres.
+The omitted bottom row is always `0 0 0 1`.
 
-### The two sets of columns
+The relative matrix is `inverse(room_start) × room_now`. Its first row of saved
+poses is identity because it compares the reference with itself. Its position
+columns describe displacement expressed in the initial reference axes. The
+room columns retain room position and the initial wrist orientation for moving objects.
 
-The `m` columns are measured from the moment the hand closed. Their first row is all ones
-down the diagonal, so every row answers how far the object has turned since it was picked
-up.
+The intended interval is the estimated hold. If no touch/release is available
+or the detected interval is too short, the implementation keeps the full window.
+It also gives an object classified as stationary one fixed median position and
+identity orientation. That identity orientation is assigned by the code.
 
-The `room_m` columns are the same pose written in the room, so they also carry which way
-the object was facing at the start. A robot arm needs both. Told only that a jug turned 94
-degrees it still has to be told which way the jug was pointing when the pouring began.
+**Important in this checkout:** a pose row without an object position within
+50 milliseconds retains the wrist position. There is no source column marking
+that substitution. Use the trajectory CSV to inspect camera-derived object
+positions. See [the confirmed limitations](status.md#pose-positions-can-fall-back-to-the-wrist).
 
-Three takes of gripping begin as much as 140 degrees apart, which is why the starting
-orientation has to be kept.
+### Reading the turning angle
 
-### When the turn reads zero
+Zero means the wrist matches its starting orientation. Stopping while tipped
+60 degrees keeps the angle near 60. Returning to the start brings it near zero.
+A full turn also ends near zero because this compares orientations. Total turn
+in a summary is a separate calculation adding changes between successive samples.
 
-`turned_deg` is zero on the first row of every pose file, which is the frame the hand
-closed on the object. Zero is a moment and not a hand position. No way of holding a spoon
-counts as zero degrees.
+### Combining files by time
 
-Three things follow and all three matter when reading a graph.
+Do not join pose and trajectory files using `frame` or row number. One is based
+on wrist samples and the other on requested video frames. Match `time_s` with an
+explicit tolerance and retain a missing result if no sample is close enough.
+The pose builder uses 0.05 seconds for its object-position match.
 
-| What happens | What the number does |
+The pose video trims 0.2 seconds at either end of a sufficiently long hold for
+display. Its displayed elapsed clock starts at the trimmed trajectory time,
+while `turned_deg` keeps the pose file's original reference. These origins can
+differ, so check `time_s` and `since_touch_s` when comparing exact moments.
+
+## Other useful outputs
+
+| File | What it helps inspect |
 | --- | --- |
-| The object comes back to how it was first held | It falls back to zero |
-| The object is turned a full circle | It reads zero, because it is an angle between two positions |
-| The object stops moving while held 60 degrees over | It stays at 60 |
+| `object_summary.csv`, `.png` | Saved position counts, cloud counts and movement measures per run. |
+| `repeatability.csv`, `repeatability_phase.csv`, `.png` | Differences between three takes, with optional phase selection. |
+| `touch_release.csv` | Estimated touch/release times and the stationary-object classification. |
+| `grasp_intervals.csv`, `.png` | Hand-shape proposals for holding periods. |
+| `grip_from_object.csv` | Hand-to-object distances. |
+| `object_head_motion.csv` | Glasses movement during each window. |
+| `room_frame_bowl.png` | Stationary bowl positions before and after the room conversion. |
+| `se3_formula.png` | Matrix illustration made by the pose renderer. Use this guide for the actual CSV schema. |
+| `outline_shrinks.png` | Example outline-size changes for inspection. |
 
-### What is measured and what is borrowed
+## What the nine pose checks mean
 
-The translation is the object's own position, taken from its 3D points.
+`python3 tools/object_pose.py --check` reads saved pose files and checks:
 
-The rotation is the wrist's, because the glasses report which way a hand is turned and say
-nothing about objects. Every pose here is therefore the object's pose up to one fixed
-offset between the hand's directions and the object's own. That offset stays the same for
-as long as the object is held, so it changes neither the turning nor the path.
+1. The rotation preserves lengths and angles.
+2. Its determinant is +1, as required for a proper rotation.
+3. The first relative pose is identity.
+4. The saved angle agrees with the saved rotation matrix.
+5. Defined rotation axes have unit length.
+6. Applying a transform and its inverse returns to the start.
+7. Chaining relative movements agrees with the direct movement.
+8. Expressing the same rotation in another fixed orientation preserves its angle.
+9. The relative matrices agree with the room matrices and their first pose.
 
-## The object that nobody holds
-
-One of the thirteen is the red bowl in `scoop_01`. It is in the set because an object that
-never moves is how the error bar is measured. Its position is one fixed place, the middle
-of every sighting. The scatter around that place is the 1.47 cm this project quotes.
-
-## Checking the poses are real
-
-```bash
-python3 tools/object_pose.py --check
-```
-
-This reads the committed pose files and tests nine properties on every frame. A rotation
-times its own transpose gives the identity. Its determinant is plus one. The first row is
-the identity. The angle column matches the matrix it came from. The axis is a unit vector.
-The inverse undoes the transform. Movements chain by multiplying. Rewriting a rotation in
-other axes leaves its angle alone. And the room columns reproduce the relative ones.
-
-It passes on 3,697 frames across the thirteen objects. This tests the arithmetic. Whether
-the glasses measured the right thing is a different question, which `docs/status.md`
-covers.
-
-## Everything else in outputs
-
-| File | What it holds |
-| --- | --- |
-| `object_summary.csv`, `.png` | Every run in one table and one figure |
-| `repeatability.csv`, `repeatability_phase.csv`, `.png` | Whether the three takes of a task agree |
-| `touch_release.csv` | When each hand closed on its object and when it let go |
-| `grasp_intervals.csv`, `.png` | When a hand is holding something, from the hand shape |
-| `grip_from_object.csv` | How close the hand came to the object, frame by frame |
-| `object_head_motion.csv` | How far the glasses moved during each window |
-| `se3_formula.png` | The pose matrix drawn beside every column of the pose file |
-| `room_frame_bowl.png` | The bowl in both frames, which gives the error bar |
-| `outline_shrinks.png` | The tracked outline at the start of a clip beside it later |
+The checks passed on the current 3,697 saved pose rows. They check numerical
+consistency. Physical position and object-angle accuracy need separate evidence.

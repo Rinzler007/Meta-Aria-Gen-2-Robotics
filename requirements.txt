@@ -1,51 +1,47 @@
-# These are the versions that were actually installed in the environment the four
-# notebooks were run in. Each pin was read out of pip list, so every pin below is a version that has really
-# worked on this pipeline.
+# Pinned package versions from the environment used for this project. Keep the pins
+# together when reproducing the saved pipeline.
 
-# The Aria reader. This is what opens a .vrs file, hands us the sensor streams and
-# gives us the device calibration we build the rectification on.
+# Read VRS recordings, timed sensor streams and camera calibration.
 projectaria-tools==2.3.0
 
-# The pairing and recording side. We only need this to talk to the glasses, so you
-# can leave it out if you are just reading recordings someone else made.
+# Communicate with the glasses for pairing, recording and download. Device work uses this
+# client SDK.
 projectaria_client_sdk==2.5.0
 
-# This is where SAM and SAM2VideoPredictor come from. YOLO comes out of here too.
+# Load SAM 2 and its video predictor to obtain and propagate object masks.
 ultralytics==8.4.157
 
-# Ultralytics pulls these in itself, but we pin them anyway. Why bother ? Because a
-# torch upgrade is the single most likely thing to break the SAM 2 video predictor.
+# Run the neural-network models used by SAM 2. These versions are pinned with the
+# predictor environment.
 torch==2.13.0
 torchvision==0.28.0
 
-# SGBM lives here. So does every undistort and remap in the stereo notebook.
+# Rectify camera images, compute StereoSGBM disparity and handle image/video operations.
 opencv-python==4.11.0.86
 
-# The ordinary numerical stack. numpy carries the point clouds and the poses,
-# pandas reads the trajectory csv back and matplotlib draws every figure.
+# Store coordinates and matrices with NumPy, read tables with pandas and draw figures with
+# Matplotlib.
 numpy==2.5.3
 pandas==3.0.5
 matplotlib==3.11.2
 
-# Nearest neighbour searches and the smoothing filter. cKDTree is what matches one frame's
-# surface onto the next in the model fitting and what measures hand to object distance.
-# savgol_filter is what calms the line in the pose videos.
+# Search nearby surface points and smooth displayed trajectories using SciPy.
 scipy==1.17.1
 
-# Reading frames back out of an mp4, which tools/check_tracking.py does to draw the tracked
-# outline on them. The ffmpeg half is a separate package and imageio is useless without it.
+# Read video frames and provide the associated ffmpeg support.
 imageio==2.37.4
 imageio-ffmpeg==0.6.0
 
-# We use Pillow to write the exported frames out as jpegs.
+# Read and save image files, including cached JPEG frames and output figures.
 pillow==11.3.0
 
-# Rerun is only used by the calibration notebook, which is Meta's own tutorial and
-# visualises the sensor rig in 3D.
+# Rerun visualisation packages retained from the earlier calibration/tutorial environment.
+# The current object notebook does not import them.
 rerun-sdk==0.33.0
 rerun-notebook==0.33.0
 
-# And the notebook environment itself, so a fresh clone can open these at all.
+# Open and execute notebooks. pycocotools supplies mask utilities for the model
+# environment.
 jupyterlab==4.6.3
 notebook==7.6.2
 ipykernel==6.31.0

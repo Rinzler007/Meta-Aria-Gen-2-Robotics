@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
-"""Where the object is and which way it is turned, one 4 by 4 matrix per frame.
+"""Combine estimated object positions and wrist orientations into saved pose matrices.
 
-A position says where a thing is. A pose says where it is and which way it is turned.
-Pouring needs the turning, because a jug carried flat and a jug tipped out take the same
-path through the room.
+For each wrist sample, use an object position within 0.05 seconds when available.
+Otherwise the current code keeps the wrist position. Objects classified as stationary
+receive a fixed position and identity rotation.
 
-    T = [ R  t ]      R is 3 by 3 and says which way it is turned
-        [ 0  1 ]      t is 3 by 1 and says where it is
-
-The position comes from the object's own 3D points. The rotation comes from the wrist,
-because the glasses never say which way an object is facing.
-
-    python3 tools/object_pose.py
-    python3 tools/object_pose.py pour_01 pour_02
-    python3 tools/object_pose.py --check     # proves these are real rigid body transforms
-
-It writes `outputs/object_<name>_pose.csv`. It needs the recordings, because the wrist
-poses live inside them.
-
-Every column is listed in `docs/deliverables.md`.
+Example: python3 tools/object_pose.py pour_01 pour_02 Use --check to check the numerical
+consistency of existing pose files. Rebuilding needs raw recordings. The output guide
+explains the columns, reference frame and current limitations.
 """
 
 import argparse
@@ -32,7 +21,7 @@ import numpy as np
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus, TrackingQuality
 from shared import turn_degrees
-# Borrowed so this tool and tools/touch_release.py always agree about which objects moved.
+# Use the same trimmed position-span calculation as the touch/release tool.
 from grip_from_object import travel_span
 
 REPO = Path(__file__).resolve().parent.parent
@@ -41,27 +30,25 @@ OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# How long a window lasts when the run table does not say. Every row says today, so this
-# only catches a row typed by hand.
+# Use a four-second window when duration_s is missing from the run table.
 WINDOW_S = 4.0
 
-# Move less than this in the room and the object counts as sitting still. Our still object
-# moved 6.1 cm and our carried ones moved 15 cm and more, so the line sits in open ground
-# between them. It is a rule of thumb from twelve recordings.
+# Classify a trimmed position span below 10 cm as stationary. This threshold only examines
+# position and cannot rule out rotation about a fixed centre.
 STATIC_CM = 10.0
 
 
 def turn_axis(R):
-    """The axis a rotation turns about, as a unit vector."""
-    # A tiny turn has no real axis. We return nothing, because noise here would look
-    # like an answer.
+    """Return a unit rotation-axis vector or NaNs when this formula cannot determine it."""
+    # Calculate an axis from the rotation's antisymmetric entries. Return NaNs when that
+    # vector is too small, including near zero and a half turn.
     v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
     n = np.linalg.norm(v)
     return v / n if n > 1e-9 else np.array([np.nan, np.nan, np.nan])
 
 
 def wrist_poses(vrs, t_from, t_to, side="right"):
-    """The wrist pose in the room for every hand sample inside the window."""
+    """Read wrist poses in room coordinates inside the window. The default hand is right."""
     p = data_provider.create_vrs_data_provider(str(vrs))
     hid = p.get_stream_id_from_label("handtracking")
     vid = p.get_stream_id_from_label("vio")
@@ -71,7 +58,7 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
     vt, vM = [], []
     for i in range(p.get_num_data(vid)):
         v = p.get_vio_data_by_index(vid, i)
-        # Both quality flags. One bad head pose would throw the object across the room.
+        # Keep VIO samples whose status and pose quality both pass.
         if v.status != VioStatus.VALID or v.pose_quality != TrackingQuality.GOOD:
             continue
         vt.append((v.capture_timestamp_ns - first) / 1e9)
@@ -92,8 +79,8 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
         if not (t_from <= t <= t_to):
             continue
         Td = np.asarray(h.transform_device_wrist.to_matrix()).reshape(4, 4)
-        # Hand samples come 30 times a second and head poses 10 times, so each hand sample
-        # takes the head pose closest to it in time.
+        # Combine each hand pose with its nearest accepted glasses pose. The streams have
+        # different sample times.
         ts.append(t)
         poses.append(vM[int(np.argmin(np.abs(vt - t)))] @ Td)
     return ts, poses
@@ -101,10 +88,11 @@ def wrist_poses(vrs, t_from, t_to, side="right"):
 
 
 def check(labels):
-    """Check that what we wrote really is a rigid body transform.
+    """Check saved matrices, angles and reference-frame relations against numerical
+    tolerances.
 
-    Each test below is something a real rotation has to do. They run on the files we
-    actually wrote, so nothing here is taken on trust. A broken pose would show up.
+    These checks establish arithmetic consistency. They do not test physical object
+    position, object orientation or grip accuracy.
     """
     print("A rigid body transform is written as a 4 by 4 matrix")
     print()
@@ -121,9 +109,7 @@ def check(labels):
     worst = {k: 0.0 for k in
              ("orthogonal", "determinant", "first frame", "angle", "axis length",
               "inverse", "composition", "conjugation", "room block")}
-    # The slack the angle check deserves, worked out from the data. The
-    # loop below raises it frame by frame. See the note beside the angle check for why it
-    # cannot be one fixed number.
+    # Track the rounding allowance needed when checking angles read from the CSV.
     angle_floor = 0.0
     frames = 0
     rng = np.random.default_rng(0)
@@ -141,9 +127,8 @@ def check(labels):
                          [row[f"axis_{a}"] for a in "xyz"]))
         frames += len(mats)
 
-        # Both sets of columns describe the same pose. Measure the room set from its own
-        # first frame and you should get the other set back. This stops the two drifting
-        # apart without anybody noticing.
+        # Rebuild the relative pose from the room columns and their first pose, then compare
+        # it with the saved m columns.
         if "room_m00" in rows[0]:
             def four(row, pre):
                 a = np.eye(4)
@@ -158,59 +143,47 @@ def check(labels):
                     worst["room block"],
                     float(np.abs(inv0 @ four(row, "room_m") - want).max()))
 
-        # A made up turn to wrap the rotation in. It stands in for the gap between the
-        # wrist and the object, which nobody can measure.
+        # Generate a fixed test rotation to check whether changing the rotation's basis
+        # preserves its angle.
         ax = rng.normal(size=3)
         ax /= np.linalg.norm(ax)
         K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-        # 37 degrees, an odd angle on purpose, so the test cannot pass by accident
-        # through being close to no turn at all.
+        # Use a 37-degree test rotation, away from identity.
         th = np.radians(37.0)
         X = np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * (K @ K)
 
         for k, (R, t, deg, axis_txt) in enumerate(mats):
-            # A rotation keeps every length and every angle. That is the same as saying
-            # its transpose undoes it.
+            # Check that the rotation multiplied by its transpose is identity, as required
+            # to preserve lengths and angles.
             worst["orthogonal"] = max(worst["orthogonal"],
                                       float(np.abs(R @ R.T - np.eye(3)).max()))
-            # A determinant of minus one means a mirror image, which turns a left hand
-            # into a right hand. Nothing in the real world moves like that.
+            # Check that the determinant is +1, as required for a proper rotation.
             worst["determinant"] = max(worst["determinant"],
                                        abs(float(np.linalg.det(R)) - 1.0))
-            # Every row is measured from the frame the hand closed on the object, which
-            # is the first row. So that row has to be exactly no turn and no movement.
+            # Check that the first relative pose has zero displacement and identity
+            # rotation.
             if k == 0:
                 worst["first frame"] = max(
                     worst["first frame"],
                     float(np.abs(np.hstack([R, t[:, None]])
                                  - np.hstack([np.eye(3), np.zeros((3, 1))])).max()))
-            # The angle falls out of the three numbers down the diagonal. This checks the
-            # angle column against the matrix beside it.
+            # Recalculate the angle from the matrix diagonal and compare it with turned_deg.
             worst["angle"] = max(worst["angle"], abs(turn_degrees(R) - deg))
-            # How close does this frame have to be ? The csv rounds the angle to two
-            # decimals, so half of the last place is always there. The matrix is rounded
-            # to six, which is a tiny error in the numbers we read back.
-            #
-            # That tiny error grows near a half turn. Working the angle back out of the
-            # matrix stretches small errors more and more as the turn approaches 180
-            # degrees. grip_03b turns 179.8 degrees and needs 0.008 of a degree of room on
-            # its own. So the allowance is worked out for each frame and the largest is
-            # kept.
+            # Allow for angles saved to two decimal places and matrix entries saved to six.
+            # Angle recovery becomes more sensitive to rounding near 180 degrees.
             cos_t = np.clip((float(np.trace(R)) - 1.0) / 2.0, -1.0, 1.0)
             sin_t = max(float(np.sqrt(max(1.0 - cos_t * cos_t, 0.0))), 1e-12)
-            # The first sum blows up right at a half turn and claims the error could be
-            # anything, which is false. The second sum is what actually holds there. We
-            # take whichever is smaller, about six hundredths of a degree at worst.
+            # Limit the rounding allowance near a half turn, where dividing by sin(angle)
+            # would otherwise grow without bound.
             slack = min(5e-7 / sin_t, float(np.sqrt(2.0 * 5e-7)))
             angle_floor = max(angle_floor, 0.005 + np.degrees(slack))
-            # The axis is a unit vector wherever it is defined at all.
+            # Check that each written rotation axis has length one.
             if all(axis_txt):
                 v = np.array([float(a) for a in axis_txt])
                 worst["axis length"] = max(worst["axis length"],
                                            abs(float(np.linalg.norm(v)) - 1.0))
-            # The inverse in closed form. Undoing a rigid movement means turning back and
-            # then shifting back. The shift has to be turned back too, which is why the
-            # translation of the inverse is minus R transpose times t.
+            # Undo the rotation with its transpose and undo the translation in that rotated
+            # frame. Applying this inverse should return to the start.
             Ri, ti = R.T, -R.T @ t
             back_R = Ri @ R
             back_t = Ri @ t + ti
@@ -218,8 +191,8 @@ def check(labels):
                                    float(np.abs(back_R - np.eye(3)).max()),
                                    float(np.abs(back_t).max()))
 
-        # Going from frame a to b, then b to c, has to be the same as going straight from
-        # a to c. Without this, poses could not be chained at all.
+        # Check that moving from a to b and then b to c agrees with the direct relative
+        # transform from a to c.
         if len(mats) >= 3:
             for _ in range(20):
                 i, j, k = sorted(rng.choice(len(mats), 3, replace=False))
@@ -235,11 +208,8 @@ def check(labels):
                     float(np.abs(R1 @ R2 - R3).max()),
                     float(np.abs(R1 @ t2 + t1 - t3).max()))
 
-        # The whole project rests on this one. While the hand holds the object there is
-        # some fixed gap between the two that nobody can measure. Wrapping the wrist's
-        # turn in that gap gives the object's turn. This checks that the wrapping leaves
-        # the angle untouched, so the object turns exactly as far as the wrist does
-        # whatever the gap happens to be.
+        # Check that a fixed change of orientation basis preserves the turning angle. This
+        # tests a mathematical identity; it does not establish a physical rigid grip.
         for R, t, deg, _ in mats:
             worst["conjugation"] = max(worst["conjugation"],
                                        abs(turn_degrees(X.T @ R @ X) - turn_degrees(R)))
@@ -248,10 +218,7 @@ def check(labels):
         print("no pose files found, run this tool without --check first")
         return 1
 
-    # Each test is judged against what the file can actually hold. The matrix is rounded
-    # to six decimals and the angle to two, so nothing read back out of them can be
-    # perfect. Demanding perfection would fail these on rounding and call it a mistake in
-    # the maths.
+    # Judge numerical consistency using tolerances that account for CSV rounding.
     lines = [
         ("orthogonal", "R R^T = I", 1e-5, "a rotation preserves every length and angle"),
         ("determinant", "det R = +1", 1e-5, "a reflection is not a movement"),
@@ -286,11 +253,10 @@ def check(labels):
 
 
 def touch_release():
-    """When each hand closed on its object and when it let go.
+    """Read estimated touch and release times keyed by object label.
 
-    Read from the file tools/touch_release.py writes. Every pose is measured from the
-    touch. Without the file we fall back to the first frame of the window and say so,
-    because a pose measured from a moment nobody chose means very little.
+    Rows without both times are omitted. The caller then keeps the full processing
+    window for that label.
     """
     f = OUT / "touch_release.csv"
     if not f.exists():
@@ -321,8 +287,7 @@ def main():
 
     done = 0
     for r in runs:
-        # A row can name its output separately from the recording, which is how one
-        # recording can hold two objects.
+        # Use label for output names when one recording contains multiple tracked objects.
         name = r.get("label") or r["recording"]
         if a.only and name not in a.only:
             continue
@@ -331,18 +296,18 @@ def main():
             print(f"{name}: no recording, skipped")
             continue
         t0 = float(r["start_s"])
-        # The window has to be the one the pipeline actually tracked. Each row carries
-        # its own length, from 2.9 to 11.3 seconds, chosen to cover one demonstration.
+        # Read this run's configured duration so wrist samples cover the same requested
+        # window as the position pipeline.
         duration = float(r.get("duration_s") or WINDOW_S)
         ts, poses = wrist_poses(vrs[0], t0, t0 + duration)
-        # An array, so we can ask which sample sits nearest the touch.
+        # Store times in an array for nearest-time searches.
         ts = np.asarray(ts, dtype=float)
         if len(poses) < 5:
             print(f"{name}: too few wrist samples in the window, skipped")
             continue
 
-        # The object's position comes from its own points and the hand has no say in it.
-        # The pipeline already wrote them in room coordinates, so this just reads them.
+        # Load the successful camera-derived object positions. The fallback below keeps the
+        # wrist position when no close object measurement is available.
         traj = OUT / f"object_{name}_trajectory.csv"
         ct, cx = [], []
         if traj.exists():
@@ -355,20 +320,18 @@ def main():
         for t, Tw in zip(ts, poses):
             T = Tw.copy()
             if len(ct):
-                # Hand samples and camera frames share a clock and not a rate, so each
-                # wrist pose takes the frame closest to it in time.
+                # Find the nearest object-position time. Replace the wrist translation only
+                # when the match is valid and within 0.05 seconds.
                 j = int(np.argmin(np.abs(ct - t)))
                 if abs(ct[j] - t) <= 0.05 and not np.isnan(cx[j]).any():
                     T[:3, 3] = cx[j]
-                    # Tagged with the sample it came from. The window opens before the
-                    # hand arrives. The gap between a wrist and an object nobody is
-                    # holding means nothing, so those frames are dropped below.
+                    # Save the object-in-wrist offset together with this wrist sample's
+                    # index. Later, measure its spread over the retained interval.
                     offsets.append((len(obj), Tw[:3, :3].T @ (cx[j] - Tw[:3, 3])))
             obj.append(T)
 
-        # Did this object move at all ? One that never did owes nothing to the hand, so
-        # it gets a single fixed pose. This uses the same measure as
-        # tools/touch_release.py, so the two always agree about which objects sat still.
+        # Classify position span below the threshold as stationary. Such rows receive the
+        # median position and an assigned identity rotation.
         span = travel_span(cx)
         resting = span == span and span < STATIC_CM
         if resting:
@@ -376,13 +339,9 @@ def main():
             hold[:3, 3] = np.median(cx, axis=0)
             obj = [hold.copy() for _ in obj]
 
-        # Where does the pose start ? At the moment the hand closed on the object. That
-        # is the only instant that means anything. Before it the wrist is not attached to
-        # the object and after the release it is not attached again. The window opens
-        # earlier and closes later on purpose. Those extra frames are dropped here.
-        #
-        # An object that never moved has no touch to start from, so it keeps its whole
-        # window. The spread across that window is our error bar.
+        # Use the detected touch/release interval where available. Stationary objects and
+        # runs without an interval keep the full window. Very short intervals also fall back
+        # to the full window.
         if resting or name not in grips:
             lo, hi = 0, len(obj) - 1
         else:
@@ -394,29 +353,26 @@ def main():
                       f"window is kept instead")
                 lo, hi = 0, len(obj) - 1
 
-        # How much the object slides around inside the hand while it is held. A small
-        # number means the grip was firm, so the wrist's rotation can be used as the
-        # object's. A large number means it was not. This is measured over the held
-        # stretch only. Over the whole window it would take in the reach, where the hand
-        # is nowhere near the object. That would report a slip that never happened.
+        # Measure median spread of the object-in-wrist offsets over the retained interval.
+        # This is a grip diagnostic. Large values print a warning but do not suppress the
+        # exported rotation.
         wander = float("nan")
         kept = [v for k, v in offsets if lo <= k <= hi]
         if len(kept) >= 10:
             o = np.array(kept)
             wander = float(np.median(np.linalg.norm(o - np.median(o, axis=0), axis=1)) * 100)
 
-        # The pose as it stands in the room, before anything is measured from anything
-        # else. A robot needs this one, because it says how the object was held to begin
-        # with and not only how far it has turned since.
+        # Keep the room-coordinate poses and express each one relative to the first retained
+        # pose. Its inverse makes the first relative pose identity.
         inv0 = np.linalg.inv(obj[lo])
         rel = [inv0 @ T for T in obj]
 
         dest = OUT / f"object_{name}_pose.csv"
         with dest.open("w", newline="") as f:
             w = csv.writer(f)
-            # `frame` counts from the window's first frame, the same as it does in the
-            # trajectory file, so the two files can be joined on it. `since_touch_s`
-            # starts at zero the moment the hand closed.
+            # frame counts wrist samples within the window. The trajectory counts requested
+            # video frames, so match these files by time_s. since_touch_s starts at the
+            # first retained wrist sample.
             w.writerow(["frame", "time_s", "since_touch_s", "turned_deg",
                         "axis_x", "axis_y", "axis_z", "grip_wander_cm"]
                        + [f"m{i}{j}" for i in range(3) for j in range(4)]
@@ -433,8 +389,8 @@ def main():
 
         turn = np.array([turn_degrees(T[:3, :3]) for T in rel[lo:hi + 1]])
         if resting:
-            # How much a thing that never moved appears to wobble is our measurement
-            # error, so that is what gets printed.
+            # Report the original camera-position scatter around its median for the
+            # stationary classification. This is an internal spread measure.
             scat = float(np.median(np.linalg.norm(cx - np.median(cx, axis=0), axis=1)) * 100)
             print(f"{name:<14} resting, span {span:5.1f} cm. One fixed pose. "
                   f"Position scatter {scat:4.2f} cm, which is the measurement error")

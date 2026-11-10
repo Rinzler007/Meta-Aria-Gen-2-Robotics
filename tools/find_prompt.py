@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
-"""Search a recording for usable click points and lay them out on one sheet.
+"""Suggest pixels that could initialise SAM 2 on the intended object.
 
-The pipeline needs one click on the object. Choosing it by eye is slow, because the object
-is only briefly a thing of its own. A spoon spends most of a recording buried in cereal
-with a thin handle showing, which reads as part of the bowl or part of the arm.
+Choose moving moments, try pixels near the hand and rank their single-frame masks. A
+person must inspect the resulting contact sheet and choose a prompt.
 
-This does the searching by brute force. It picks moments when the working hand is moving,
-tries points around the hand in each one, then lays out what comes back. You look at one
-sheet and choose.
+Example: python3 tools/find_prompt.py pour_01 --from 2 --to 20 --expect 8000 40000
 
-    python3 tools/find_prompt.py scoop_03
-    python3 tools/find_prompt.py pour_01 --from 2 --to 20 --expect 8000 40000
-
-**Every panel is only a candidate.** This matches on a single frame while the pipeline
-tracks across the whole video. The two can pick different objects from the same point.
-A click that gives a clean spoon here can give the whole bowl once the video tracker has
-it. Run the pipeline, then check the frames with `tools/check_tracking.py`.
+The video tracker can behave differently from the single-frame predictor. After running
+the pipeline, inspect its propagated outlines with check_tracking.py.
 """
 
 import argparse
@@ -32,13 +24,13 @@ from projectaria_tools.core.sensor_data import (
     TimeDomain, TimeQueryOptions)
 
 
-# A held object sits in this band for our recordings. The spoon lands near 5,000 and the
-# larger props higher, so the default is wide and the flag narrows it per object.
+# Accept candidate mask areas within this default pixel-count band. --expect can set a
+# different band for the object.
 DEFAULT_EXPECT = (2500, 12000)
 
 
 def acting_hand(provider):
-    """Whichever hand travelled furthest, which is the one holding the object."""
+    """Estimate the acting hand from accumulated wrist movement."""
     sid = provider.get_stream_id_from_label("handtracking")
     travel = {}
     for side in ("left", "right"):
@@ -55,19 +47,10 @@ def acting_hand(provider):
 
 
 def moving_moments(provider, side, t_from, t_to, n, hold=0.4):
-    """Moments where the hand has been moving steadily, which is where carrying happens.
+    """Choose separated moments with sustained hand movement for prompt candidates.
 
-    **Why speed at all ?** An object sitting in a bowl gives nothing to click that a later
-    frame would not give better. The moment it is clear of everything else is the moment
-    it is being carried.
-
-    **Why steady speed and not the fastest moment ?** The tracker is given one frame and
-    has to recognise the object in the next. The instant a movement begins, the object is
-    about to be lifted and turned, so the next frame looks nothing like what the tracker
-    was given. That is exactly how the first attempt at scoop_03 failed.
-
-    So each moment is scored by the slowest the hand gets around it. A moment in the
-    middle of a carry scores well. A moment at the start of one does not.
+    For each moment, use the lowest speed nearby as its score. These are candidate
+    frames to inspect; movement alone does not establish a clear object view.
     """
     hid = provider.get_stream_id_from_label("handtracking")
     rgb = provider.get_stream_id_from_label("camera-rgb")
@@ -93,15 +76,15 @@ def moving_moments(provider, side, t_from, t_to, n, hold=0.4):
     if len(mid) == 0:
         return []
 
-    # The slowest the hand gets over a window centred on each moment. The minimum is
-    # deliberate. It rejects a moment that merely sits next to a burst of movement, keeping
-    # only moments that are inside one. A mean would let both through.
+    # Score a moment using the lowest hand speed in its surrounding interval. This favours
+    # sustained movement over brief speed peaks.
     sustained = np.empty_like(speed)
     for i, m in enumerate(mid):
         w = (mid >= m - hold) & (mid <= m + hold)
         sustained[i] = speed[w].min() if w.any() else 0.0
 
-    # Spread the picks out in time so we do not get six frames from one burst.
+    # Separate chosen moments in time so the candidate sheet covers different parts of the
+    # action.
     order = np.argsort(sustained)[::-1]
     chosen = []
     for i in order:
@@ -113,7 +96,7 @@ def moving_moments(provider, side, t_from, t_to, n, hold=0.4):
 
 
 def hand_pixels(provider, side, t_ns):
-    """The hand's 21 landmarks projected into the colour image."""
+    """Project the recorded hand landmarks into the colour camera's pixel coordinates."""
     hid = provider.get_stream_id_from_label("handtracking")
     cal = provider.get_device_calibration()
     rgb_c = cal.get_camera_calib("camera-rgb")
@@ -138,25 +121,21 @@ def hand_pixels(provider, side, t_ns):
             px.append([float(p[0]), float(p[1])])
     if not px:
         return None, None
-    # The wrist is landmark 5 and the palm is 20, which was verified on two recordings.
+    # Use landmark 5 as the wrist and landmark 20 as the palm for this tracker layout.
     wrist = (lm[5] - t) @ R
     wp = rgb_c.project(wrist) if wrist[2] > 0 else None
     return np.array(px), (np.array([float(wp[0]), float(wp[1])]) if wp is not None else None)
 
 
 def candidate_points(px, wrist_px, w, h, step=45, reach=170):
-    """A grid of points over the hand and just beyond it, where a held object sits.
-
-    We extend the grid away from the wrist, because you hold a tool by one end and the
-    working end carries on past your fingers.
-    """
+    """Create a grid of candidate pixels over and beyond the projected hand region."""
     lo, hi = px.min(axis=0), px.max(axis=0)
     if wrist_px is not None:
         centre = px.mean(axis=0)
         d = centre - wrist_px
         n = np.linalg.norm(d)
         if n > 1:
-            # Push the box outward along the hand's own direction.
+            # Extend the candidate region away from the wrist along the hand's direction.
             lo = np.minimum(lo, lo + d / n * reach)
             hi = np.maximum(hi, hi + d / n * reach)
     xs = np.arange(lo[0], hi[0] + 1, step)
@@ -167,20 +146,21 @@ def candidate_points(px, wrist_px, w, h, step=45, reach=170):
 
 
 def score(mask, pt, w, h, expect):
-    """Rank a mask. Lower is better. None means reject it outright."""
+    """Score a candidate mask by area and compactness. Return None for a rejected mask."""
     n = int(mask.sum())
     if n < expect[0] or n > expect[1]:
         return None
     ys, xs = np.nonzero(mask)
-    # Anything running off the frame edge is the table, the arm or the background.
+    # Reject masks touching the image boundary as a candidate-selection rule. This can also
+    # exclude a genuine partially visible object.
     if xs.min() <= 2 or ys.min() <= 2 or xs.max() >= w - 3 or ys.max() >= h - 3:
         return None
     bw, bh = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
     fill = n / float(bw * bh)
-    # A held object fills a decent part of its own box. A sprawling region does not.
+    # Reject masks occupying less than 18 percent of their bounding rectangle.
     if fill < 0.18:
         return None
-    # Prefer masks sitting near the middle of the expected size band.
+    # Prefer mask areas near the centre of the requested size range.
     target = (expect[0] + expect[1]) / 2.0
     return abs(np.log(n / target)) + 0.5 * (1.0 - fill)
 
@@ -242,7 +222,7 @@ def main():
         print("nothing in range. Widen --expect or change the time window.")
         return 1
 
-    # Drop near duplicates, since neighbouring grid points often give the same mask.
+    # Keep distinct candidates rather than several pixels producing almost the same mask.
     results.sort(key=lambda r: r[0])
     kept = []
     for r in results:

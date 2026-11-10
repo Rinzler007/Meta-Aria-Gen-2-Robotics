@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""Export the colour camera of a recording to an mp4 anybody can play.
+"""Export a recording's colour video to MP4 with a visible timestamp.
 
-The `.vrs` files are gigabytes and nothing outside this project can open them.
+Example: python3 tools/export_video.py scoop_01 pour_02 Use --full-res to keep the
+original image dimensions.
 
-    python3 tools/export_video.py                       # every recording
-    python3 tools/export_video.py scoop_01 pour_02      # named ones
-    python3 tools/export_video.py --full-res scoop_01   # no shrinking
-
-Files land in `videos/`.
-
-Every frame carries its time in the corner. Every result in this repository is quoted
-against a time inside a recording, so a video without a clock on it cannot be checked
-against any of them.
+The timestamp is seconds from the first colour frame, matching the project's saved
+tables. Exports go in videos/ and require the raw recordings.
 """
 
 import argparse
@@ -25,33 +19,27 @@ import cv2
 from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import TimeDomain
 
-# The twelve usable October recordings. grip_03 is left out because the device never
-# tracked the hand holding the spoon in it, which `docs/recordings.md` explains.
+# Default to the twelve selected October takes. The excluded grip_03 is replaced by
+# grip_03b.
 OCTOBER = ["scoop_01", "scoop_02", "scoop_03",
            "pour_01", "pour_02", "pour_03",
            "pick_01", "pick_02", "pick_03",
            "grip_01", "grip_02", "grip_03b"]
 
-# Half resolution. The colour camera records 2016x1512, which is far more than anyone
-# needs to see what the hands were doing and halving it roughly quarters the file.
+# Halve image width and height by default to make smaller video exports.
 SCALE = 0.5
 
-# Constant quality, so a still clip costs less than a busy one. A constant bitrate would
-# charge the same for both. 23 is the usual sensible default and these come out watchable.
+# Use ffmpeg's quality setting for the H.264 export. Lower CRF values request higher quality
+# and usually larger files.
 CRF = 23
 
 
 def annotate(frame, seconds):
-    """Burn the timestamp into the top left corner, over a dark strip so it stays legible.
-
-    Why a strip behind the text ? Because the table in these recordings is a bright orange
-    and plain white text vanishes against it.
-    """
+    """Draw the elapsed recording time on a dark background in the top-left corner."""
     out = frame.copy()
     label = f"t = {seconds:5.2f} s"
     h, w = out.shape[:2]
-    # The box is sized from the text it has to hold, so it still fits if the font scale
-    # changes with resolution. A guessed size would not.
+    # Size the dark timestamp background from the text dimensions.
     scale = max(0.6, w / 1400.0)
     thick = max(1, int(round(scale * 2)))
     (tw, th), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
@@ -63,7 +51,7 @@ def annotate(frame, seconds):
 
 
 def export(vrs_path, dest, scale=SCALE, crf=CRF):
-    """Write one recording's colour stream to an mp4, returning its size in bytes."""
+    """Export one colour stream as an MP4 and return the output size in bytes."""
     provider = data_provider.create_vrs_data_provider(str(vrs_path))
     rgb_id = provider.get_stream_id_from_label("camera-rgb")
     n = provider.get_num_data(rgb_id)
@@ -72,24 +60,21 @@ def export(vrs_path, dest, scale=SCALE, crf=CRF):
     duration = (last_ns - first_ns) / 1e9
     fps = n / duration if duration > 0 else 30.0
 
-    # We take the first frame to learn the size. A hardcoded one would be wrong the moment
-    # a different recording profile gave different dimensions.
+    # Read one colour frame to determine the image dimensions.
     probe = provider.get_image_data_by_index(rgb_id, 0)[0].to_numpy_array()
     h, w = probe.shape[:2]
-    ow, oh = int(w * scale) // 2 * 2, int(h * scale) // 2 * 2   # even, H.264 needs it
+    ow, oh = int(w * scale) // 2 * 2, int(h * scale) // 2 * 2   # Keep dimensions even for this video encoder.
 
-    # Raw frames go straight into ffmpeg over a pipe. Going through a file would mean
-    # writing hundreds of megabytes of intermediate jpegs for nothing.
+    # Send raw frames directly to ffmpeg through a pipe.
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{ow}x{oh}", "-r", f"{fps:.4f}",
         "-i", "pipe:0",
         "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
-        # yuv420p is the pixel format that every player and every browser can handle.
+        # Use a widely supported video pixel format.
         "-pix_fmt", "yuv420p",
-        # Lets a player start without downloading the whole file first, which helps on
-        # a Drive link.
+        # Put playback metadata near the file start to support progressive playback.
         "-movflags", "+faststart",
         str(dest),
     ]
@@ -101,8 +86,7 @@ def export(vrs_path, dest, scale=SCALE, crf=CRF):
             continue
         img = data.to_numpy_array()
         if (ow, oh) != (w, h):
-            # INTER_AREA is the right choice when shrinking, since it averages the pixels
-            # it is given. Sampling them would alias the cereal into a shimmering mess.
+            # Average image areas while shrinking to reduce sampling artefacts.
             img = cv2.resize(img, (ow, oh), interpolation=cv2.INTER_AREA)
         img = annotate(img, (rec.capture_timestamp_ns - first_ns) / 1e9)
         proc.stdin.write(np.ascontiguousarray(img).tobytes())
@@ -121,7 +105,7 @@ def main():
     ap.add_argument("--crf", type=int, default=CRF, help=f"quality, lower is bigger (default {CRF})")
     args = ap.parse_args()
 
-    # The repository is one level up from tools/, so this works from any directory.
+    # Locate recordings and videos relative to this script's repository.
     repo = Path(__file__).resolve().parent.parent
     recordings = repo / "recordings"
     videos = repo / "videos"

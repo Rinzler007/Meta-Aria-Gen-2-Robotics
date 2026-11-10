@@ -1,147 +1,243 @@
-# How the method works
+# How a recording becomes an object path
 
-*Start with [the README](../README.md). For the commands themselves, read
-[docs/running.md](running.md).*
+[Start here](../README.md) | [Read the outputs](deliverables.md) | [Run it](running.md)
 
-One recording goes in. A path through the room and a cloud of 3D points come out. This is
-every step in between.
+We will follow one example: a jug lifted, tipped over a bowl and carried elsewhere.
+The main notebook finds the jug's position repeatedly. Separate tools read the
+wrist's orientation and put the two estimates together for the pose video.
 
-## The problem
+## 1. Read the channels inside the recording
 
-A video is flat. A frame of video says the spoon is at pixel 820, 640. It does not say
-whether the spoon is thirty centimetres away or two metres. It does not say where the spoon
-is in the room, because the camera is strapped to a head that moves.
+Project Aria Tools opens the `.vrs` file. The code asks it for the colour camera,
+the two front cameras, hand tracking and VIO. A stream is one of these channels
+saved over time. Camera streams supply video frames. Hand tracking supplies joint
+positions and wrist poses. VIO supplies where the glasses are and which way they face.
 
-So three things have to be solved. Which pixels are the object. How far away those pixels
-are. And where that puts the object in the room, which is a different question from where it
-sits in front of a face.
+The hand dots seen in the Aria viewer are drawn from Meta's recorded landmarks.
+Our object pipeline reads the measurements rather than detecting those dots in an image.
 
-## Step 1: choosing the window
+Times in the saved object files are measured in seconds from the recording's
+first colour frame. Different streams have their own sample times, so the code
+selects nearby measurements when combining them.
 
-A recording lasts twenty seconds and the interesting part is shorter. The window is the
-stretch that gets tracked.
+## 2. Choose the part containing the action
 
-`tools/grasp_intervals.py` finds when a hand is holding something by looking at how flat
-the hand is. An open hand is nearly flat and a hand wrapped around a spoon is not.
-`tools/auto_window.py` turns those stretches into a window and writes it into
-`tools/object_runs.csv`. The window opens a little before the hand arrives, so the tracker
-has a run up.
+A window is a start time and a duration inside the recording. We process that
+part rather than every frame in the full clip. The chosen settings are saved in
+`tools/object_runs.csv`.
 
-## Step 2: somebody points at the object
+The initial proposal comes from the hand landmarks. An open hand usually has a
+different shape from a hand curled around the jug. The code centres the 21 joint
+positions, measures their spread in three directions and divides the smallest
+spread by the total. This gives a hand-shape score. It smooths the score over
+nine samples, finds two levels and marks sustained periods above the threshold.
 
-A person clicks one pixel on the object, once per recording. That pixel and the second it
-belongs to are in `tools/object_runs.csv`.
+In the hand-shape plot, blue is the score, red is the separating threshold and
+green marks proposed holding periods. These periods are clues about when the
+action happens. A closed hand can exist without an object, so we inspect the video too.
 
-This is the one human step. A kitchen is full of objects touching each other. A spoon
-sitting in a bowl of cereal reads as part of the bowl to any automatic method.
-`tools/find_prompt.py` searches for pixels that give a clean outline, so the person picks
-from a short list.
+`auto_window.py --action` proposes a window beginning 1.5 seconds before the
+detected hold and ending 1.5 seconds after it, within the recording's bounds.
+Later, once object positions exist, a separate calculation estimates touch and release.
 
-## Step 3: drawing around the object
+## 3. Tell SAM 2 which object to follow
 
-SAM 2 takes the clicked pixel and draws the outline of whatever it belongs to. It then
-carries that outline forward through the video frame by frame. It also runs backwards from
-the same frame to reach the beginning of the window.
+We select one clear video frame and one pixel inside the jug. The prompt helper
+tries candidate pixels and shows the resulting outlines. A person checks the
+picture and records the selected time and pixel coordinates in the run table.
 
-The outline can slide off onto something else. The pipeline watches the area of the outline
-and says so when it changes in a way an object cannot.
+SAM 2 uses that hint to label the jug's pixels. That set of pixels is the mask.
+The notebook follows it forwards from the prompt. It also runs on reversed frames
+to cover the earlier part of the window. The result is one mask per colour frame.
 
-## Step 4: measuring distance with two cameras
+The notebook compares mask area with frames near the prompt. A large change raises
+a warning for inspection. We also look at the outlines themselves because an area
+check can miss a switch from a spoon to its bowl.
 
-Hold a finger up and close one eye, then swap eyes. The finger jumps sideways. A finger
-near your nose jumps a lot and a finger at arm's length jumps a little. That jump is
-distance.
+## 4. Calculate how far away visible details are
 
-The glasses have two forward facing cameras. They sit **14.23 cm apart** and point outward
-from each other by **40.05 degrees**. Two jobs come before the jump can be measured.
+The two front cameras see the same jug from slightly different places. A visible
+detail, such as a label edge, therefore appears at different image positions.
+The code first warps the two fisheye images into a shared camera view so it can
+search along corresponding rows. This preparation is called rectification.
 
-**The images are straightened first.** Both cameras are fisheye and they point different
-ways, so the same spoon lands in a different place and a different shape in each image.
-Both images are warped onto one shared orientation, chosen so the line between the two
-cameras runs left to right. This is called rectification. A point on row 300 of the left
-image is then guaranteed to sit on row 300 of the right one, so the search for a match runs
-along a single row.
+OpenCV StereoSGBM compares small image patches and estimates their horizontal
+shift. The shift is called disparity. The code divides SGBM's returned numbers by
+16 to express the shift in pixels, then calculates:
 
-**Then the jump becomes a distance.** A block matcher slides a small patch of the left
-image along that row until it finds the best fit. How far it slid is the disparity.
-Distance follows from similar triangles.
+```text
+Z = f × B / d
+```
 
-    distance = focal length × 14.23 cm ÷ disparity
+| Symbol | Meaning | Where this code obtains it |
+| --- | --- | --- |
+| `Z` | Distance forward from the rectified camera, in metres. | Calculated with this formula. |
+| `f` | Focal length of the rectified view, in pixels. | The notebook uses the left camera's focal length read through Meta's calibration API. |
+| `B` | Gap between the two camera centres, in metres. | Calculated from their mounting transforms in the recording's calibration. |
+| `d` | Horizontal image shift, in pixels. | Estimated by StereoSGBM from the two rectified images. |
 
-## Step 5: a pixel with a distance becomes a point
+The saved notebook reports about 246.7 pixels for `f` and 0.1423 metres for `B`.
+For illustration, a disparity of 59 pixels would give about 0.595 metres forward.
+The 59-pixel value here explains the calculation; it is not a saved measurement
+of a particular jug detail. Each usable pixel gets its own disparity in the real run.
 
-A pixel is two numbers. A pixel with a distance is three, which is a real point in space.
-Running the camera's projection backwards gives it x, y and z in centimetres.
+Calibration is supplied with the recording and read using
+`provider.get_device_calibration()`. It describes camera projection and mounting.
+The notebook uses it to build the rectified view and to convert between cameras.
 
-At this moment the point is measured from the glasses. Its coordinates mean something like
-thirty two centimetres right of the wearer's nose and forty eight in front. That frame of
-reference rides on the wearer's head.
+## 5. Give each usable detail a 3D location
 
-## Step 6: keeping only the object
+A video frame is a grid of pixels. A pixel's column `u` counts across the image
+and its row `v` counts down. Depth supplies how far forward its visible detail is.
+Combining the image address with depth gives a location beside, above or below
+and in front of the camera:
 
-The previous step produced points for most of the image, including the table and the wall.
-The outline from step 3 says which pixels are the object, so only those pixels are kept.
+```text
+X = (u - cx) × Z / f
+Y = (v - cy) × Z / f
+```
 
-Two filters then clean up what is left. Points too near or too far to belong are dropped,
-and points far from the bulk of the others are dropped as well.
+`cx` and `cy` are the image centre coordinates supplied by the rectified camera
+calibration. Together, `X`, `Y` and `Z` describe one estimated location on a visible
+surface. All three are in metres. This calculation is called back projection.
 
-Averaging what remains gives one position for the object in that frame.
+The code uses the camera mounting transforms to express the location relative to
+the glasses. It also projects it into the colour camera so it can ask whether the
+location lands inside the jug's mask. This connects the front-camera depth with
+the colour-video outline.
 
-## Step 7: out of the head and into the room
+## 6. Average the retained jug locations
 
-The glasses report their own position and orientation in the room, ten times a second, from
-their own tracking. Chaining that with the position from step 6 moves the object out of the
-wearer's head and into the room.
+The code keeps positive disparities with depth below 2 metres. Once it has a
+previous object position, it searches within 25 cm of that position. It keeps
+points that project inside the colour mask and rejects points more than 25 cm
+from the current group’s median location.
 
-This is what makes the path mean anything. Without it a spoon held still while the wearer
-turns around would appear to fly across the room.
+It averages the retained X values, Y values and Z values. That gives one
+representative object position for this video frame. If no usable group remains,
+the trajectory file has no row for that frame.
 
-## Step 8: which way the object faces
+This position describes the visible surface points that survived the checks.
+As the jug turns, different parts can be visible and their average can shift.
+We have not established that this average tracks one fixed physical point on the jug.
 
-The glasses report which way a hand is turned. They say nothing about which way a spoon is
-turned.
+## 7. Account for the movement of the glasses
 
-So while the hand holds the object, the object's rotation is taken to be the wrist's
-rotation. That holds for as long as the grip holds. `tools/touch_release.py` finds when the
-hand closed on the object and when it let go, by watching where the object sits relative to
-the wrist. A held object sits still in the wrist's frame. An object on a table does not.
+If the jug stays on the table while you turn your head, its position relative to
+the glasses changes. To describe it in the room, the notebook reads the recorded
+VIO pose through Project Aria Tools and combines its body-IMU and device transforms.
+It uses the nearest accepted VIO sample for each processed frame.
 
-Every pose in this project is therefore the object's pose up to one fixed offset between
-the hand's directions and the object's own. That offset stays the same for as long as the
-object is held, so it changes neither the amount of turning nor the path.
+```text
+p_room = R × p_glasses + t
+```
 
-## Step 9: writing it down as one matrix
+`p_glasses` is the averaged position from the previous step. `R` describes which
+way the glasses face in the room. `t` describes where the glasses are relative to
+the recording's coordinate origin at that time. The formula expresses the same
+estimated object location in room coordinates.
 
-Each frame ends up as a 4 by 4 grid of numbers. This is the standard way robotics writes
-down that an object is in one place and turned one way.
+The room frame belongs to that recording. Another take starts its own frame.
+We can compare distances and turning amounts between takes, but their raw room
+coordinates have not been registered to the same physical room origin.
 
-    T = [ R  t ]      R is 3 by 3 and says which way it is turned
-        [ 0  1 ]      t is 3 by 1 and says where it is
+## 8. Repeat to obtain the trajectory
 
-Writing a point as four numbers ending in one turns a rotation and a shift into a single
-multiplication. A chain of movements becomes a product of matrices and undoing one becomes
-an inverse.
+Pause the video, calculate one position and write it down. Move forward by one
+frame and repeat. The notebook requests frames at 30 times per second throughout
+the chosen window. The ordered successful positions form the trajectory.
 
-Each pose file holds two sets of these columns. The `room_m` set is the pose as it stands
-in the room, which keeps which way the object was facing. The `m` set is measured from the
-moment the hand closed, so its first row is all ones down the diagonal and every later row
-answers how far the object has turned since it was picked up.
+The pose-video renderer reads these saved positions and draws the route up to
+the current playback time. This is how the growing line is produced. Missing
+measurements leave gaps in the saved times; a connecting line can span such a gap.
 
-## Step 10: the video
+## 9. Estimate touch, release and wrist orientation
 
-`tools/animate_pose.py` writes an mp4 with the recording playing on one side and three
-arrows turning on the other, drawn where the object is in the room.
+The touch tool asks whether the object's calculated location stays roughly fixed
+relative to the wrist over a short period. It also checks closeness to the hand
+or movement of the object to reduce the chance of mistaking a nearby still hand
+for a grip. The thresholds are rules used for these recordings and need visual checking.
 
-The arrows are the hand's own directions. Red runs back along your arm towards your elbow,
-green comes straight out of the back of your hand and blue points the way your thumb points.
-Turn your wrist and all three turn with it.
+Meta supplies the wrist pose relative to the glasses. The pose tool combines it
+with VIO to express the wrist orientation in the room. Under a steady grip, we
+use changes in that wrist orientation as an estimate of the object's turning.
 
-## Which number comes from where
+We have not measured the fixed alignment between wrist axes and the jug's own
+axes. The coloured arrows therefore describe the wrist. For the right hand in
+these recordings, red points roughly towards the forearm, green out of the back
+of the hand and blue towards the thumb side. They are drawn at the object position.
 
-| What you read | Where it came from |
+## 10. Compare the current orientation with the start
+
+`R_start` is the first retained wrist orientation in room coordinates. `R_now`
+is a later one in that same frame. The code calculates:
+
+```text
+R_relative = transpose(R_start) × R_now
+trace = R_relative[0,0] + R_relative[1,1] + R_relative[2,2]
+angle = arccos((trace - 1) / 2)
+```
+
+Transpose swaps rows and columns. For a rotation it undoes the starting
+orientation, leaving the change from start to now. The trace adds the three
+entries running from the top-left of that 3 by 3 matrix to the bottom-right.
+The code limits the arccos input to its valid range and converts the answer to degrees.
+It saves the result as `turned_deg`.
+
+For example, `pour_02` saves this relative rotation at recording time 7.0033 seconds:
+
+```text
+ 0.720211  -0.236148   0.652327
+ 0.646903  -0.111088  -0.754437
+ 0.250625   0.965346   0.072758
+```
+
+The diagonal entries are 0.720211, -0.111088 and 0.072758. Their sum is
+0.681881. Substituting that trace gives a turning angle of about 99.15 degrees,
+which is the value saved beside the matrix. These numbers come from the saved
+pose file. They describe the wrist's change from the reference time.
+
+Zero means the current orientation matches the reference. The first relative
+rotation is identity because we compare the start with itself. The room rotation
+still retains the wrist's initial orientation for moving objects. Returning to
+the starting orientation returns the angle near zero. Holding at 60 degrees keeps
+it near 60. This angle runs from 0 to 180 degrees and describes orientation change.
+
+## 11. Save the pose and draw the video
+
+A pose combines position and orientation in one 4 by 4 matrix:
+
+```text
+    [ r00 r01 r02 tx ]
+T = [ r10 r11 r12 ty ]
+    [ r20 r21 r22 tz ]
+    [   0   0   0  1 ]
+```
+
+The top-left nine entries describe three directions. The last column gives
+position. The pose file stores both a room version and a version measured from
+its first retained pose. Read [the output guide](deliverables.md) before using
+these columns: this checkout has fallback and stationary-object rules that need care.
+
+The renderer chooses saved positions and orientations near each playback time.
+The outer graph axes stay fixed during that run. Its usual display is turned
+once to show across the wearer's body, away from them and up. The wrist arrows
+turn inside those axes. The renderer can also smooth the position line for display.
+
+## Follow the calculation in the code
+
+| Part to open | What to look for |
 | --- | --- |
-| `world_x`, `world_y`, `world_z` | The object, measured by the two forward cameras |
-| The translation in the pose file | The object, the same position |
-| The rotation in the pose file | The wrist, from the hand tracker |
-| `turned_deg` | The wrist, which equals the object while the grip holds |
-| The 3D points in the npz | The object |
+| `tools/object_runs.csv` | The recording, label, window and prompt time/pixel. |
+| `tools/grasp_intervals.py`, `tools/auto_window.py` | Hand-shape score and proposed action window. |
+| Notebook settings and SAM cells | Frame extraction, prompt and forward/backward masks. |
+| Notebook calibration and stereo cells | Camera transforms, rectification, disparity and XYZ calculation. |
+| Notebook tracking loop and save cells | Mask selection, filters, averaging, VIO conversion and trajectory export. |
+| `tools/touch_release.py` | How the estimated held interval is chosen. |
+| `tools/object_pose.py`, `tools/shared.py` | Wrist/VIO composition, relative pose and turning angle. |
+| `tools/animate_pose.py`, `tools/view_frame.py` | Playback matching, line, arrows and display axes. |
+| `tools/object_model.py`, `tools/render_object_cloud.py` | Attempted combination of clouds and the four-panel picture. |
+
+For each part, ask: what goes in, what is calculated, what comes out and what
+assumption connects the result to the physical object? That is enough structure
+to explain the implementation without walking through every line during a meeting.
