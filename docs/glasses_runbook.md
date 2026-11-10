@@ -1,252 +1,234 @@
-# Working the glasses
+# Making a recording with the glasses
 
-*Start with [the README](../README.md). This is needed only when making a new recording.*
+[Start here](../README.md) | [Process a recording](running.md) | [Recording inventory](recordings.md)
 
-Everything here is run from a shell with the virtual environment active. These are the
-commands that made the recordings in `recordings/`, so this is a record of what works.
-Nobody copied it out of the documentation.
+The object pipeline works on saved `.vrs` files. This guide records the device
+commands used during the project. It covers recording first, then the optional
+live-streaming experiments. Hardware commands have not been rerun during this
+documentation review. Check command help against the installed SDK when using
+a different version.
 
-Steps 1 to 7 take you from an unpaired laptop to a recording you can run the pipeline on.
-That is all this project needs. Everything after step 7 is live streaming, which nothing
-here uses.
+## 1. Open the project environment
 
-`$ARIA` points at the repository itself. The client SDK samples live under `vendor/`.
-
-## Step 1: setting up the shell
+From the repository root:
 
 ```bash
-ARIA="/Users/harshdas/Desktop/Rinzler/Stony Brook University/Advanced Project/Meta-Aria-Gen-2-Robotics"
-
+ARIA="$PWD"
 mkdir -p "$ARIA/recordings"
-
 source ~/projectaria_gen2_python_env/bin/activate
+python3 -m pip install -r "$ARIA/requirements.txt"
 ```
 
-`ARIA` only lives in the one terminal session, so set it again in any new tab.
+`ARIA` stores this repository's path for the commands below. Set it again from
+the repository root in each new terminal. The pinned requirements include the
+Aria reader and client SDK used for the project.
 
-## Step 2: install the tools
+If you need Meta's streaming sample scripts, extract them separately:
 
 ```bash
-python3 -m pip install projectaria-tools==2.3.0
-
 python3 -m aria.extract_sdk_samples --output "$ARIA/vendor"
 ```
 
-The samples go into `vendor/` because Meta wrote them. We did not, so `.gitignore` keeps
-that folder out of git.
+These are Meta's samples. The extracted `vendor/` folder is excluded from Git.
 
-## Step 3: connect the glasses
+## 2. Connect and check an already paired laptop
 
-On any day after the first, these two are the whole of it:
+Connect the glasses and run:
 
 ```bash
 aria_gen2 device list
 aria_gen2 auth check
 ```
 
-Pairing is stored on this laptop. The glasses hold none of it, so it survives reboots,
-unplugging and weeks of leaving the device alone. `device list` printing the serial and an
-address means the cable is working. `auth check` coming back clean means the stored
-certificate is still trusted. Once both pass, go straight to step 4.
+The first command checks whether the device is visible. The second checks the
+stored authentication. If both work, go to recording.
 
-The pairing command itself is only for the very first time on a new laptop:
+On a new laptop, pairing needs approval through the Companion App:
 
 ```bash
 aria_gen2 auth pair
 ```
 
-That one waits for somebody holding the Companion App to approve it, so they have to be
-with the glasses while it runs. Never run it on a laptop that is already paired. It
-replaces the stored certificate and locks you out of the device until the approval happens
-all over again. The troubleshooting section below says how to dig out of that.
+Arrange that approval with the person holding the app. In this project's lab
+setup, pairing again replaced the laptop's stored certificate and required
+approval again. Check the existing pairing before starting a new one.
 
-## Step 4: record a demonstration
+## 3. Record the demonstration
 
 ```bash
 aria_gen2 recording start --profile profile10 --recording-name cup_demo_01
+```
+
+Perform the task, then stop and list recordings:
+
+```bash
 aria_gen2 recording stop
 aria_gen2 recording list
 ```
 
-Profile 10 is the one to use. It records colour video at 30 frames per second and that
-matches the hand tracking rate. The default is profile 8, where the two streams come out
-three to one and you have to reconcile them later.
+The project used profile 10 for colour video and hand samples at about 30 per
+second. Matching nominal rates still requires time alignment when the code
+combines streams. The recording checker measures the actual streams in the file.
 
-## Step 5: download the recording
+Leave a short still period at the beginning so the glasses' VIO has time to
+settle. Keep the working hand and object visible through pickup, action and
+put-down. For the current dataset, we recorded three takes of each task and
+also followed a bowl that stayed on the table.
+
+## 4. Download and inspect the file
+
+Read the download options, then substitute the recording's UUID from the list:
 
 ```bash
 aria_gen2 recording download --help
-
-aria_gen2 recording download -u <uuid from recording list> -o "$ARIA/recordings"
+aria_gen2 recording download -u RECORDING_UUID -o "$ARIA/recordings"
 ```
 
-## Step 6: watch it back
+Replace `RECORDING_UUID` with the actual value. The downloaded file usually
+has a date and time appended to its recording name.
+
+To watch an existing local recording:
 
 ```bash
-aria_rerun_viewer --vrs "$ARIA/recordings/pouring_scooping_1_20260918_160639.vrs"
+aria_rerun_viewer --vrs "$ARIA/recordings/pour_02_20261008_150106.vrs"
 ```
 
-## Step 7: pointing a notebook at your recording
+Use your new filename when inspecting a new take. The viewer can show the
+recorded hand joints over the camera view. Those positions come from Meta's
+hand tracking. They are useful for checking which hand was tracked.
+
+From the repository root, check the recording before processing it:
 
 ```bash
-python3 -m pip install -r "$ARIA/requirements.txt"
-
-cd "$ARIA/notebooks" && jupyter notebook
+python3 tools/check_recordings.py recordings/*.vrs
 ```
 
-Each notebook works the repository out from its own location and then reads
-`recordings/`, so launching jupyter from the `notebooks` folder is the whole of it. To
-point the pipeline at your new recording, set `RECORDING` in the settings cell near
-the top. `docs/running.md` covers the rest of that cell.
+Then follow [the running guide](running.md) to add a run-table row, select a
+window and choose the object prompt. To inspect the notebook interactively:
 
----
+```bash
+cd "$ARIA/notebooks"
+jupyter notebook
+```
 
-# Live streaming
+Open `object_pipeline.ipynb` and read its settings cell before running it. The
+batch runner can apply settings from `tools/object_runs.csv` instead.
 
-**Nothing in this project uses any of the following.** Everything here runs offline on
-saved files, so steps 1 to 7 are the whole job. These five sections are kept because
-working them out took a while and somebody may want them later.
+## Optional: live streaming
 
-## Step 8: live streaming over the cable
+These commands were kept from earlier device experiments. The saved-recording
+object pipeline has no dependency on streaming. Use the recording steps above
+when the aim is to reproduce the current object results.
+
+### Over USB
 
 ```bash
 aria_gen2 recording stop
 aria_gen2 streaming start
 ```
 
-In a second terminal:
+In another terminal with the environment active:
 
 ```bash
 aria_streaming_viewer --real-time --interpolate --rerun-memory-limit 4GB
 ```
 
-And to finish:
+Stop the stream when finished:
 
 ```bash
 aria_gen2 streaming stop
 ```
 
-## Step 9: streaming into your own code
+To receive the stream through Meta's sample code:
 
 ```bash
-ARIA="/Users/harshdas/Desktop/Rinzler/Stony Brook University/Advanced Project/Meta-Aria-Gen-2-Robotics"
-
-source ~/projectaria_gen2_python_env/bin/activate
-
 python3 "$ARIA/vendor/projectaria_client_sdk_samples_gen2/device_streaming.py"
 ```
 
-To save the stream to a file at the same time:
+The sample also supports saving a VRS file:
 
 ```bash
 python3 "$ARIA/vendor/projectaria_client_sdk_samples_gen2/device_streaming.py" \
-    --record-to-vrs "$ARIA/recordings"
+  --record-to-vrs "$ARIA/recordings"
 ```
 
-## Step 10: wireless recording
+### Recording while unplugged
+
+The project used this sequence to check that recording continued after
+disconnecting the cable:
 
 ```bash
 aria_gen2 recording start --profile profile10 --recording-name untether_test
 ```
 
-Unplug, roam around, then plug it back in.
+Unplug, perform a short test and reconnect. Stop, download and inspect its full
+duration before relying on the setup for a longer session.
 
 ```bash
 aria_gen2 recording stop
 aria_gen2 recording list
 ```
 
-If the file is there with a size matching the full duration, then recording survives
-disconnection.
+### Streaming through a phone hotspot
 
-## Step 11: wireless streaming over a phone hotspot
+Connect the glasses to the chosen hotspot, substituting its name and password:
 
 ```bash
 aria_gen2 device wifi scan
-
-aria_gen2 device wifi connect --ssid "HarshiPhone" --password '<your-hotspot-password>'
+aria_gen2 device wifi connect --ssid "HOTSPOT_NAME" --password 'HOTSPOT_PASSWORD'
 ```
 
-Join the same hotspot on the Mac from the wifi menu, because both devices have to be on
-the same network.
+Connect the Mac to the same network, then start:
 
 ```bash
 aria_gen2 streaming start --interface wifi_sta --batch-period-ms 200
 ```
 
-Unplug, then in a second terminal:
+Open the streaming viewer as above. Check that it keeps receiving frames after
+unplugging. To save a file, use the sample's `--record-to-vrs` option. Reconnect
+and stop the stream after the test.
 
-```bash
-aria_streaming_viewer --real-time --interpolate --rerun-memory-limit 4GB
-```
-
-Walk away from the laptop. The viewer carrying on is the proof. To capture a file at
-the same time, use the step 9 script with `--record-to-vrs`. The viewer will not do it.
-Plug it back in to stop.
-
-```bash
-aria_gen2 streaming stop
-```
-
-Keep the Personal Hotspot screen open on the phone so that it does not drop. Raise the
-batch period to 800 if the stream stutters or the glasses get warm.
-
-## Step 12: wireless streaming with no phone
+### Streaming through the glasses' hotspot
 
 ```bash
 aria_gen2 device hotspot start
 aria_gen2 device hotspot status
 ```
 
-Join that network on the Mac from the wifi menu.
+Join that network from the Mac and start:
 
 ```bash
 aria_gen2 streaming start --interface wifi_sap --batch-period-ms 200
 ```
 
-Unplug, view as above, then plug back in to stop.
+Use the viewer or recording sample above. Check a short test first, then finish with:
 
 ```bash
 aria_gen2 streaming stop
 ```
 
-This is the real answer to the original question, since no phone is involved.
+## Troubleshooting notes from the project
 
-## Troubleshooting
-
-If streaming will not start, the usual causes are an active recording, an already
-running stream, a low battery or a USB problem:
+If streaming fails, inspect device status and check whether a recording or
+stream is already active:
 
 ```bash
-aria_gen2 recording stop
-aria_gen2 streaming stop
 aria_gen2 device status
 ```
 
-A prompt showing `dquote>` means a curly quote got into the command. Press Ctrl+C, then
-turn off System Settings, Keyboard, Text Input, Edit, Use smart quotes and dashes.
+Stop only the session you intend to stop before trying again. For network
+streaming, this project used a phone or glasses hotspot. Check SDK network
+requirements before trying a campus network.
 
-Campus networks such as eduroam, SBU-GetConnected and WolfieNet-Guest will not work for
-streaming. Meta's documentation states that the SDK does not support corporate,
-university or public networks.
+If a terminal waits at `dquote>`, cancel with Ctrl+C and check for an unmatched
+quote. Copy commands with straight quotes and replace every placeholder.
 
-Never run `aria_gen2 recording delete-all` on shared lab glasses. Delete individually
-instead:
+An SSL socket error can involve authentication. Check the cable, device listing
+and `auth check` before changing certificates. In the recorded lab incident,
+re-pairing had replaced certificates and the Companion App had to approve the
+new pairing. Coordinate certificate removal and re-pairing with the device owner.
 
-```bash
-aria_gen2 recording delete -u <uuid>
-```
-
-Every command failing with `Failed to read data from socket: asio.ssl error` means this
-laptop is offering a certificate the glasses do not trust. Running `aria_gen2 auth pair` on
-an already paired laptop is what causes it. The pairing lives in
-`~/.aria/tls-client-certs/<serial>/` as a private key together with a self signed
-certificate. Pairing again overwrites both with freshly generated ones that the glasses have
-never been told to accept. Nothing local brings the old pair back. `device list` keeps
-finding the glasses the whole time, which makes it look like a cable fault when it is not.
-
-Approval happens on the phone, so the only way out is the Companion App. With the person
-holding it standing next to the glasses:
+The recovery sequence used in that incident was:
 
 ```bash
 aria_gen2 auth remove-certs
@@ -254,5 +236,13 @@ aria_gen2 auth pair
 aria_gen2 auth check
 ```
 
-They approve on the phone while `auth pair` sits waiting. On shared lab glasses this can
-cost a whole session, since the phone may not be in the building.
+This changes stored authentication, so use it as a deliberate recovery step.
+The owner needs to be available to approve pairing.
+
+Before deleting a recording from shared lab glasses, make sure its downloaded
+copy opens and agree with the owner which recording can be removed. The command
+for a single agreed recording is:
+
+```bash
+aria_gen2 recording delete -u RECORDING_UUID
+```

@@ -1,48 +1,16 @@
 #!/usr/bin/env python3
-"""Draw the SE(3) pose, so the 4 by 4 matrices can be looked at.
+"""Draw saved pose angles, rotation axes, displacement and example matrices.
 
-`tools/object_pose.py` writes one matrix per frame. Sixteen numbers per row is the right
-thing to hand a robot and the wrong thing to put in front of a person. This draws it.
+Example: python3 tools/render_pose.py pour_02 Use --row for four panels across or
+--formula for the matrix illustration.
 
-    python3 tools/render_pose.py              # every recording, a two by two grid
-    python3 tools/render_pose.py pour_02      # just this one
-    python3 tools/render_pose.py --row        # the same four panels in one row, for a slide
-    python3 tools/render_pose.py --formula    # the matrix and every column of the pose file
+The angle compares wrist orientation with its first retained reference. Displacement
+comes from pose translations, including this checkout's fallback rules. The axis plot
+describes the relative rotation direction and can be unstable near angles where the
+formula is undefined.
 
-The four panels.
-
-**How far it has turned** since your hand closed on it, in degrees. One number out of
-nine, taken from the trace, because a rotation turns by a definite amount whatever axis it
-turns about.
-
-**Which way it has turned**, as the three components of a unit vector. Flat lines mean the
-object kept turning about one axis, which is what pouring looks like. Scribble means the
-turn is too small for its axis to mean anything, since an axis is undefined at zero.
-
-**Where it has moved**, the three components of t, in centimetres.
-
-**Which axes are these ?** The pose file measures every frame from the touch, so the axes
-inside it are the wrist's own axes at the instant the hand closed on the object. The wrist
-was held at a different angle in every take, so the same carry across a table came out on a
-different axis in each picture and the three takes of one task could not be read against
-each other. Here the picture is turned into the wearer's own axes before anything is drawn,
-so x runs across the body, y runs away from the wearer and z runs up, in every recording.
-`tools/view_frame.py` works that turn out and `tools/animate_pose.py` has always drawn the
-videos this way. The file itself is untouched and still carries both.
-
-**The matrix itself** at the start, the middle and the end, so the numbers a robot would
-read sit beside the curves that describe them. Above those three sits the way the object
-was already facing when the hand closed on it, taken from the `room_m` block. The three
-blocks under it are measured from that moment, so the first of them is the identity by
-construction and says nothing about how the object was being held. An arm told only that a
-jug turned 94 degrees still has to be told which way the jug was pointing, so that goes
-where a reader meets it first.
-
-`--formula` writes `outputs/se3_formula.png`, which draws the matrix next to every column of
-the pose file and the algebra each one came from.
-
-To see the pose moving, `tools/animate_pose.py` plays the recording beside the object's axes
-turning in the room.
+The usual figure expresses the relative data in fixed wearer-facing axes when the
+recording is available. See docs/deliverables.md for units and interpretation.
 """
 
 import argparse
@@ -55,22 +23,21 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# One copy of the carry test, shared with tools/repeatability.py so the two can never
-# disagree about which part of a demonstration is the carry.
+# Use shared carry-selection and turning calculations so this figure and the repeatability
+# report apply the same helper.
 from shared import carry_stretch, turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "outputs"
-# The view frame is built from where the wearer was facing when the window opened, so we
-# need to know which recording a label came from and which second that was.
+# Read the run table to locate each label's recording and display reference time.
 RUNS = REPO / "tools" / "object_runs.csv"
 
 
 
 def window_of(label):
-    """The recording a label was cut from and the second its window opened."""
-    # One recording can carry two objects, for eg. the spoon being moved and the bowl it is
-    # moved into, so the label is what we match on and the recording comes back beside it.
+    """Find the recording and processing-window start for an object label."""
+    # Match the output label, which can differ from its recording name for an additional
+    # object.
     for r in csv.DictReader(RUNS.open()):
         if (r.get("label") or r["recording"]) == label:
             return r["recording"], float(r["start_s"])
@@ -78,59 +45,40 @@ def window_of(label):
 
 
 def wearer_frame(label, A0):
-    """The rotation that carries this pose file's own axes into the wearer's axes.
+    """Build a rotation from the pose's initial-reference axes to the display axes.
 
-    It is two turns applied one after the other. The pose file measures everything from the
-    touch, so its axes are the wrist's axes at the moment the hand closed. The wrist sat
-    at a different angle in every take. `A0` is the room rotation of that first frame, so
-    multiplying by it undoes the first turn and puts us back in the room. The room's own
-    horizontal directions were then picked by the odometry from wherever the wearer happened
-    to be standing when the session began, so `view_rotation` turns those about the vertical
-    until x runs across the body, y runs away from the wearer and z runs up.
-
-    Both pieces are rotations, so every distance and every angle in the figure is exactly
-    what it was. Only the names on the axes change. The first panel cannot move at all,
-    since rewriting a rotation in other axes leaves its trace alone.
-
-    We return None when the recording has no good pose at the moment the window opened. The
-    caller then leaves the axes as they are and says so on the picture, because a frame we
-    could not work out is worse than no frame if nobody is told.
+    A0 expresses the initial wrist directions in the room. The view rotation then
+    expresses room directions across the wearer, away from them and up. Return None if
+    that display frame is unavailable.
     """
     recording, start_s = window_of(label)
     if recording is None:
         return None
-    # Imported down here and not at the top, because view_frame pulls in the Aria libraries
-    # and a person redrawing a figure should not have to wait for those to load when the
-    # answer is going to be None anyway.
+    # Load the display-frame helper only after confirming the recording exists.
     from view_frame import view_rotation
-    # The second value is how far it had to reach for a good pose, which view_frame explains.
+    # The returned gap reports the time difference to the glasses pose used for the display
+    # axes.
     V, _gap = view_rotation(recording, start_s)
     return None if V is None else V @ A0
 
 
 def formula(dest):
-    """Draw what is actually inside a pose file, so the csv can be read without guessing.
+    """Draw the matrix layout and the column explanations included in this illustration.
 
-    The file has nineteen columns and the names on their own say very little. This puts the
-    matrix on the left and every column beside it, with the piece of algebra that produced
-    it where there is one. A formula with no column next to it tells a reader nothing about
-    the file they have been handed, so none are shown here on their own.
-
-    Matplotlib's maths renderer has no matrix environment, so the brackets and the blocks
-    inside them are drawn by hand.
+    The brackets and coloured blocks are plot elements. Refer to docs/deliverables.md
+    for the complete current file schema.
     """
     fig = plt.figure(figsize=(16.5, 5.6))
     BLUE, RED, GREY = "#1C7293", "#B85042", "#808080"
 
-    # ---- the matrix itself, on the left -------------------------------------------
+    # Draw the 4 by 4 pose-matrix illustration on the left.
     ax = fig.add_axes([0.01, 0.06, 0.345, 0.88])
     ax.set_xlim(0, 10); ax.set_ylim(0, 10); ax.axis("off")
 
     ax.text(0.5, 5.2, r"$T$", fontsize=42, va="center", ha="center")
     ax.text(1.6, 5.2, r"$=$", fontsize=32, va="center", ha="center")
 
-    # The square brackets, three strokes each, drawn in axis coordinates so they scale
-    # with the figure. Tying them to a font would break the moment the size changed.
+    # Draw the matrix brackets as lines so they scale with the figure.
     for x, side in ((2.5, 1), (9.7, -1)):
         ax.plot([x, x], [1.4, 9.0], color="black", lw=2.6)
         ax.plot([x, x + 0.32 * side], [9.0, 9.0], color="black", lw=2.6)
@@ -151,14 +99,14 @@ def formula(dest):
     ax.text(6.1, 0.5, "the bottom row never changes, which is what makes it 4 by 4",
             fontsize=10, va="center", ha="center", color=GREY, style="italic")
 
-    # ---- every column of the file, on the right ------------------------------------
+    # Draw the column explanations beside the matrix illustration.
     ax = fig.add_axes([0.375, 0.06, 0.62, 0.88])
     ax.set_xlim(0, 10); ax.set_ylim(0, 10); ax.axis("off")
     ax.text(0.0, 9.8, "one row per frame, nineteen columns",
             fontsize=12.5, va="center", ha="left", style="italic", color="#444444")
 
-    # Each entry is the column name, what it holds and the algebra behind it where there
-    # is any. The name is set in a typewriter face so it matches the csv header exactly.
+    # List the column names, descriptions and formulas used by this illustration. See
+    # docs/deliverables.md for the complete current CSV schema.
     entries = [
         ("frame, time_s", "which frame it is and when it happened", None),
         ("m00 ... m23", "the matrix above, its top three rows read across", None),
@@ -193,13 +141,12 @@ def formula(dest):
 
 
 def load(label):
-    """Time, the rotation, the translation and the stored angle, for every frame."""
+    """Read pose times, relative matrices, angles and axes, plus the initial room rotation."""
     f = OUT / f"object_{label}_pose.csv"
     if not f.exists():
         return None
     t, R, p, deg, axis = [], [], [], [], []
-    # The room rotation of the first frame. Every row of the file is measured from that
-    # frame, so this is the one thing we need to be able to undo it again.
+    # Read the first saved room rotation to recover the initial reference orientation.
     first = None
     for row in csv.DictReader(f.open()):
         m = np.array([float(row[f"m{i}{j}"]) for i in range(3) for j in range(4)]).reshape(3, 4)
@@ -210,14 +157,14 @@ def load(label):
         R.append(m[:, :3])
         p.append(m[:, 3])
         deg.append(float(row["turned_deg"]))
-        # The axis is blank on the first frame, where there is no rotation to have an axis.
+        # Keep missing rotation axes as NaNs so the plot leaves those samples undefined.
         axis.append([float(row[f"axis_{a}"]) if row[f"axis_{a}"] else np.nan
                      for a in "xyz"])
     return (np.array(t), np.stack(R), np.stack(p), np.array(deg), np.array(axis), first)
 
 
 def matrix_text(T_rot, T_pos):
-    """One 4 by 4 matrix as text, laid out so the four rows line up under each other."""
+    """Format one 4 by 4 matrix as four aligned text rows."""
     lines = []
     for i in range(3):
         lines.append("  ".join(f"{v:7.3f}" for v in T_rot[i]) + f"  |{T_pos[i]:8.3f}")
@@ -232,42 +179,37 @@ def render(label, dest, row=False):
     t, R, p, deg, axis, A0 = got
     t0 = t - t[0]
 
-    # Into the wearer's axes, so that two takes of one task can be laid side by side. See
-    # wearer_frame above for what the turn is made of and why nothing measurable moves.
+    # Express relative positions and rotations in the fixed wearer-facing display axes when
+    # available.
     W = wearer_frame(label, A0)
     if W is None:
-        # No view frame to be had. We draw the file exactly as it is and name the axes after
-        # the matrix columns, so nobody reads a direction into a picture that has none.
+        # If no display frame is available, retain the initial-reference axes and label them
+        # accordingly.
         names = ("tx", "ty", "tz")
         frame_note = "the axes are the wrist's at the touch, which differs between takes"
     else:
         p = p @ W.T
-        # Each frame's rotation rewritten in the new axes. R becomes W R W transposed, which
-        # is one matrix multiply on each side, written as a single einsum over all frames.
+        # Rewrite a relative rotation in the display basis using W times R times W
+        # transpose.
         R = np.einsum("ij,kjl,ml->kim", W, R, W)
-        # The axis of a turn is a direction like any other, so it rides along with the rest.
-        # A blank axis on the first frame stays blank, since nan survives a multiply.
+        # Express rotation-axis directions in the same display basis. Missing values stay
+        # missing.
         axis = axis @ W.T
         names = ("across the body", "away from the body", "up")
         frame_note = "x across the body, y away from the wearer, z up"
 
-    # Centimetres, because the translation is the one part of this a person can picture and
-    # metres put every interesting number three decimal places down.
+    # Convert saved translations from metres to centimetres for the movement plot.
     pc = p * 100
 
-    # Two by two to read on a screen. One row when it has to sit under the text on a slide.
+    # Use a two-by-two layout by default or four panels across with --row.
     if row:
         fig, axes = plt.subplots(1, 4, figsize=(22, 4.8))
     else:
         fig, grid = plt.subplots(2, 2, figsize=(13, 9))
         axes = grid.ravel()
 
-    # --- how far it has turned ---------------------------------------------------------
-    # Which part of this was the carry ? A demonstration has two parts. You pick the object
-    # up, you may hold it still for a while, then you take it somewhere. The wrist turns
-    # during both. Counting only from the touch mixes them, so two takes of one action come
-    # out far apart when one of them held still for longer. We shade the carry and we print
-    # both numbers, so nobody compares two takes using the mixed one by mistake.
+    # Plot orientation change from the reference. Shade the selected carry interval and
+    # report its turning separately.
     ax = axes[0]
     ax.plot(t0, deg, color="#6D2E46", lw=2)
     span = carry_stretch(np.linalg.norm(pc, axis=1))
@@ -275,7 +217,7 @@ def render(label, dest, row=False):
     if span is not None:
         a, b = span
         ax.axvspan(t0[a], t0[b], color="#84B59F", alpha=0.25, lw=0)
-        # Measured from the first frame of the carry, so the holding before it is left out.
+        # Compare orientations with the carry's own first sample to calculate carry turning.
         carry_deg = max(turn_degrees(R[a].T @ R[k]) for k in range(a, b + 1))
     second = ("" if np.isnan(carry_deg)
               else f", {carry_deg:.0f} of them while it was moving")
@@ -288,7 +230,7 @@ def render(label, dest, row=False):
     ax.set_ylabel("degrees")
     ax.grid(alpha=0.25)
 
-    # --- which way -----------------------------------------------------------------------
+    # Plot the three components of the relative rotation axis.
     ax = axes[1]
     for k, name in enumerate(names):
         ax.plot(t0, axis[:, k], lw=1.6, label=name)
@@ -300,7 +242,7 @@ def render(label, dest, row=False):
     ax.legend(fontsize=9, ncol=3, loc="lower right")
     ax.grid(alpha=0.25)
 
-    # --- where it has moved --------------------------------------------------------------
+    # Plot displacement along each displayed coordinate direction.
     ax = axes[2]
     for k, name in enumerate(names):
         ax.plot(t0, pc[:, k], lw=1.8, label=name)
@@ -312,16 +254,12 @@ def render(label, dest, row=False):
     ax.legend(fontsize=9, ncol=3)
     ax.grid(alpha=0.25)
 
-    # --- the matrix itself ----------------------------------------------------------------
+    # Show selected saved matrices beside the curves.
     ax = axes[3]
     ax.axis("off")
     picks = [0, len(t) // 2, len(t) - 1]
-    # The way the object was already facing when the hand closed on it. Every block under
-    # it is measured from this moment, so every one of them starts at the identity and says
-    # nothing at all about how the object was being held to begin with. An arm told only
-    # that a jug turned 94 degrees still has to be told which way the jug was pointing, so
-    # this one goes at the top where a reader meets it first. Its three columns are the
-    # object's own x, y and z written in the wearer's axes.
+    # Show the initial orientation separately from the relative matrices, whose first pose
+    # is identity by construction.
     blocks = []
     if W is not None:
         blocks.append("which way it was facing at the touch\n"
@@ -335,8 +273,7 @@ def render(label, dest, row=False):
             family="monospace", fontsize=8.6, va="top", ha="left", transform=ax.transAxes)
     ax.set_title("T = [R t ; 0 1], measured from the touch", fontsize=11)
 
-    # The caption says which axes the reader is looking at, because the picture is honest
-    # only if the frame it is drawn in is written on it.
+    # State the plotted reference axes in the figure caption.
     fig.suptitle(f"{label}:  the object's SE(3) pose, frame by frame\n{frame_note}",
                  fontsize=13, y=0.99)
     fig.tight_layout()

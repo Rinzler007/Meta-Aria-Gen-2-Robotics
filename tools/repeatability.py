@@ -1,30 +1,14 @@
 #!/usr/bin/env python3
-"""Do the three takes of a task produce the same measurement ?
+"""Compare movement measures across the three takes of each task.
 
-This is the question the recordings were made to answer. Each task was performed three
-times, so a number that means anything should come out roughly the same on all three.
+Read saved trajectory and pose files, calculate movement and turning measures and report
+their spread within each task. Physical differences between demonstrations also
+contribute to that spread.
 
-    python3 tools/repeatability.py                # the whole window each run tracked
-    python3 tools/repeatability.py --phase 21 84  # the same share of every grip
-    python3 tools/repeatability.py --figure       # draws the three takes of each task
-
-It reads the trajectory and pose files. The plain run writes `outputs/repeatability.csv`
-and the phase run writes `outputs/repeatability_phase.csv`, because two numbers measured
-over different stretches of a recording should never share a file. Objects tracked as a
-second thing from one recording, for eg. `scoop_01_bowl`, are left out, since they are not
-takes of a task.
-
-**Seven measures were tried and the best is still tens of per cent out.** Net displacement
-is the worst, because somebody who picks a spoon up and puts it back has moved it nowhere,
-so the number collapses towards zero and its spread blows up.
-
-**Most of the disagreement is the windows.** The window start is chosen by where a usable
-prompt point exists, which has nothing to do with the phase of the task, so three takes can
-be cut at a stir, a lift and a carry. Every one of the twelve covers 21 to 84 per cent of
-its own grip, so that common stretch can be compared directly.
-
-Cutting there roughly halves the best measure's worst case, from 66 per cent to 42.
-`docs/status.md` has the whole table and what it means.
+Run: python3 tools/repeatability.py Use --phase 21 84 to select part of each hand-shape
+hold or --figure for a comparison plot. Full-window and phase reports have separate
+output CSVs. Carry turning uses its own pose-based interval. See docs/status.md for
+interpretation.
 """
 
 import argparse
@@ -42,11 +26,10 @@ OUT = REPO / "outputs"
 
 
 def measures(label, phase=None, grips=None):
-    """Seven ways of saying how big a demonstration was, from the files the pipeline wrote.
+    """Calculate position and turning measures for one demonstration.
 
-    With `phase` the window is cut to the same share of the grip in every take, for eg.
-    21 to 84 per cent of it, so three takes are compared over the same part of the action.
-    Without it the whole tracked window is used, which is what the pipeline produced.
+    Phase limits select trajectory samples and their nearest poses. Carry turning is
+    calculated separately from the full pose file.
     """
     traj = OUT / f"object_{label}_trajectory.csv"
     pose = OUT / f"object_{label}_pose.csv"
@@ -61,37 +44,26 @@ def measures(label, phase=None, grips=None):
         held_from, held_s = grips[label]
         keep = ((t >= held_from + phase[0] / 100 * held_s) &
                 (t <= held_from + phase[1] / 100 * held_s))
-        # Too short a slice says nothing about anything.
+        # Skip a requested phase containing fewer than ten successful trajectory samples.
         if keep.sum() < 10:
             return None
     t = t[keep]
 
     w = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                   for r in tr])[keep]
-    # The pose file is written at its own rate, so each kept frame takes the nearest pose.
+    # Match each selected trajectory time to the nearest pose time. This lookup has no
+    # maximum time-gap check.
     pt = np.array([float(r["time_s"]) for r in po])
     sel = [int(np.argmin(np.abs(pt - x))) for x in t]
     deg = np.array([float(po[i]["turned_deg"]) for i in sel])
     R = np.stack([np.array([float(po[i][f"m{a}{b}"]) for a in range(3) for b in range(3)]
                            ).reshape(3, 3) for i in sel])
-    # Every small turn between neighbouring frames, added up. This is to the maximum turn
-    # what path length is to net displacement, so it counts a turn that goes and comes back.
+    # Add the rotation angle between successive selected samples to estimate accumulated
+    # turning.
     wobble = sum(turn_degrees(R[k - 1].T @ R[k]) for k in range(1, len(R)))
 
-    # How far the wrist turned during the carry alone. Why have this as well as the plain
-    # max ? Because a demonstration has two parts. You pick the object up, you may hold it
-    # still for a while, then you take it somewhere. Our takes hold still for anything from
-    # 0.1 to 4.0 seconds and the wrist turns the whole time, so the plain max compares a
-    # take with four seconds of stirring in it against a take with none. Measuring from the
-    # first frame of the carry leaves the holding out of both.
-    # Measured from where the object was when the hand closed on it, which the pose file's
-    # own first row holds. The trajectory's first row is earlier than that, since the window
-    # deliberately opens before the touch, so using it would call the reach part of the carry.
-    # Read straight out of the pose file, which holds the held stretch and nothing else, so
-    # its first row is the moment the hand closed. Going through the trajectory rows instead
-    # would mix in the reach and the part after the release, where the nearest pose is just
-    # the last held one repeated. tools/render_pose.py draws this same number on the figure
-    # and the two have to agree, so they read the same rows.
+    # Compute carry turning from the full pose file's selected carry interval. This part
+    # does not use the trajectory's phase selection.
     ppos = np.array([[float(r[f"room_m{i}3"]) for i in range(3)] for r in po])
     pR = np.stack([np.array([float(r[f"m{a}{b}"]) for a in range(3) for b in range(3)]
                             ).reshape(3, 3) for r in po])
@@ -114,7 +86,7 @@ def measures(label, phase=None, grips=None):
 
 
 def grips():
-    """Where each grip starts and how long it lasts, from the grip detection."""
+    """Read hand-shape hold start times and durations from grasp_intervals.csv."""
     f = OUT / "grasp_intervals.csv"
     if not f.exists():
         return {}
@@ -126,11 +98,8 @@ def grips():
 
 
 def window_alignment():
-    """Where each window starts inside the grip it was cut from, as a share of that grip.
-
-    Why as a share and not in seconds. A grip that lasts four seconds and one that lasts
-    fifteen are not comparable in seconds. What matters is whether three takes were cut at
-    the same point in the action.
+    """Express each processing-window start as a percentage of its estimated hand-shape
+    hold.
     """
     g_file = OUT / "grasp_intervals.csv"
     if not g_file.exists():
@@ -149,11 +118,12 @@ def window_alignment():
 
 
 def task_values(name, phase, g):
-    """The chosen measure for every take, grouped by task."""
+    """Collect the requested movement measure for each selected take, grouped by task."""
     by_task = collections.defaultdict(dict)
     for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
         label = r.get("label") or r["recording"]
-        # A label with a third part is a second object from one recording, never a take.
+        # Exclude labels representing additional objects from the same recording when
+        # comparing takes.
         if label.count("_") > 1:
             continue
         m = measures(label, phase, g)
@@ -163,13 +133,10 @@ def task_values(name, phase, g):
 
 
 def draw(phase, name="box_cm"):
-    """Three takes of each task, measured over the whole window and over the same phase.
+    """Plot the takes using full windows beside the phase-selected comparison.
 
-    What is there to see ? Three dots in a row that sit on top of each other are three
-    takes that agree. Three dots strung out across the panel are three takes that do not.
-    The right hand panel is the same four tasks after every take is cut to the same share
-    of its own grip, so the two panels together say how much of the disagreement was the
-    windows being cut in different places.
+    Nearby dots indicate similar measures. Differences can reflect action variation,
+    window selection and measurement error.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -191,7 +158,7 @@ def draw(phase, name="box_cm"):
             worst = max(worst, spread)
             ax.plot([v.min(), v.max()], [i, i], color="#CCCCCC", lw=2, zorder=1)
             ax.scatter(v, [i] * len(v), s=70, color=colours.get(task, "#444444"), zorder=2)
-            # The spread is what the table reports, so it is written beside its own row.
+            # Write the calculated percentage spread beside its task row.
             ax.text(v.max() + 1.5, i, f"{spread:.0f}% apart", va="center", fontsize=9,
                     color="#555555")
         ax.set_yticks(range(len(tasks)))
@@ -203,8 +170,7 @@ def draw(phase, name="box_cm"):
     fig.suptitle("Three takes of one task. Dots on top of each other would be three takes "
                  "that agree.", fontsize=13)
     dest = OUT / "repeatability.png"
-    # Saved before anything shows it, since showing a figure closes it and a savefig after
-    # that writes a blank white image.
+    # Save the comparison figure before closing it.
     fig.tight_layout()
     fig.savefig(dest, dpi=110)
     plt.close(fig)
@@ -220,8 +186,7 @@ def main():
                     help="draw the three takes of each task both ways, into outputs/")
     args = ap.parse_args()
 
-    # The picture is the whole point of the comparison, so it needs both runs at once and
-    # it does its own work. Reading whichever csv is on disk would not do.
+    # Calculate both full-window and phase-selected values for the comparison figure.
     if args.figure:
         return draw(args.phase or (21.0, 84.0))
     g = grips() if args.phase else {}
@@ -229,7 +194,7 @@ def main():
     by_task = collections.defaultdict(dict)
     for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open()):
         label = r.get("label") or r["recording"]
-        # A label with a third part is a second object from one recording, never a take.
+        # Keep additional objects out of the three-take comparison.
         if label.count("_") > 1:
             continue
         m = measures(label, args.phase, g)
@@ -274,9 +239,7 @@ def main():
     if not args.phase:
         print("Try --phase 21 84, which cuts every take at the same point in its grip.")
 
-    # The two modes measure different stretches of the same recordings, so they get
-    # different files. When they shared one, whichever ran last decided what the committed
-    # numbers meant and the file itself gave no way to tell which run had produced it.
+    # Write full-window and phase-selected reports to separate filenames.
     dest = OUT / ("repeatability_phase.csv" if args.phase else "repeatability.csv")
     with open(dest, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))

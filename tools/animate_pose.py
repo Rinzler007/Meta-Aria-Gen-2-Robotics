@@ -1,38 +1,17 @@
 #!/usr/bin/env python3
-"""Show the SE(3) pose as a moving picture, with the recording playing beside it.
+"""Play the recording beside its saved object path and wrist directions.
 
-Every other figure plots one number worked out from the pose, for eg. the turn angle
-against time. This draws the pose itself: three arrows at the object's place in the room,
-tipping over exactly as the object tips. Watch the jug tip on the left and the arrows tip
-on the right, which is the check that the numbers mean what we say they mean.
+The dot and route come from the trajectory table. The arrows come from room-coordinate
+wrist rotations in the pose table. They estimate object turning under a steady-grip
+assumption.
 
-    python3 tools/animate_pose.py pour_02            # one mp4
-    python3 tools/animate_pose.py                    # every recording
-    python3 tools/animate_pose.py pour_02 --still    # a strip of six moments, for a slide
-    python3 tools/animate_pose.py --smooth 9         # a calmer line
-    python3 tools/animate_pose.py --room             # the odometry's own axes
+The usual display axes face across the wearer, away from them and up. --room keeps the
+recording's room axes. --smooth changes the displayed position line.
 
-The arrows are the three columns of R, drawn from the `room_m` block, so they are the
-way the object is actually facing at that instant. Red is x, green is y and blue is z.
-They do **not** start lined up with the room. On the first frame they show how the hand was
-really holding the object when it closed, which is the thing a robot arm has to be told
-before a turn of 94 degrees means anything. Drawing them from the relative block beside it
-would start them square to the room every time, since its first frame is the identity by
-construction.
-
-Whose axes are these ? The hand's, carried to the object's place. The glasses report the
-wrist and they never report which way a spoon is facing, so while the grip holds we treat
-the object as rigidly attached to the wrist. Every pose here is the object's pose up to one
-fixed offset between the hand's axes and the object's own, which nothing in a video can
-measure. That offset is constant while the object is held, so it changes none of the turning
-and none of the path.
-
-By default the box faces the way the wearer was facing, so the axes can be named right,
-forward and up. That is a turn about the vertical, so every distance and angle is
-unchanged. See `tools/view_frame.py`.
-
-The mp4s land in `videos/` and all thirteen are committed, so a fresh clone can watch them.
-Making a new one needs the recording, which is not in the repository.
+Example: python3 tools/animate_pose.py pour_02 Use --still for selected moments in one
+picture. Rebuilding requires the raw recording. Videos go in videos/ and still figures
+go in outputs/. See docs/deliverables.md for the display-clock and stationary-object
+rules.
 """
 
 import argparse
@@ -43,8 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import matplotlib
-# A file backend, chosen before pyplot loads, because this runs in a terminal with no
-# window for a figure to appear in.
+# Save figures directly to files when running from a terminal.
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import animation
@@ -58,49 +36,30 @@ RECORDINGS = REPO / "recordings"
 VIDEOS = REPO / "videos"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# How long the arrows are drawn, in centimetres. This is a drawing choice and carries no
-# measurement. Long enough to read against a path tens of centimetres across, short enough
-# that three of them do not fill the panel.
+# Draw each wrist arrow 7 cm long so it is visible beside the path. This length is a display
+# setting.
 ARROW_CM = 7.0
 
-# Red, green and blue for the object's x, y and z. The convention is old and universal, so
-# a reader who has seen a coordinate frame before needs no legend.
+# Use red for wrist x, green for wrist y and blue for wrist z.
 AXIS_COLOURS = ("#D62728", "#2CA02C", "#1F77B4")
 
-# Frames per second in the written video. The recording runs at 30 and a pose is written
-# for each one, so this plays at real speed.
+# Write 30 video frames per second. Each playback time will use nearby saved measurements.
 FPS = 30
 
-# How long after the measured touch the drawn line is allowed to start and how long
-# before the measured release it stops. This is a drawing choice and it changes nothing in
-# the csv files.
-#
-# Why it is here. The contact detection finds the moment your hand reaches the object and
-# reaching is not yet gripping. Five different ways of measuring it all land within a frame
-# or two of each other, so the detector is doing as well as the data allows. What is left is
-# the real ambiguity between touching a thing and holding it, which runs about six frames at
-# each end. A viewer watching the video sees the line wake up while the fingers are still
-# open and sees it linger after the hand has gone.
-#
-# So the video waits. The pose file keeps the measured touch, because that is the
-# measurement and the picture starts a fifth of a second later, because that is when a
-# person would say the object had been picked up. Set it to 0.0 to draw exactly what was
-# measured.
+# Trim 0.2 seconds from each end of a long enough detected hold for display. The pose CSV
+# keeps its original reference time.
 GRIP_SETTLE_S = 0.2
 
-# How wide a camera frame is kept in the still version, in pixels. The panel it lands in is
-# about 400 px across, so this leaves room to spare and takes the file from well over a
-# megabyte down to a couple of hundred kilobytes.
+# Reduce camera images to about this width for the still figure.
 STILL_FRAME_PX = 800
 
 
 def load(label, recording, start_s=None, room=False, window=0):
-    """Pose, trajectory and the recording, lined up frame by frame.
+    """Load object positions and wrist rotations, then match them by time.
 
-    Unless `room` is asked for, the path and the orientation are both turned about the
-    vertical into the wearer's own frame, so the box's axes can be called right, forward
-    and up. Rewriting the rotation that way leaves its angle alone, which is why the
-    turned_deg column still matches what is drawn.
+    Return the recording path, trajectory times, display positions, rotations, angles
+    and display flags. Unless room is requested, use fixed wearer-facing axes. Optional
+    smoothing affects positions only.
     """
     pose_f = OUT / f"object_{label}_pose.csv"
     traj_f = OUT / f"object_{label}_trajectory.csv"
@@ -113,10 +72,8 @@ def load(label, recording, start_s=None, room=False, window=0):
     pose = list(csv.DictReader(pose_f.open()))
     traj = list(csv.DictReader(traj_f.open()))
 
-    # Is this object one that never moved ? tools/touch_release.py decides. A resting
-    # object's line should be flat. The wobble it would otherwise draw is our own
-    # measurement error, about 0.69 cm of it, which belongs in the csv and not in a picture
-    # that is meant to show somebody what the object did.
+    # Read the touch tool's stationary-object classification. Later code replaces its
+    # displayed positions with one median position.
     resting = False
     tr = OUT / "touch_release.csv"
     if tr.exists():
@@ -125,52 +82,38 @@ def load(label, recording, start_s=None, room=False, window=0):
                 resting = True
 
     pt = np.array([float(r["time_s"]) for r in pose])
-    # Which way the object is actually facing in the room, as a 3 by 3, one per row of the
-    # file. Why this block and not the relative one beside it ? Because the three arrows are
-    # meant to be the object's own x, y and z, which is what the caption promises. The
-    # relative block is the turn since the touch, so drawing it would put the arrows square
-    # to the room on the first frame of every recording however the hand was really held.
-    # The one thing a robot arm needs to be told is how the object was held to begin
-    # with. The angle printed over the picture still comes from the relative block, since
-    # that is the honest answer to how far it has turned since you picked it up.
+    # Read room-coordinate wrist directions so the arrows retain the starting orientation.
+    # The angle uses the separate relative rotation.
     pR = np.stack([np.array([float(r[f"room_m{i}{j}"]) for i in range(3) for j in range(3)]
                             ).reshape(3, 3) for r in pose])
     deg = np.array([float(r["turned_deg"]) for r in pose])
 
     tt = np.array([float(r["time_s"]) for r in traj])
-    # Where the object actually is in the room. The pose file carries displacement since
-    # the first frame, so the position has to come from here.
+    # Read camera-derived object positions from the trajectory's room columns, in metres.
     tx = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
                    for r in traj])
 
-    # The two files are written by different tools at the same rate, so each trajectory
-    # frame takes the pose nearest it in time. Matching by row number would drift if either
-    # file ever dropped a frame.
+    # For each trajectory time, find the closest wrist-pose time. The two files have
+    # different frame counters.
     idx = np.array([int(np.argmin(np.abs(pt - t))) for t in tt])
     R = pR[idx]
 
-    # The pose file now covers the held stretch only, from the touch to the release, so a
-    # trajectory frame outside that range has no pose of its own. argmin above would hand
-    # it the nearest one regardless, which would draw the axes before the hand had even
-    # arrived. This marks the frames that genuinely have a pose.
+    # Draw a pose only when its saved time is within 0.05 seconds of the trajectory time.
     held = np.array([abs(pt[j] - t) <= 0.05 for j, t in zip(idx, tt)])
 
     if resting:
-        # One place for every frame, which is what a thing that never moved deserves.
+        # For a stationary classification, replace the displayed path with one median
+        # position.
         tx = np.repeat(np.median(tx, axis=0)[None, :], len(tx), axis=0)
 
     if not room and start_s is not None:
         from view_frame import view_rotation, smooth
         V, _gap = view_rotation(recording, start_s)
         if V is not None:
-            # Measured from where the object started. The odometry's origin is wherever the
-            # session happened to begin, so a reader of the box wants the distance travelled
-            # from the opening frame and not the distance from that.
+            # Subtract the first object position and turn the path into the fixed display
+            # axes.
             tx = (tx - tx[0]) @ V.T
-            # Each frame's orientation rewritten in the new axes. This is a room direction
-            # being renamed, so it takes one multiply on the left. A multiply on both
-            # sides would be
-            # the right move for a turn measured from something, which this is not.
+            # Express each room-coordinate wrist direction in those same display axes.
             R = np.einsum("ij,kjl->kil", V, R)
     if window and not resting:
         from view_frame import smooth
@@ -179,18 +122,17 @@ def load(label, recording, start_s=None, room=False, window=0):
 
 
 def draw_frame(ax3d, tx, pR, k, lims, names):
-    """One moment: the path so far, with the object's three axes where it is now."""
+    """Draw the current object position, route so far and three wrist-direction arrows."""
     ax3d.clear()
     cm = tx * 100
 
-    # The whole path in grey, so the shape of the demonstration is visible from the start.
+    # Show the full displayed route in grey as background context.
     ax3d.plot(cm[:, 0], cm[:, 1], cm[:, 2], color="#CCCCCC", lw=1.2)
-    # The part already travelled, drawn over the top.
+    # Draw the route up to the current moment with a darker line.
     ax3d.plot(cm[:k + 1, 0], cm[:k + 1, 1], cm[:k + 1, 2], color="#555555", lw=2.0)
 
     here = cm[k]
-    # The three columns of R are the object's own x, y and z directions, written in the
-    # room's coordinates. Drawing them is drawing the orientation.
+    # Each column gives one wrist-axis direction. Draw it from the current object position.
     for col, colour in zip(range(3), AXIS_COLOURS):
         d = pR[k][:, col] * ARROW_CM
         ax3d.plot([here[0], here[0] + d[0]], [here[1], here[1] + d[1]],
@@ -202,20 +144,15 @@ def draw_frame(ax3d, tx, pR, k, lims, names):
     ax3d.set_ylabel(names[1], fontsize=9)
     ax3d.set_zlabel(names[2], fontsize=9)
     ax3d.tick_params(labelsize=7)
-    # Looking along the wearer's forward direction, from a little above it and a little to
-    # one side. Then right on the screen is right in the room, so an arm sweeping across the
-    # video sweeps across the box the same way. Why not look straight down the forward axis ?
-    # Because forward would then point into the screen and vanish. Forward is the
-    # direction the object mostly travels in for `pour_01` and `pick_03`. Fifteen degrees
-    # off is enough to bring it back without tipping right off the horizontal.
+    # Choose a slightly raised and sideways viewing angle so movement along all three axes
+    # is easier to see.
     ax3d.view_init(elev=20, azim=-75)
 
 
 def settled(hi, tt):
-    """Pull the held stretch in at both ends by GRIP_SETTLE_S, for the drawing only.
+    """Trim the display interval at both ends when enough samples remain.
 
-    Hands off anything too short to survive it, since a stretch of half a second trimmed by
-    a fifth at each end stops being a demonstration of anything.
+    The saved pose data is unchanged. Short intervals keep their original samples.
     """
     if GRIP_SETTLE_S <= 0 or not len(hi):
         return hi
@@ -227,11 +164,7 @@ def settled(hi, tt):
 
 
 def draw_empty(ax3d, lims, names, note):
-    """The same box with no line in it, for the moments before the hand reaches the object.
-
-    The box is drawn at full size from the start so that nothing jumps when the line
-    appears. A viewer watching the reach should see the stage set and waiting.
-    """
+    """Draw the empty graph and a message when no pose is being displayed."""
     ax3d.clear()
     (x0, x1), (y0, y1), (z0, z1) = lims
     ax3d.set_xlim(x0, x1); ax3d.set_ylim(y0, y1); ax3d.set_zlim(z0, z1)
@@ -241,24 +174,16 @@ def draw_empty(ax3d, lims, names, note):
 
 
 def equal_limits(tx):
-    """Limits that give all three axes the same scale, with the path centred.
-
-    Why bother ? Because a 3D box with different scales on different axes shears every
-    rotation it draws. The arrows would come out at angles the object never turned through,
-    which would make this picture a lie.
-    """
+    """Give all three graph axes the same scale and leave room for the path and arrows."""
     cm = tx * 100
     centre = (cm.max(axis=0) + cm.min(axis=0)) / 2
-    # Room for the path and for an arrow sticking out of either end of it.
+    # Leave enough space around the path for the wrist arrows.
     half = max(np.ptp(cm, axis=0).max() / 2, ARROW_CM) + ARROW_CM * 1.4
     return [(c - half, c + half) for c in centre]
 
 
-# The axes are called x, y and z in both frames, since those are the names anybody expects
-# on a graph. What differs is where they point. In the wearer's frame x is to their right,
-# y is away from them and z is up. That holds in every recording. In the odometry's own
-# frame only z means anything. The other two point wherever the session happened to
-# start. The subtitle under each picture says which of the two it is.
+# Label all axes in centimetres. The caption explains whether they use the fixed wearer-
+# facing display frame or the recording's room frame.
 AXIS_NAMES = ("x (cm)", "y (cm)", "z (cm)")
 
 
@@ -273,18 +198,15 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
     rgb = provider.get_stream_id_from_label("camera-rgb")
     first_ns = provider.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
 
-    # The video runs from the very beginning of the recording, so you watch yourself walk up
-    # and reach for the object. The line stays asleep until your hand closes on it and stops
-    # the moment you let go, because that is the only stretch where the pose means anything.
-    # Playing the video needs no tracking at all, which is why it can start at zero even
-    # though we only track the action.
+    # Play the recording from its beginning. Show the graph only near pose samples inside
+    # the displayed hold.
     hi = settled(np.nonzero(held)[0], tt)
     if not len(hi):
         return None
     t_touch, t_release = float(tt[hi[0]]), float(tt[hi[-1]])
     times = np.arange(0.0, t_release + 1.0 / FPS, 1.0 / FPS)
-    # Which tracked frame each moment of the video is nearest to, plus whether that moment
-    # falls inside the held stretch at all.
+    # Match each playback time to its nearest trajectory position and check that a nearby
+    # pose exists.
     near = np.array([int(np.argmin(np.abs(tt - t))) for t in times])
     live = np.array([bool(held[j]) and abs(tt[j] - t) <= 0.05 for j, t in zip(near, times)])
 
@@ -294,11 +216,9 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
     ax_3d = fig.add_subplot(1, 2, 2, projection="3d")
     ax_3d.set_position([0.52, 0.04, 0.45, 0.92])
 
-    # The box is sized on the held stretch, since that is the demonstration. Sizing it on
-    # the whole window would leave the line crammed into one corner of it.
+    # Choose graph limits from the displayed hold so the action fills the available space.
     lims = equal_limits(tx[hi])
-    # The first frame is read once to size the image panel. Every later frame replaces the
-    # data in place, which is far quicker than drawing a new image each time.
+    # Create the camera-image panel once. Replace its pixels as playback advances.
     f0 = provider.get_image_data_by_time_ns(
         rgb, first_ns, TimeDomain.DEVICE_TIME,
         TimeQueryOptions.CLOSEST)[0].to_numpy_array()
@@ -313,8 +233,8 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
         im.set_data(frame)
         if live[k]:
-            # Where this moment sits inside the held stretch, so the line grows from the
-            # touch, with the start of the video left out of it.
+            # Find this playback moment within the displayed hold and draw the route up to
+            # it.
             j = min(int(np.searchsorted(hi, near[k])), len(hi) - 1)
             draw_frame(ax_3d, tx[hi], pR[hi], j, lims, names)
             title.set_text(f"{label}    {times[k] - t_touch:5.2f} s since the touch    "
@@ -336,14 +256,13 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
 
 
 def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
-    """The same thing as one picture, for a slide or an email that cannot carry a video."""
+    """Save selected recording moments beside their pose graphs in one picture."""
     got = load(label, recording, start_s, room, window)
     if got is None:
         return None
     vrs, tt, tx, pR, deg, held, resting = got
     names = AXIS_NAMES
-    # The still shows the demonstration, so its moments are picked from the held stretch
-    # only. A moment from before the touch would draw axes that mean nothing.
+    # Choose still-image moments from the trimmed display interval.
     hi = settled(np.nonzero(held)[0], tt)
     if not len(hi):
         return None
@@ -359,10 +278,7 @@ def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
         frame = provider.get_image_data_by_time_ns(
             rgb, first_ns + int(tt[k] * 1e9), TimeDomain.DEVICE_TIME,
             TimeQueryOptions.CLOSEST)[0].to_numpy_array()
-        # The camera frame is 2016 px across and the panel it goes into is about 400. Every
-        # pixel beyond that is stored in the file and never seen, so the frame is thinned
-        # first. Taking every nth row and column is enough here, since the picture is
-        # already being shrunk and no detail survives the shrinking either way.
+        # Keep every few image rows and columns to reduce the stored screenshot size.
         step = max(1, frame.shape[1] // STILL_FRAME_PX)
         axes[0, col].imshow(frame[::step, ::step])
         axes[0, col].axis("off")
@@ -372,7 +288,7 @@ def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
         ax3d = fig.add_subplot(2, n, n + col + 1, projection="3d")
         draw_frame(ax3d, tx, pR, k, lims, names)
         ax3d.set_title(f"turned {deg[k]:.0f} deg", fontsize=10)
-        # The units would collide at this size, so the still keeps the letters alone.
+        # Use short axis labels so the small panels remain readable.
         ax3d.set_xlabel("x", fontsize=8); ax3d.set_ylabel("y", fontsize=8)
         ax3d.set_zlabel("z", fontsize=8)
         ax3d.tick_params(labelsize=5)
@@ -385,8 +301,7 @@ def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
     fig.tight_layout()
     fig.savefig(dest, dpi=95, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    # Saved as RGBA by default. Nothing in it is transparent, so dropping the alpha channel
-    # takes a quarter off the file for a picture that looks identical.
+    # Save an RGB image because this figure uses no transparency.
     Image.open(dest).convert("RGB").save(dest, optimize=True)
     return {"frames": len(tt), "moments": n}
 
@@ -414,9 +329,8 @@ def main():
         if args.only and label not in args.only:
             continue
         if args.still:
-            # A picture of six moments and a picture of three are different pictures, so
-            # the count goes in the name. Otherwise a run for a slide would quietly
-            # overwrite the one the documents point at.
+            # Include a non-default moment count in the filename so the usual six-panel
+            # figure stays separate.
             tail = "" if args.moments == 6 else f"_{args.moments}"
             dest = OUT / f"object_{label}_pose_moments{tail}.png"
             got = still(label, r["recording"], dest, args.moments,

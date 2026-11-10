@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
-"""Choose the window for each recording from the grip detection, with no hand picking.
+"""Propose processing windows from the saved hand-shape holding intervals.
 
-The pipeline works on a window of a recording. Picking that window by eye leaves three
-takes of one task cut at three different points in the
-action. `tools/grasp_intervals.py` already finds when the hand takes hold and when it lets
-go, so the window can come straight from that: the whole hold, trimmed slightly at each
-end because the hand is still closing at the start and already opening at the finish.
+The default trims each hold. --action adds time before and after it. --phase selects a
+percentage of it. --write updates existing rows in tools/object_runs.csv.
 
-    python3 tools/auto_window.py                   # compare against the hand picked windows
-    python3 tools/auto_window.py --phase 21 84     # the same share of every grip
-    python3 tools/auto_window.py --write           # write the proposals into object_runs.csv
+Example: python3 tools/auto_window.py --action
 
-`--phase` cuts every take at the same point inside its own grip, which roughly halves the
-disagreement between three takes. `docs/status.md` has the numbers and the cost.
-
-One thing it cannot do for you. The prompt is a pixel on the object in the window's first
-frame, so moving a window invalidates its prompt. `tools/find_prompt.py` has to run again
-for any recording whose window changes.
+Review proposals against the footage before writing them. A prompt carries its own
+prompt_s; after a window change, check that the prompt remains valid inside it.
 """
 
 import argparse
@@ -28,27 +19,19 @@ REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "outputs"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# The hand is still closing at the start of a hold and already opening at the end, so the
-# object sits awkwardly in those frames. Trimming both ends keeps the settled middle.
+# In the default mode, remove 0.6 seconds at each end of a proposed hold.
 TRIM_S = 0.6
 
-# In action mode we go the other way and open the window early, because the moment your
-# hand touches the object is the moment the pose has to start from. Trimming inwards put
-# that moment just outside the window, about six tenths of a second outside it on every one
-# of the twelve. A second and a half of run up puts it comfortably inside with room to spare
-# for the grip detection being a little early or late.
+# In action mode, add 1.5 seconds before and after the proposed hold so pickup and release
+# can fall inside the processing window.
 MARGIN_S = 1.5
 
-# Shorter than this is not a demonstration of anything.
+# Keep proposals lasting at least two seconds.
 MIN_WINDOW_S = 2.0
 
 
 def recording_seconds():
-    """How long each recording is, read out of the committed manifest.
-
-    We need this so an action window cannot run off the end of a recording. The manifest is
-    committed, so this works on a fresh clone with no recordings on disk at all.
-    """
+    """Read recording durations from the Markdown inventory to bound the proposed windows."""
     man = REPO / "docs" / "recordings.md"
     out = {}
     for line in man.read_text(encoding="utf-8").splitlines():
@@ -59,20 +42,10 @@ def recording_seconds():
 
 
 def proposals(phase=None, action=False):
-    """One window per recording, taken from where the hand was holding something.
+    """Return proposed start and end times for each separable hand-shape hold.
 
-    Without `phase` we take the whole hold and trim a little off each end, which is the
-    original behaviour. With it we take that share of the hold instead, for eg. 21 to 84
-    per cent of it, so the same stretch of the action is tracked in every take.
-
-    Why does the trim go away in phase mode ? The phase bounds already sit well inside the
-    hold, so trimming on top of them would move the cut and the three takes would no longer
-    line up, which is the whole thing we are trying to achieve.
-
-    With `action` we do the opposite of trimming. The window opens MARGIN_S before the hand
-    closed and shuts MARGIN_S after it opened, so the touch and the release both sit inside
-    what we track. That is what lets the pose start at the touch, which is a moment with a
-    meaning, in place of wherever somebody happened to cut the window.
+    Use action to add a margin, phase to choose a percentage or the default to trim both
+    ends. All times are seconds from the first colour frame.
     """
     src = OUT / "grasp_intervals.csv"
     if not src.exists():
@@ -80,12 +53,12 @@ def proposals(phase=None, action=False):
     lengths = recording_seconds()
     out = {}
     for r in csv.DictReader(src.open()):
-        # A recording whose grip could not be separated tells us nothing about when the
-        # hand closed, so there is no honest window to propose for it.
+        # Skip recordings whose hand-shape score did not produce a separated holding
+        # interval.
         if r["separable"] != "yes" or not r["held_from_s"]:
             continue
         if action:
-            # Outwards, clipped so we never ask for a frame the recording does not have.
+            # Extend the interval and keep it inside the recording's time bounds.
             a = max(0.0, float(r["held_from_s"]) - MARGIN_S)
             b = min(lengths.get(r["recording"], float("inf")),
                     float(r["held_to_s"]) + MARGIN_S)
@@ -93,9 +66,8 @@ def proposals(phase=None, action=False):
             a = float(r["held_from_s"]) + TRIM_S
             b = float(r["held_to_s"]) - TRIM_S
         else:
-            # The hold runs from `held_from_s` for `held_s` seconds, so a share of the
-            # hold is just that fraction of the way along it. Both ends come from the same
-            # grip, which is what makes two different takes comparable.
+            # Select the requested percentage of the estimated hold. For example, 21 to 84
+            # uses its middle portion.
             held_from = float(r["held_from_s"])
             held_s = float(r["held_s"])
             a = held_from + phase[0] / 100 * held_s
@@ -131,8 +103,8 @@ def main():
             continue
         p0, p1 = prop[name]
         h0, h1 = float(r["start_s"]), float(r["start_s"]) + 4.0
-        # How much of the window already in the registry falls inside the one proposed
-        # here. A high figure means the two ways of choosing agree.
+        # Measure overlap with the existing comparison interval. That interval is set to
+        # four seconds above, even when the registry duration differs.
         over = max(0.0, min(p1, h1) - max(p0, h0)) / (h1 - h0)
         kept += over
         print(f"{name:<10} {f'{h0:5.2f} to {h1:5.2f}':>16} {f'{p0:5.2f} to {p1:5.2f}':>18} "
@@ -152,10 +124,8 @@ def main():
     fields = list(rows[0])
     if "duration_s" not in fields:
         fields.insert(fields.index("start_s") + 1, "duration_s")
-    # The prompt carries its own second, so moving the window no longer throws it away.
-    # Before
-    # we touch start_s we copy it into prompt_s, because today's start_s is exactly the
-    # moment each prompt was read off a frame and checked by eye.
+    # For older rows without prompt_s, preserve the old start time as the prompt's own time
+    # before moving the window.
     if "prompt_s" not in fields:
         fields.insert(fields.index("prompt_x"), "prompt_s")
         for r in rows:

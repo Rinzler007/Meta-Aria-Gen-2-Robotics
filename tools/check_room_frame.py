@@ -1,25 +1,15 @@
 #!/usr/bin/env python3
-"""How much of the head's movement does the room conversion actually remove ?
+"""Compare the stationary bowl's positions before and after the room conversion.
 
-The glasses report where an object is relative to a camera on your head, so turning your
-head moves a cup that never moved. The pipeline chains that with the odometry the glasses
-run on their own chip, which should take the head back out.
+Each successful frame supplies a device-coordinate and room-coordinate position. This
+tool reports their scatter around their own median, bounding-box extent and correlation
+with glasses travel.
 
-This measures whether it does, using the one object whose right answer is known. The red
-bowl in `scoop_01` is never touched, so every centimetre it appears to move is error.
+Example: python3 tools/check_room_frame.py --figure
 
-    python3 tools/check_room_frame.py
-    python3 tools/check_room_frame.py --label scoop_01_bowl
-    python3 tools/check_room_frame.py --figure
-
-**The conversion works and it stops short of complete.** Seen from the glasses the bowl
-wanders 2.82 cm on average and fills a 13.9 cm box. In room coordinates that falls to
-0.85 cm and 6.1 cm. The typical frame is out by 0.69 cm, which is the error bar this
-project quotes on every object position.
-
-What is left is a real position error. It is no trick of the averaging and it still
-follows the head. `docs/status.md` has the full account, including the two explanations
-that were tested and ruled out.
+The figure shows top views on the same scale. The scatter calculation uses all three
+coordinates. It is an internal consistency check on one stationary object. See
+docs/status.md for its limits.
 """
 
 import argparse
@@ -46,22 +36,15 @@ def correlation(a, b):
 
 
 def draw(label, dev, room, typical, box):
-    """The bowl's path from above, seen from the glasses and seen from the room.
-
-    Why this picture ? The bowl is never touched, so both panels should be a single dot.
-    Drawing them on the same scale is the quickest way to show how much of the wander the
-    conversion takes out and how much of it is still there.
-    """
+    """Draw the bowl estimates from above using the same scale before and after conversion."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    # Each path is drawn around its own middle, because where the bowl sits in each frame
-    # of reference is a different number and only the spread is being compared.
+    # Centre each top view on its own median position so the panels compare spread.
     a = (dev[:, :2] - np.median(dev, 0)[:2]) * 100
     b = (room[:, :2] - np.median(room, 0)[:2]) * 100
-    # One scale for both panels. On two scales the small wander would be blown up to look like the
-    # large one and the picture would say the opposite of what the numbers say.
+    # Use the same centimetre scale in both panels.
     lim = max(np.abs(a).max(), np.abs(b).max()) * 1.1
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 5))
@@ -79,8 +62,7 @@ def draw(label, dev, room, typical, box):
                       f"{box(room):.1f} cm box", fontsize=11)
     fig.suptitle(f"{label} is never touched, so both of these should be one dot", fontsize=13)
     dest = OUT / "room_frame_bowl.png"
-    # Saved before anything shows it, since showing a figure closes it and a savefig after
-    # that writes a blank white image.
+    # Save the figure before closing it.
     fig.tight_layout()
     fig.savefig(dest, dpi=110)
     plt.close(fig)
@@ -130,9 +112,8 @@ def main():
     vt, vM = np.array(vt), np.stack(vM)
     head = vM[[int(np.argmin(np.abs(vt - x))) for x in t]][:, :3, 3]
 
-    # How far the bowl appears to sit from its own median position, frame by frame. The
-    # median of that is the typical frame and the mean is pulled about by the worst ones,
-    # so both are worth seeing. The documents quote the median as the error bar.
+    # Measure each XYZ estimate's distance from its own group median. The middle distance
+    # summarises scatter; it does not measure absolute position error.
     off = lambda a: np.linalg.norm(a - np.median(a, 0), axis=1) * 100
     wander = lambda a: off(a).mean()
     typical = lambda a: float(np.median(off(a)))
@@ -149,7 +130,8 @@ def main():
     print(f"\nwhat is left still follows the head: correlation {correlation(err, moved):+.2f}")
     print("a conversion that had removed the head would leave something near zero here.")
 
-    # Is the leftover a real position error ? It could be the centre of a different patch.
+    # Compare changes in the averaged centre with an attempted alignment of neighbouring
+    # surface snapshots.
     z = np.load(clouds)
     keys = sorted(k for k in z.files if k.startswith("frame_"))
     cent, surf = [], []

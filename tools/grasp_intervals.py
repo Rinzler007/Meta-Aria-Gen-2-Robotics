@@ -1,26 +1,13 @@
 #!/usr/bin/env python3
-"""Find when a hand takes hold of something and when it lets go.
+"""Propose holding intervals from the recorded hand's shape.
 
-A recording is one long clip and only part of it is the task. The rest is reaching,
-settling and tidying. Bracketing the task automatically is what would let a caregiver
-record all day without somebody watching every clip afterwards.
+The score uses the spread of 21 hand landmarks. An open hand usually scores lower than a
+hand curled around an object. Smooth the score, separate two levels and keep sustained
+intervals. This supplies action-window proposals that need visual checking.
 
-What is measured is how flat the hand is. The 21 landmarks are fitted with a cloud, whose
-smallest principal size is reported against the total of all three. An open hand is close
-to a plane and scores near zero. A hand wrapped around an object scores higher. So taking
-hold raises the number and letting go lowers it.
-
-Flatness is what works. How spread out the hand is cannot see a tin
-being picked up: across the three tin recordings the hand reads 4.8 to 5.3 cm of spread
-while reaching and 4.4 to 5.3 cm while carrying, which leaves no gap to find. Flatness
-separates the same recordings from about 0.02 to about 0.13.
-
-    python3 tools/grasp_intervals.py
-    python3 tools/grasp_intervals.py scoop_01 pour_02
-
-It writes `outputs/grasp_intervals.csv` and `.png`. This reads the hand alone, so it works
-on our own recordings and performs at chance on anybody else's. `docs/status.md` explains
-why. `tools/grip_from_object.py` is the method that replaced it.
+Example: python3 tools/grasp_intervals.py scoop_01 pour_02 Results go in
+outputs/grasp_intervals.csv and its accompanying plot. Object-based touch/release is
+estimated later by touch_release.py.
 """
 
 import argparse
@@ -39,28 +26,24 @@ OUT = REPO / "outputs"
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
-# Hand poses arrive at 30 Hz, so this averages over about a third of a second. We want a
-# change that lasts. A single sample dip is noise and a grasp is not that quick.
+# Smooth the hand-shape score over nine samples, about 0.3 seconds at 30 Hz.
 SMOOTH = 9
 
-# Below this the two levels are too close together to call. The line is drawn from our
-# twelve recordings, where the spoon and the jug separate by 1.05 cm or more while the tin
-# manages at most 0.98, so read it as a rough guide. Nothing calibrated it. pick_01 sits
-# close enough to it to prove the point.
+# Require this minimum gap between the estimated score levels. This threshold is a rule used
+# for the project's recordings.
 MIN_GAP = 0.04
 
-# An interval shorter than this is not a demonstration of anything. It is the hand passing
-# through a posture on its way somewhere else.
+# Keep detected intervals lasting at least half a second.
 MIN_HOLD_S = 0.5
 
 
 def spread_series(vrs):
-    """Flatness of the 21 landmarks per frame, for whichever hand did the work."""
+    """Return the selected hand's times, raw hand-shape scores and smoothed scores."""
     p = data_provider.create_vrs_data_provider(str(vrs))
     hid = p.get_stream_id_from_label("handtracking")
     rgb = p.get_stream_id_from_label("camera-rgb")
-    # Everything in this project is timed from the first colour frame, so hand poses get
-    # shifted onto that origin here. Leaving them on their own clock would misalign them.
+    # Measure hand times from the first colour frame so they share the project's time
+    # origin.
     first = p.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
 
     found = {}
@@ -76,9 +59,9 @@ def spread_series(vrs):
                 continue
             ts.append((s.tracking_timestamp.total_seconds() * 1e9 - first) / 1e9)
             c = lm - lm.mean(axis=0)
-            # The three principal sizes of the cloud of landmarks. The smallest against
-            # their total says how close the hand is to lying in a plane, which needs no
-            # knowledge of which landmark is which.
+            # Measure landmark spread along three principal directions. The smallest share
+            # of the total is the hand-shape score: usually lower for an open hand and
+            # higher for a curled hand.
             ev = np.sort(np.linalg.eigvalsh(c.T @ c / len(c)))
             sp.append(float(ev[0] / ev.sum()))
             cen.append(lm.mean(axis=0))
@@ -86,22 +69,19 @@ def spread_series(vrs):
             found[side] = (np.array(ts), np.array(sp), np.array(cen))
     if not found:
         return None
-    # The acting hand is the one that travelled furthest. A recording can track the idle
-    # hand perfectly and tell us nothing, which is how notebook 1 once analysed a hand
-    # that spent the whole recording resting on the table.
+    # Choose the detected hand with the greatest accumulated landmark-centre movement.
     side = max(found, key=lambda s: np.linalg.norm(np.diff(found[s][2], axis=0), axis=1).sum())
     ts, sp, _ = found[side]
     k = SMOOTH
     sm = np.convolve(sp, np.ones(k) / k, mode="same")
-    # A moving average has nothing to average at the two ends, so those samples come back
-    # pulled towards zero. We hold the first and last good values instead.
+    # Replace edge values affected by the moving average's zero padding.
     sm[:k] = sm[k]
     sm[-k:] = sm[-k - 1]
     return side, ts, sp, sm
 
 
 def two_levels(sm, bins=64):
-    """The cut that best splits the signal in two, with the mean of each side."""
+    """Find a histogram threshold separating two score levels and return their means."""
     h, edges = np.histogram(sm, bins=bins)
     mids = (edges[:-1] + edges[1:]) / 2
     w = h / h.sum()
@@ -112,9 +92,8 @@ def two_levels(sm, bins=64):
             continue
         m0 = (w[:i] * mids[:i]).sum() / w0
         m1 = (w[i:] * mids[i:]).sum() / w1
-        # Otsu's criterion. The best cut is the one that puts the most variance between
-        # the two groups, which for a signal that really does sit at two levels lands in
-        # the empty space between them.
+        # Choose the threshold that best separates the score histogram into two groups,
+        # using Otsu's between-group variance.
         between = w0 * w1 * (m0 - m1) ** 2
         if between > best:
             best, cut = between, mids[i]
@@ -122,11 +101,11 @@ def two_levels(sm, bins=64):
 
 
 def intervals(ts, sm, cut, gap, held_above=True):
-    """Stretches where the hand is closed, with hysteresis so it cannot chatter at the cut."""
-    # Two thresholds. A single line would have the state flipping back and
-    # forth on every wobble while the signal sits near it, chopping one grasp into a dozen.
-    # Holding raises flatness, so crossing upward starts a hold. The two thresholds sit
-    # either side of the cut so the state cannot chatter while the signal hovers on it.
+    """Find sustained intervals using separate thresholds to enter and leave a proposed
+    hold.
+    """
+    # Use separate entry and exit thresholds so small score changes do not repeatedly split
+    # one interval.
     sign = 1.0 if held_above else -1.0
     enter = sign * (cut + 0.1 * gap)
     leave = sign * (cut - 0.1 * gap)
@@ -166,17 +145,14 @@ def main():
         gap = hi - lo
         ok = gap >= MIN_GAP
         ivs = intervals(ts, sm, cut, gap) if ok else []
-        # The longest stretch is the demonstration. The short ones are a hand closing to
-        # move something out of the way or passing through a posture on the way past.
+        # Use the longest detected interval as the main proposed hold.
         best = max(ivs, key=lambda iv: iv[1] - iv[0]) if ivs else None
 
         t0 = chosen.get(name)
         covered = ""
         if best and t0 is not None:
-            # How much of the window we picked by eye falls inside the detected grasp ?
-            # How much of a window supplied by the caller falls inside the detected hold.
-            # A fraction says more here than a yes or no, since a detection that misses by
-            # a tenth of a second is a different thing from one that misses outright.
+            # Compare the detected interval with a four-second interval beginning at the
+            # configured start. This comparison does not read duration_s.
             overlap = max(0.0, min(best[1], t0 + 4.0) - max(best[0], t0))
             covered = f"{overlap / 4.0:.0%}"
 
@@ -201,8 +177,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    # Six across, because a figure twice as tall as it is wide cannot be read on a slide or
-    # a page. Three across would give exactly that. This shape fills the width.
+    # Arrange the hand-shape plots in a wide grid.
     cols = 6 if len(panels) > 6 else len(panels)
     nrows = (len(panels) + cols - 1) // cols
     fig, axes = plt.subplots(nrows, cols, figsize=(3.3 * cols, 2.7 * nrows), sharey=True)
@@ -213,8 +188,8 @@ def main():
         for s, e in ivs:
             ax.axvspan(s, e, color="#2C5F2D", alpha=0.18)
         if t0 is not None:
-            # The window chosen by eye, drawn as two lines so it cannot be confused with
-            # the detected stretch behind it.
+            # Mark the configured start and four seconds later for comparison with the
+            # detected hold.
             ax.axvline(t0, color="#36454F", lw=1.2)
             ax.axvline(t0 + 4.0, color="#36454F", lw=1.2)
         ax.set_title(f"{name} ({side}) gap {gap:.3f}" + ("" if ok else ", too close to call"),

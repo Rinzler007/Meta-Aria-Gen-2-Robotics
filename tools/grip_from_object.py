@@ -1,37 +1,15 @@
 #!/usr/bin/env python3
-"""Find when the hand is touching the object, by measuring the distance between them.
+"""Estimate hand-to-object contact from their recovered 3D points.
 
-The object's points are already in room coordinates and the hand tracker gives 21 landmarks
-per hand. The distance from the nearest landmark to the nearest object point says whether
-the hand reaches the object. Below four centimetres counts as contact.
+For each frame, find the shortest distance between a hand landmark and an object surface
+point. Smooth the distance and use thresholds to propose contact intervals.
 
-Why a distance. Reading the shape of the hand performs at chance on somebody else's
-recording. Four centimetres means the same thing in our lab and
-in anybody's kitchen, where a threshold on hand shape has to be found inside the recording
-it is used on.
+Example: python3 tools/grip_from_object.py pour_01 grip_02
 
-    python3 tools/grip_from_object.py                 # every recording with an object cloud
-    python3 tools/grip_from_object.py pour_01 grip_02
-    python3 tools/grip_from_object.py --wander-sweep  # see the note below
-
-It writes `outputs/grip_from_object.csv`, one row per recording.
-
-**What it finds.** The six windows where the object is carried throughout come out at 97 to
-100 per cent of frames in contact, in a single stretch. Against Meta's labels it agrees
-67.2 per cent of the time, which `tools/check_contact_against_pilot.py` runs.
-
-**Two limits.** It needs the object cloud, so it only speaks about an object the pipeline is
-already tracking, so something else has to choose which. It is also only as good as the
-reconstruction: where stereo recovers one end of a spoon while the hand grips the other,
-the nearest object point is the length of the spoon away. The three scoop windows are that
-case.
-
-**A note on the wander column.** It measures how far the object drifts in the wrist's own
-frame, which ought to tell holding from merely touching. It does not, so it takes no part in
-the decision. Over a second a hand barely moves, so a hand resting beside a bowl holds as
-fixed an offset as a hand carrying it. `--wander-sweep` shows the same at every window
-length from one second to six. It does still rise when a grip actually breaks, so read it as
-a check on a grip you already believe in.
+This writes outputs/grip_from_object.csv. Contact can include touching an object that
+stays on the table. Missing surface points, especially on thin spoons, can make
+distances misleading. The wrist-offset wander is a separate diagnostic; it does not
+decide contact here.
 """
 
 import argparse
@@ -51,47 +29,35 @@ RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 CACHE = REPO / "cache"
 
-# How close the nearest finger has to come to the nearest object point before we call it
-# contact. Four centimetres sounds generous for touching something. It is not, once you
-# count what goes into the measurement: the object's own position is worth about 0.7 cm at
-# the median and 4.6 cm at its worst, the landmark positions carry their own error and the
-# nearest object point is only the nearest one stereo managed to reconstruct, which on a
-# thin spoon handle can be a centimetre off the real surface.
+# Use 4 cm as the hand-to-recovered-surface contact threshold. Surface gaps and tracking
+# errors affect this estimate.
 CONTACT_CM = 4.0
 
-# The signal is sampled per frame and a single frame where a finger strays is not a release.
-# A median over this many frames, which is about a third of a second at 30 fps, removes
-# those without blunting a real release.
+# Smooth distances with a nine-sample running median.
 SMOOTH = 9
 
-# Hysteresis. We start calling it held when the distance drops a centimetre below the cut
-# and stop when it rises a centimetre above, so a distance sitting exactly on the cut cannot
-# flip the answer every frame.
+# Enter contact below 3 cm and leave above 5 cm so small changes near 4 cm do not switch
+# state repeatedly.
 MARGIN_CM = 1.0
 
-# A stretch shorter than this is not somebody picking something up. It is the detection
-# flickering and on their kitchen recording the old method produced 85 of them.
+# Keep contact intervals lasting at least 0.3 seconds.
 MIN_HOLD_S = 0.3
 
-# The stretch of time the wander is measured over. One second is a few arm movements. The
-# wander is reported and takes no part in the decision, for the reason given above.
+# Measure object-in-wrist spread over one second for the diagnostic wander column.
 WANDER_S = 1.0
 
-# The pipeline's own drift check. A mask grown past this many times its opening size is no
-# longer describing the object it started on. Neither is one shrunk below the reciprocal. These are the
-# numbers the notebook uses, repeated here so the two agree.
+# Flag mask areas above 2.5 times or below 0.5 times this tool's baseline. The notebook uses
+# the same factors with a different baseline interval.
 DRIFT_HIGH, DRIFT_LOW = 2.5, 0.5
 
-# How many opening frames set the baseline the drift check compares against. The prompt was
-# checked by eye on those, so they are the only ones we have any right to trust.
+# Use the first ten mask frames as this tool's area baseline. The notebook instead uses
+# frames near the prompt.
 DRIFT_BASELINE = 10
 
 
 def room_from_device(vrs):
-    """Every VIO pose in the recording, as times and 4 by 4 matrices taking device to room.
-
-    We read all of them once and interpolate later by nearest sample, because opening the
-    recording and walking its streams is the slow part and the window is small.
+    """Read accepted VIO times and device-to-room transforms once for later nearest-time
+    matching.
     """
     p = data_provider.create_vrs_data_provider(str(vrs))
     vid = p.get_stream_id_from_label("vio")
@@ -100,8 +66,7 @@ def room_from_device(vrs):
     ts, mats = [], []
     for i in range(p.get_num_data(vid)):
         v = p.get_vio_data_by_index(vid, i)
-        # The same two quality flags the pipeline applies everywhere else. One bad pose
-        # would throw the hand across the room and invent a release that never happened.
+        # Keep VIO samples only when both status and pose quality pass the checks.
         if v.status != VioStatus.VALID or v.pose_quality != TrackingQuality.GOOD:
             continue
         ts.append((v.capture_timestamp_ns - first) / 1e9)
@@ -111,12 +76,11 @@ def room_from_device(vrs):
 
 
 def hand_points_in_room(provider, first_ns, vio_ts, vio_mats):
-    """Hand landmarks moved into room coordinates, one entry per hand sample.
+    """Convert detected hand landmarks and wrist poses into room coordinates.
 
-    The landmarks come out of the tracker in the device frame, which rides on your head, so
-    a landmark that never moves relative to your face sits still in that frame while you
-    walk across the room. The object cloud lives in room coordinates, so the hand has to
-    come to it before any distance between the two means anything.
+    Return entries at hand-sample times, using a nearby accepted glasses pose. This
+    gives the hand and object points a common coordinate frame for distance
+    calculations.
     """
     hid = provider.get_stream_id_from_label("handtracking")
     out = []
@@ -126,8 +90,7 @@ def hand_points_in_room(provider, first_ns, vio_ts, vio_mats):
         if len(vio_ts) == 0:
             continue
         j = int(np.argmin(np.abs(vio_ts - t)))
-        # Further than this from any good VIO pose and we do not know where the head was,
-        # so the frame is dropped. Placing it by a stale pose would invent a movement.
+        # Skip hand samples without an accepted glasses pose within 0.05 seconds.
         if abs(vio_ts[j] - t) > 0.05:
             continue
         T = vio_mats[j]
@@ -139,11 +102,8 @@ def hand_points_in_room(provider, first_ns, vio_ts, vio_mats):
             lm = np.asarray(hand.landmark_positions_device).reshape(-1, 3)
             if len(lm) != 21:
                 continue
-            # The rotation turns the landmarks to face the way the room does and the
-            # translation carries them to where the head was standing.
-            # The wrist pose comes along for the ride, because the second half of the test
-            # needs to know where the object sits as seen from the wrist and the same two
-            # transforms produce it.
+            # Express hand landmarks and wrist transforms in the same room coordinates as
+            # the object points.
             wrist = T @ np.asarray(hand.transform_device_wrist.to_matrix()).reshape(4, 4)
             sides[side] = (lm @ T[:3, :3].T + T[:3, 3], wrist)
         if sides:
@@ -152,13 +112,10 @@ def hand_points_in_room(provider, first_ns, vio_ts, vio_mats):
 
 
 def wrist_frame_offsets(traj_t, centres, hands, side):
-    """Where the object sits as seen from the wrist, one row per frame of the object.
+    """Express each object centre in the selected wrist's coordinates.
 
-    Why from the wrist and not from the room ? Because a gripped object is motionless in
-    the wrist's frame by definition. Carry a jug across the kitchen and in room coordinates
-    it travels two metres, while seen from the wrist holding it the jug has not moved at
-    all. So a reading that stays put here is a grip and a reading that sweeps about is a
-    hand moving next to something that stayed where it was.
+    A steady grip is compatible with a stable offset. Other cases, such as a still hand
+    beside a still object, can also give a stable offset.
     """
     hand_t = np.array([h[0] for h in hands])
     out = np.full((len(traj_t), 3), np.nan)
@@ -169,24 +126,18 @@ def wrist_frame_offsets(traj_t, centres, hands, side):
         if abs(hand_t[j] - t) > 0.05 or side not in hands[j][1]:
             continue
         T = hands[j][1][side][1]
-        # Going from the room into the wrist frame means undoing the wrist pose. For a
-        # rigid transform the inverse is the transpose of the rotation applied to the
-        # position with the translation taken off first, which costs nothing to compute
-        # and avoids inverting a matrix four hundred times.
+        # Subtract the wrist position and undo its rotation to express the object centre
+        # relative to the wrist.
         out[k] = T[:3, :3].T @ (centres[k] - T[:3, 3])
     return out
 
 
 def wander_cm(traj_t, offsets, window_s):
-    """How far the object moves in the wrist's frame over a short stretch around each frame.
+    """Measure median distance from the median object-in-wrist offset in a local time
+    window.
 
-    The measure is the median distance from the middle reading, which is the same quantity
-    `tools/object_pose.py` writes out as grip wander, so a number here can be compared with
-    one there. Why the median and not the largest ? Because the object's position comes from
-    the centre of whatever points stereo managed to reconstruct that frame and when the
-    object turns and one face goes out of view that centre jumps. Taking the largest
-    distance made a firmly held jug read 10 cm on the strength of a handful of frames like
-    that. The median ignores them and still rises when the grip really goes.
+    Report centimetres. This local statistic uses a different interval from
+    object_pose.py's whole-held-interval wander.
     """
     out = np.full(len(traj_t), np.nan)
     half = window_s / 2
@@ -200,11 +151,11 @@ def wander_cm(traj_t, offsets, window_s):
 
 
 def nearest_distances(clouds, traj_t, hands):
-    """For every frame of the object, how close the nearer hand came, in centimetres.
+    """Find the nearer hand's shortest distance to the recovered object surface at each
+    frame.
 
-    Building a tree over the object's points and asking it for each of 21 landmarks is much
-    cheaper than the other way round, since a frame holds hundreds of object points and only
-    21 landmarks and we want the single smallest distance either way.
+    Return distances in centimetres and the associated hand labels, using nearby hand
+    times.
     """
     hand_t = np.array([h[0] for h in hands])
     dist, which = [], []
@@ -227,12 +178,7 @@ def nearest_distances(clouds, traj_t, hands):
 
 
 def smooth_median(x, n):
-    """A running median that leaves gaps alone.
-
-    A running mean would let one frame where the object cloud collapsed pull its neighbours
-    with it. A median ignores that frame entirely, which is what we want from something
-    whose job is to survive the occasional bad frame.
-    """
+    """Apply a running median while leaving missing input samples missing."""
     out = np.full(len(x), np.nan)
     half = n // 2
     for i in range(len(x)):
@@ -244,39 +190,28 @@ def smooth_median(x, n):
 
 
 def travel_span(points):
-    """How far an object wandered in the room, measured so one bad frame cannot decide it.
+    """Measure the diagonal of the position box between its 5th and 95th percentiles.
 
-    Why not simply take the largest corner of the box the points fill ? Because that measure
-    is the max minus the min and a single frame where the cloud collapsed onto the table
-    moves it on its own. We now watch every object from the first frame of the recording,
-    which is before the hand has arrived and those early frames are exactly where a thin
-    cloud wanders. For eg. the red bowl never moves at all, yet its full box reads 14.9 cm
-    over the long window, which is enough to call a stationary bowl a carried object.
-
-    So we take the box between the 5th and the 95th percentile on each axis, which throws
-    away the worst one frame in twenty at both ends. On the same data the bowl falls back to
-    5.8 cm while the quietest carried object still reads 25.8 cm, so the two groups sit far
-    apart and the threshold has room on both sides.
+    Return centimetres and exclude missing samples. This is a trimmed spatial extent; it
+    differs from the distance accumulated along the path.
     """
-    # Drop the frames with no position at all, because a nan would poison the percentiles.
+    # Remove missing XYZ readings before calculating percentiles.
     seen = points[~np.isnan(points).any(axis=1)]
-    # Nothing to measure ? Then say so with a nan and let the caller decide what that means.
+    # Return NaN when no valid position is available.
     if not len(seen):
         return float("nan")
-    # The percentile box, in centimetres, which is the unit every threshold here is written in.
+    # Return the diagonal of the 5th-to-95th percentile position box in centimetres.
     return float(np.linalg.norm(np.percentile(seen, 95, axis=0)
                                 - np.percentile(seen, 5, axis=0)) * 100)
 
 
 def stretches(ts, d):
-    """Stretches where the hand was in contact with the object.
+    """Convert the smoothed distance signal into contact intervals.
 
-    Contact is what this measures and contact is all it claims. A hand reaching into a bowl
-    that never leaves the table passes this test, which is correct for contact and wrong for
-    holding. Their labels mean contact too, so the two can be compared directly.
+    Touching a stationary object can satisfy this rule. Intervals use separate entry and
+    exit thresholds and a minimum duration.
     """
-    # Entering needs to be clearly inside the threshold and leaving clearly outside it, so
-    # a distance hovering on the cut cannot flip the state from frame to frame.
+    # Use separate distance thresholds to start and end a contact interval.
     enter, leave = CONTACT_CM - MARGIN_CM, CONTACT_CM + MARGIN_CM
     held, start, out = False, None, []
     for t, v in zip(ts, d):
@@ -294,29 +229,16 @@ def stretches(ts, d):
 
 
 def drift_frame(label, start_s, duration_s):
-    """The first frame where the mask stopped describing the object, if there is one.
+    """Return the first mask-area warning from the matching cache, if available.
 
-    Why this belongs here. Contact is measured against the object the tracker is following.
-    Once the mask slides onto a hand or a bowl, the distance is still computed faithfully
-    and it is no longer about the object, so everything after that point is noise dressed
-    as a measurement.
-
-    On Meta's kitchen recording this fires at 64.67 s and their labels stop marking contact
-    at 64.57 s, a tenth of a second apart. Honouring it takes the agreement from 67.2 per
-    cent to 85.4.
-
-    It is off by default, because on our own recordings it fires without the tracker having
-    failed. Apparent area depends on distance as much as on identity, so a tin carried away
-    from the camera halves its mask while being tracked perfectly. `pick_01` is that case
-    and `tools/object_runs.csv` says so. Cutting there throws away most of every window.
-
-    It reads the cached masks, so it returns None on a clone that has never run the
-    pipeline. The caller then measures the whole window.
+    The check is optional because an object moving away can shrink its mask while
+    tracking remains correct. Inspect the frames before interpreting a warning as
+    tracker failure.
     """
     tag = f"{label}_{int(start_s * 10)}_{int(duration_s * 10)}"
     cache = CACHE / f"masks_{tag}.npz"
     if not cache.exists():
-        # Caches made before the window length joined the tag are named after the start.
+        # Try the older cache filename format that used only the start time.
         cache = CACHE / f"masks_{label}_{int(start_s * 10)}.npz"
     if not cache.exists():
         return None
@@ -340,8 +262,8 @@ def run_one(label, recording, start_s=None, duration_s=None, stop_at_drift=False
 
     rows = list(csv.DictReader(traj.open()))
 
-    # Stop where the tracker stopped describing the object. Everything after that is the
-    # distance to whatever the mask drifted onto.
+    # Optionally stop the distance analysis where this tool's mask-area check first flags
+    # drift.
     stopped = None
     if stop_at_drift and start_s is not None:
         d = drift_frame(label, start_s, duration_s)
@@ -361,8 +283,8 @@ def run_one(label, recording, start_s=None, duration_s=None, stop_at_drift=False
     raw, which = nearest_distances(clouds, traj_t, hands)
     d = smooth_median(raw, SMOOTH)
 
-    # Which hand to measure the offset from. We take whichever one came nearest most often,
-    # because asking the far hand how steadily it holds the object is meaningless.
+    # Choose the hand most often nearest during detected contact. Use the right wrist if no
+    # such samples identify a hand.
     sides = [w for w, v in zip(which, d) if w and not np.isnan(v) and v < CONTACT_CM]
     hand = max(set(sides), key=sides.count) if sides else "right"
 
@@ -393,11 +315,8 @@ def run_one(label, recording, start_s=None, duration_s=None, stop_at_drift=False
 
 
 def sweep(picked):
-    """Print the wrist offset wander at several window lengths, for every window.
-
-    This exists to settle one question and it answers it in the negative. If holding showed
-    up as a steadier offset than touching, there would be some length of window where the
-    static red bowl reads clearly higher than the objects that were carried. There is not.
+    """Print wrist-offset wander for several time-window lengths to inspect its
+    sensitivity.
     """
     lengths = (1.0, 2.0, 3.0, 4.0, 6.0)
     print(f"{'object':<16} " + " ".join(f"{l:>5.0f}s" for l in lengths))
