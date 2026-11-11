@@ -1,18 +1,10 @@
-# The whole project lives in this one repository, data and all, so this file is what
-# stands between 10 GB of working folder and a 178 MB history. Everything excluded here
-# is either raw data, a download that can be fetched again or something derived that a
-# notebook rebuilds on demand.
+# Keep source code and reviewed results in Git. These patterns exclude local data and working artifacts.
 
-# The recordings themselves. A single one of these runs to 925 MB and GitHub refuses any
-# file over 100 MB, so a push carrying them would fail outright. It would not quietly
-# succeed. We exclude both the folder and the extension, because a stray recording saved
-# somewhere else should be caught just the same.
+# Raw recordings remain local. Keep the source files when reproducing results.
 recordings/
 *.vrs
 
-# Model weights. Ultralytics downloads these on demand and drops them into whatever the
-# working directory happens to be, so the extensions matter as much as the folder.
-# The extra formats are here for when we export a model. Loading one needs fewer of them.
+# Downloaded model weights and exported model formats remain local.
 models/
 *.pt
 *.pth
@@ -21,131 +13,83 @@ models/
 *.torchscript
 *.safetensors
 
-# Everything derived. The exported frames and the mp4 are rebuilt by notebook 03 from
-# the recording whenever it finds them missing, so there is nothing here we would lose.
+# The object notebook caches working frames, intermediate videos and masks here.
 cache/
 frames_*/
 
-# The videos are committed. There are two sets of them. The twelve plain exports are the
-# recordings themselves, which is the raw footage somebody watches to see what was
-# performed. The thirteen pose videos play that same footage beside the object's axes
-# turning in the room, which is the result this project produces. Together they come to
-# 97 MB with the largest file at 6.3 MB, well inside what GitHub accepts. Both sets need
-# the matching .vrs to rebuild and those are 5.1 GB, so they stay out and a reader of a
-# fresh clone could not make either set for themselves.
-#
-# An mp4 anywhere else is still excluded, since a stray export belongs nowhere in here.
+# Keep the exported recordings and pose videos in videos/. Ignore stray video exports
+# elsewhere.
 *.mp4
 !videos/*.mp4
 *.avi
 *.mov
 
-# Meta's client SDK samples. We never edited these and extract_sdk_samples puts them
-# back in one command, so they are a checkout. None of that folder is our own work.
+# Extracted Meta SDK sample code remains local.
 vendor/
 
-# The reference folder is a mixed bag, so we split it. The two papers are public and
-# anyone can download them again, so 36 MB of pdf stays out. The dataset manifest beside
-# them is only 104 KB and it records exactly which sequences we were looking at, so that
-# one is worth versioning and it is deliberately not excluded here.
+# Downloaded reference papers remain local.
 reference/*.pdf
 
-# Where does Ultralytics put its own output ? Into a runs folder next to whatever called
-# it, which for us means inside notebooks. That is a cache of annotated images rather
-# than a result, so it stays out.
+# Model-library working images and run artifacts remain local.
 runs/
 
-# Python leftovers.
+# Ignore Python caches.
 __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Jupyter keeps a shadow copy of every notebook as you work. Those are older duplicates
-# of files we already track, so there is no reason to carry them.
+# Ignore Jupyter checkpoint copies.
 .ipynb_checkpoints/
 
-# Virtual environments never belong in here. Ours lives in the home folder instead, at
-# ~/projectaria_gen2_python_env, which keeps it well clear of the repository.
+# Keep virtual environments outside version control.
 venv/
 .venv/
 env/
 
-# Anything holding a secret. We have no .env today and this is here so that we do not
-# have to remember on the day we add one.
+# Keep environment files containing local settings or credentials out of Git.
 .env
 .env.*
 
-# macOS scatters these about. The ._ files in particular turn up whenever files get
-# copied to a drive that is not formatted for the Mac. We move large files around a lot
-# on this project.
+# Ignore macOS filesystem metadata.
 .DS_Store
 ._*
 .Spotlight-V100
 .Trashes
 .fseventsd
 
-# Word leaves a lock file beside any document it has open, named with a ~$ prefix. They
-# vanish when the document is closed, so there is never a reason to commit one.
+# Ignore temporary Word lock files.
 ~$*
 
-# Editor and tool settings are personal. They are no part of the project.
+# Ignore personal editor settings.
 .vscode/
 .idea/
 
-# Logs from long runs. Useful while you are watching them and not worth keeping.
+# Ignore local run logs.
 *.log
 
-# The PLY point clouds. Every point in them is already in the matching
-# outputs/object_*_clouds.npz, which keeps them frame by frame, so carrying
-# both means storing 66 MB of the same points twice and a fresh full copy of each on every
-# re-run. tools/export_ply.py rebuilds the whole set from the npz files in a second and it
-# works on a fresh clone because those are committed. The PNG renders stay in git, since
-# they are a tenth of the size and GitHub shows them without anything being downloaded.
+# PLY exports can be rebuilt from the committed cloud archives with tools/export_ply.py.
 outputs/*.ply
 
-# The pooled object models. Same argument as the PLY files above. Every point in one is
-# already in the matching outputs/object_*_clouds.npz, moved into the object's frame, and
-# tools/object_model.py plus tools/object_model_refine.py rebuild the whole set from the
-# committed clouds in a few seconds. Carrying them would add 31 MB of points we already
-# have and a fresh copy of all of them every time the pose changes.
+# Keep attempted model archives and older refined-model artifacts local. Preserve any needed
+# evidence before cleanup.
 outputs/*_model.npz
 outputs/*_model_refined.npz
 
-# What our pipeline reconstructed from Meta's Pilot Dataset recording. The points come out
-# of their licensed data. tools/pilot_runs.csv rebuilds the whole run from a sequence you
-# download yourself. The scored comparison stays in git, since that file holds our own
-# measurement of how well we agreed with them.
+# Keep results derived from downloaded external reference recordings local.
 outputs/object_cook0_*
 
-# The pilot dataset manifest. The list of download URLs is somebody else's index. It
-# records nothing about our work and the links are signed and expire anyway.
+# Keep downloaded reference manifests local.
 reference/*.json
 
-# Downloaded pilot sequences. Each is about 2.1 GB and comes back from the manifest on
-# demand, so there is no reason to carry one in git.
+# Keep downloaded external recording datasets local.
 reference/pilot_*/
-
-# HOT3D sequences. Same reasoning as the pilot ones above: they come back from the
-# manifest on demand and are somebody else licensed data.
 reference/hot3d/
 
-# The weekly slide decks. They are merged into the class deck, which lives in Downloads,
-# so the copy that matters is never this one. The weekly .docx reports stay in reports/
-# because those are ours alone.
+# Keep presentation working copies local. Weekly written reports stay versioned.
 reports/*.pptx
 
-# The three moment version of the pose stills. The committed six moment picture is the one
-# the documents point at. These hold the same recording cut into fewer, larger panels,
-# because that is what a slide needs, and the deck carries its own copy of whichever one it
-# uses. Rebuilding one needs the recording, so this is not quite the row figures below, and
-# carrying thirteen of them is still 4.9 MB of something nothing in here refers to.
-#
-#     python3 tools/animate_pose.py --still --moments 3 --smooth 9 pour_02
-#
+# Keep slide-specific three-moment pose figures local.
 outputs/*_pose_moments_3.png
 
-# The row versions of the figures. They hold the same four panels as the committed grid
-# figure, laid out as a wide strip because that is the shape a slide leaves under the text.
-# Only whichever recording goes on a slide needs one. The --row flag rebuilds any of them from
-# the committed clouds in a second, so carrying thirteen of them would be clutter.
+# Keep optional wide-layout figures local. The renderers provide --row to recreate them.
 outputs/*_row.png

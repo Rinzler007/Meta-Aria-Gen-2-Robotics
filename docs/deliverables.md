@@ -187,7 +187,7 @@ differ, so check `time_s` and `since_touch_s` when comparing exact moments.
 | `grip_from_object.csv` | Hand-to-object distances. |
 | `object_head_motion.csv` | Glasses movement during each window. |
 | `room_frame_bowl.png` | Stationary bowl positions before and after the room conversion. |
-| `se3_formula.png` | Matrix illustration made by the pose renderer. Use this guide for the actual CSV schema. |
+| `se3_formula.png` | Pose-matrix illustration with all column groups in the current CSV schema. |
 | `outline_shrinks.png` | Example outline-size changes for inspection. |
 
 ## What the nine pose checks mean

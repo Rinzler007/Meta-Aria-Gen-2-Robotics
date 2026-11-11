@@ -2,9 +2,9 @@
 
 [Start here](../README.md) | [How it works](how-it-works.md) | [Read the outputs](deliverables.md)
 
-This describes the local `clean-project` implementation reviewed on 7 November
-2026, starting at commit `981c825`. Earlier discussions mention a different
-repair branch. Check the branch before expecting that branch's changes here.
+This describes the implementation on `main`. The result checks below were
+recorded on 7 November 2026 and still describe the saved position and pose files.
+The documentation and inspection tools were reviewed again on 11 November 2026.
 
 The project produces estimated paths from stereo and wrist-based turning from
 the recorded hand tracker. It is an experimental pipeline. We can inspect its
@@ -79,8 +79,7 @@ place alone cannot establish that an object did not turn about that place.
 ### The frame counters differ
 
 Trajectory `frame` counts requested video frames. Pose `frame` counts wrist
-samples. Despite a comment in `object_pose.py`, these files cannot safely be
-joined on `frame`. Use their times and a stated tolerance. The output guide
+samples. Match these files using their times and a stated tolerance. The output guide
 also explains the different numbering inside the cloud archive.
 
 ### The combined cloud needs an alignment review

@@ -2,6 +2,9 @@
 
 [Start here](../README.md) | [Read the outputs](deliverables.md) | [Run it](running.md)
 
+For each feature's file sequence and the code behind it, read the
+[code walkthrough](code-walkthrough.md).
+
 We will follow one example: a jug lifted, tipped over a bowl and carried elsewhere.
 The main notebook finds the jug's position repeatedly. Separate tools read the
 wrist's orientation and put the two estimates together for the pose video.

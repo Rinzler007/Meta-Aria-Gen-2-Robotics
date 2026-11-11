@@ -53,9 +53,11 @@ rows. These are counts of saved results. Their meaning and limitations are in th
 ## A reading order for the code discussion
 
 1. Watch `pour_02_pose.mp4` and identify the dot, line and arrows.
-2. Read [how it works](docs/how-it-works.md), following the jug through each step.
+2. Read Parts 1 and 2 of the [code walkthrough](docs/code-walkthrough.md) for the whole
+   sequence and each feature's file-to-file flow.
 3. Open `tools/object_runs.csv` to see the recording, time window and prompt pixel.
-4. Follow `notebooks/object_pipeline.ipynb` from its settings to its saved trajectory.
+4. Follow `notebooks/object_pipeline.ipynb` from its settings to its saved trajectory,
+   using Part 3 of the walkthrough beside the code.
 5. Read `tools/touch_release.py` and `tools/object_pose.py` for the wrist-based pose.
 6. Read `tools/animate_pose.py` for how those saved results become the pose video.
 7. Discuss the [limitations and possible next steps](docs/status.md).
@@ -68,6 +70,7 @@ outputs from a saved run. Its current settings select the bowl, so compare its
 
 | Question | Guide |
 | --- | --- |
+| Which files run in each feature and how does their code work? | [Code walkthrough](docs/code-walkthrough.md) |
 | How does the calculation work? | [How it works](docs/how-it-works.md) |
 | What do the graphs, matrices and file columns mean? | [Reading the outputs](docs/deliverables.md) |
 | How do I set up and run it? | [Running the project](docs/running.md) |

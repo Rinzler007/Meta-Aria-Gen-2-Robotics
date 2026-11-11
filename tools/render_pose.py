@@ -63,12 +63,12 @@ def wearer_frame(label, A0):
 
 
 def formula(dest):
-    """Draw the matrix layout and the column explanations included in this illustration.
+    """Draw the pose matrix and all 32 columns grouped by their role in the saved CSV.
 
-    The brackets and coloured blocks are plot elements. Refer to docs/deliverables.md
-    for the complete current file schema.
+    Show the relative and room matrix groups separately. The first retained pose
+    supplies the relative reference, which can fall back to the window start.
     """
-    fig = plt.figure(figsize=(16.5, 5.6))
+    fig = plt.figure(figsize=(18.5, 6.3))
     BLUE, RED, GREY = "#1C7293", "#B85042", "#808080"
 
     # Draw the 4 by 4 pose-matrix illustration on the left.
@@ -102,39 +102,33 @@ def formula(dest):
     # Draw the column explanations beside the matrix illustration.
     ax = fig.add_axes([0.375, 0.06, 0.62, 0.88])
     ax.set_xlim(0, 10); ax.set_ylim(0, 10); ax.axis("off")
-    ax.text(0.0, 9.8, "one row per frame, nineteen columns",
+    ax.text(0.0, 9.8, "32 columns per pose row",
             fontsize=12.5, va="center", ha="left", style="italic", color="#444444")
 
-    # List the column names, descriptions and formulas used by this illustration. See
-    # docs/deliverables.md for the complete current CSV schema.
+    # Group every CSV column so the picture can be checked against a saved header.
     entries = [
-        ("frame, time_s", "which frame it is and when it happened", None),
-        ("m00 ... m23", "the matrix above, its top three rows read across", None),
-        ("turned_deg", "how far it has turned since the touch",
-         r"$\theta = \arccos\left(\frac{\mathrm{tr}\,R - 1}{2}\right)$"),
-        ("axis_x, axis_y, axis_z", "the axis it turned about, as a unit vector",
-         r"$\mathrm{axis} \;\propto\; R - R^{T}$"),
-        ("grip_wander_cm", "how far the object slid inside the hand", None),
+        ("frame, time_s, since_touch_s", "wrist index and recording/reference times (s)"),
+        ("turned_deg", "wrist orientation change from the reference (degrees)"),
+        ("axis_x, axis_y, axis_z", "relative rotation-axis direction, when defined"),
+        ("grip_wander_cm", "spread of the object position inside the wrist frame (cm)"),
+        ("m00 ... m23", "relative pose: change from the first retained pose"),
+        ("room_m00 ... room_m23", "room pose: wrist directions and assigned position"),
     ]
     y = 8.6
-    for name, what, maths in entries:
-        ax.text(0.0, y, name, fontsize=13.5, va="center", ha="left",
+    for name, what in entries:
+        ax.text(0.0, y, name, fontsize=10.5, va="center", ha="left",
                 family="monospace", color="#1A1A1A")
-        ax.text(3.3, y, what, fontsize=12.5, va="center", ha="left", color="#333333")
-        if maths:
-            ax.text(8.4, y, maths, fontsize=15, va="center", ha="left")
-        y -= 1.35
+        ax.text(4.2, y, what, fontsize=11, va="center", ha="left", color="#333333")
+        y -= 1.1
 
     ax.plot([0, 10], [1.65, 1.65], color="#DDDDDD", lw=1)
-    ax.text(0.0, 1.05, "every row is measured from the moment the hand closed on it",
-            fontsize=12, va="center", ha="left", color="#333333")
-    ax.text(6.0, 1.05, r"$T_{\mathrm{rel}}(k) = T(0)^{-1}\, T(k)$",
-            fontsize=15, va="center", ha="left")
-    ax.text(0.0, 0.25, "the hand is put into room coordinates first",
-            fontsize=12, va="center", ha="left", color="#333333")
-    ax.text(6.0, 0.25, r"$T_{\mathrm{room},\,\mathrm{wrist}} = "
-                       r"T_{\mathrm{room},\,\mathrm{device}}\; T_{\mathrm{device},\,\mathrm{wrist}}$",
-            fontsize=15, va="center", ha="left")
+    ax.text(0.0, 1.05, r"$T_{\mathrm{rel}}(k) = T_{\mathrm{room}}(0)^{-1}\, "
+                       r"T_{\mathrm{room}}(k)$",
+            fontsize=14, va="center", ha="left")
+    ax.text(5.2, 1.05, r"$\theta = \arccos\left(\frac{\mathrm{tr}\,R_{\mathrm{rel}} - 1}{2}\right)$",
+            fontsize=14, va="center", ha="left")
+    ax.text(0.0, 0.25, "Position columns use metres. The relative reference is the first retained pose.",
+            fontsize=10.5, va="center", ha="left", color="#333333")
 
     fig.savefig(dest, dpi=140, bbox_inches="tight", facecolor="white")
     plt.close(fig)
