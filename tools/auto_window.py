@@ -10,13 +10,15 @@ Review proposals against the footage before writing them. A prompt carries its o
 prompt_s; after a window change, check that the prompt remains valid inside it.
 """
 
+from project_paths import SUMMARIES
+
 import argparse
 import csv
 import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RUNS = REPO / "tools" / "object_runs.csv"
 
 # In the default mode, remove 0.6 seconds at each end of a proposed hold.

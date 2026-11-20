@@ -13,6 +13,8 @@ The usual figure expresses the relative data in fixed wearer-facing axes when th
 recording is available. See docs/deliverables.md for units and interpretation.
 """
 
+from project_paths import artifact, SUMMARIES, DIAGNOSTICS
+
 import argparse
 import csv
 import sys
@@ -28,7 +30,7 @@ import matplotlib.pyplot as plt
 from shared import carry_stretch, turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 # Read the run table to locate each label's recording and display reference time.
 RUNS = REPO / "tools" / "object_runs.csv"
 
@@ -136,7 +138,7 @@ def formula(dest):
 
 def load(label):
     """Read pose times, relative matrices, angles and axes, plus the initial room rotation."""
-    f = OUT / f"object_{label}_pose.csv"
+    f = artifact(label, "pose.csv")
     if not f.exists():
         return None
     t, R, p, deg, axis = [], [], [], [], []
@@ -281,13 +283,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to draw; default is all of them")
     ap.add_argument("--formula", action="store_true",
-                    help="draw the algebra to outputs/se3_formula.png and stop")
+                    help="draw the algebra to outputs/diagnostics/se3_formula.png and stop")
     ap.add_argument("--row", action="store_true",
                     help="one row, which is the shape a slide has room for. The default is a grid")
     args = ap.parse_args()
 
     if args.formula:
-        dest = OUT / "se3_formula.png"
+        dest = DIAGNOSTICS / "se3_formula.png"
         formula(dest)
         print(f"wrote {dest.relative_to(REPO)}")
         return 0
@@ -299,8 +301,7 @@ def main():
     for label in mine:
         if args.only and label not in args.only:
             continue
-        dest = OUT / (f"object_{label}_pose_row.png" if args.row
-                      else f"object_{label}_pose.png")
+        dest = artifact(label, "pose_row.png" if args.row else "pose.png")
         got = render(label, dest, row=args.row)
         if got is None:
             print(f"{label:<16} no pose file, run tools/object_pose.py first")

@@ -12,6 +12,8 @@ This reads saved poses and clouds, calls the model builder directly and uses raw
 recordings to obtain wearer-facing display axes when available.
 """
 
+from project_paths import artifact, saved_labels, label_for, SUMMARIES
+
 import argparse
 import csv
 import re
@@ -25,7 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 sys.path.insert(0, str(REPO / "tools"))
 
 import object_model as om
@@ -56,8 +58,8 @@ def frame_to_show(clouds, keys):
 
 def render(label, dest, row=False):
     """Save the four-panel figure and return the measurements printed in the report."""
-    npz = OUT / f"object_{label}_clouds.npz"
-    traj_csv = OUT / f"object_{label}_trajectory.csv"
+    npz = artifact(label, "clouds.npz")
+    traj_csv = artifact(label, "trajectory.csv")
     if not npz.exists() or not traj_csv.exists():
         return None
 
@@ -188,7 +190,7 @@ def main():
                     help="one row, which is the shape a slide has room for. The default is a grid")
     args = ap.parse_args()
 
-    found = sorted(OUT.glob("object_*_clouds.npz"))
+    found = sorted((artifact(label, "clouds.npz") for label in saved_labels()))
     mine = {r.get("label") or r["recording"]
             for r in csv.DictReader((REPO / "tools" / "object_runs.csv").open())}
 
@@ -196,15 +198,14 @@ def main():
     print(f"{'object':<16} {'frames':>7} {'best frame':>11} {'model':>9} "
           f"{'object':>8} {'travelled':>10} {'rise':>7}")
     for npz in found:
-        label = re.sub(r"^object_|_clouds\.npz$", "", npz.name)
+        label = label_for(npz)
         if args.only and label not in args.only:
             continue
         # By default, render only labels listed in this project's run table. Explicit labels
         # can select other saved results.
         if not args.only and label not in mine:
             continue
-        dest = OUT / (f"object_{label}_cloud_row.png" if args.row
-                      else f"object_{label}_cloud.png")
+        dest = artifact(label, "cloud_row.png" if args.row else "cloud.png")
         got = render(label, dest, row=args.row)
         if got is None:
             print(f"{label:<16} needs tools/object_pose.py to have run, skipped")

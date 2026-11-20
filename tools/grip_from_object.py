@@ -6,11 +6,13 @@ point. Smooth the distance and use thresholds to propose contact intervals.
 
 Example: python3 tools/grip_from_object.py pour_01 grip_02
 
-This writes outputs/grip_from_object.csv. Contact can include touching an object that
+This writes outputs/summaries/grip_from_object.csv. Contact can include touching an object that
 stays on the table. Missing surface points, especially on thin spoons, can make
 distances misleading. The wrist-offset wander is a separate diagnostic; it does not
 decide contact here.
 """
+
+from project_paths import artifact, SUMMARIES
 
 import argparse
 import csv
@@ -24,7 +26,7 @@ from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import VioStatus, TrackingQuality
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 CACHE = REPO / "cache"
@@ -252,8 +254,8 @@ def drift_frame(label, start_s, duration_s):
 
 
 def run_one(label, recording, start_s=None, duration_s=None, stop_at_drift=False):
-    traj = OUT / f"object_{label}_trajectory.csv"
-    clouds_path = OUT / f"object_{label}_clouds.npz"
+    traj = artifact(label, "trajectory.csv")
+    clouds_path = artifact(label, "clouds.npz")
     if not traj.exists() or not clouds_path.exists():
         return None
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
@@ -321,7 +323,7 @@ def sweep(picked):
     lengths = (1.0, 2.0, 3.0, 4.0, 6.0)
     print(f"{'object':<16} " + " ".join(f"{l:>5.0f}s" for l in lengths))
     for label, recording in picked:
-        traj = OUT / f"object_{label}_trajectory.csv"
+        traj = artifact(label, "trajectory.csv")
         vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
         if not traj.exists() or not vrs:
             continue

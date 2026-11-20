@@ -4,9 +4,11 @@
 Run: python3 tools/object_summary.py
 
 Read positions and surface-point counts from committed outputs. Include the optional
-glasses-movement report if present. The command writes outputs/object_summary.csv and
+glasses-movement report if present. The command writes outputs/summaries/object_summary.csv and
 its figure. Raw recordings are not required.
 """
+
+from project_paths import artifact, saved_labels, label_for, SUMMARIES
 
 import csv
 import re
@@ -22,7 +24,7 @@ from shared import our_labels
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 
 # Give each task a consistent colour and display order.
 TASKS = ["scoop", "pour", "pick", "grip"]
@@ -62,8 +64,8 @@ def measures(p):
 
 def main():
     mine = our_labels()
-    files = [f for f in sorted(OUT.glob("object_*_trajectory.csv"))
-             if re.sub(r"^object_|_trajectory\.csv$", "", f.name) in mine]
+    files = [f for f in sorted((artifact(label, "trajectory.csv") for label in saved_labels("trajectory.csv")))
+             if label_for(f) in mine]
     if not files:
         raise SystemExit("no object trajectories in outputs/")
 
@@ -75,7 +77,7 @@ def main():
 
     rows = []
     for p in files:
-        name = re.sub(r"^object_|_trajectory\.csv$", "", p.name)
+        name = label_for(p)
         # Infer the task from the label prefix. Additional objects such as scoop_01_bowl are
         # shown but excluded from the three-take comparison.
         task = name.split("_")[0]

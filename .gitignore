@@ -17,10 +17,12 @@ models/
 cache/
 frames_*/
 
-# Keep the exported recordings and pose videos in videos/. Ignore stray video exports
-# elsewhere.
+# Keep reviewed videos beside each recording's other outputs.
+# Ignore stray video exports elsewhere.
 *.mp4
-!videos/*.mp4
+!outputs/original/**/recording.mp4
+!outputs/original/**/pose.mp4
+!outputs/fixed_grasp/**/comparison.mp4
 *.avi
 *.mov
 
@@ -68,15 +70,15 @@ env/
 *.log
 
 # PLY exports can be rebuilt from the committed cloud archives with tools/export_ply.py.
-outputs/*.ply
+outputs/**/*.ply
 
 # Keep attempted model archives and older refined-model artifacts local. Preserve any needed
 # evidence before cleanup.
-outputs/*_model.npz
-outputs/*_model_refined.npz
+outputs/**/model.npz
+outputs/**/model_refined.npz
 
 # Keep results derived from downloaded external reference recordings local.
-outputs/object_cook0_*
+outputs/reference/
 
 # Keep downloaded reference manifests local.
 reference/*.json
@@ -89,7 +91,7 @@ reference/hot3d/
 reports/*.pptx
 
 # Keep slide-specific three-moment pose figures local.
-outputs/*_pose_moments_3.png
+outputs/**/pose_moments_3.png
 
 # Keep optional wide-layout figures local. The renderers provide --row to recreate them.
-outputs/*_row.png
+outputs/**/*_row.png

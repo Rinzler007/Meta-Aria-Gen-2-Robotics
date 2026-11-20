@@ -5,8 +5,10 @@ Example: python3 tools/export_video.py scoop_01 pour_02 Use --full-res to keep t
 original image dimensions.
 
 The timestamp is seconds from the first colour frame, matching the project's saved
-tables. Exports go in videos/ and require the raw recordings.
+tables. Exports go beside each recording's other results in outputs/original/ and require the raw recordings.
 """
+
+from project_paths import artifact
 
 import argparse
 import subprocess
@@ -108,8 +110,6 @@ def main():
     # Locate recordings and videos relative to this script's repository.
     repo = Path(__file__).resolve().parent.parent
     recordings = repo / "recordings"
-    videos = repo / "videos"
-    videos.mkdir(exist_ok=True)
 
     if subprocess.run(["which", "ffmpeg"], capture_output=True).returncode != 0:
         print("ffmpeg not found. brew install ffmpeg", file=sys.stderr)
@@ -125,12 +125,12 @@ def main():
         if not found:
             print(f"{name:12}  not found in {recordings}", file=sys.stderr)
             continue
-        dest = videos / f"{name}.mp4"
+        dest = artifact(name, "recording.mp4")
         size, n, dur, (ow, oh) = export(found[0], dest, scale=scale, crf=args.crf)
         total += size
         print(f"{name:12} {n:>7} {dur:>8.1f} {size/1e6:>8.1f} MB  {ow}x{oh}")
 
-    print(f"\n{len(names)} videos, {total/1e6:.0f} MB total, in {videos}")
+    print(f"\n{len(names)} videos, {total/1e6:.0f} MB total, in outputs/original/")
     return 0
 
 

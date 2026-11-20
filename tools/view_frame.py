@@ -11,6 +11,8 @@ used by the drawing tools. Smoothing changes the displayed estimates and does no
 establish better physical accuracy.
 """
 
+from project_paths import artifact, SUMMARIES
+
 import argparse
 import csv
 import glob
@@ -25,7 +27,7 @@ from shared import turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
@@ -98,7 +100,7 @@ def run_one(label, row, window):
     """Calculate one trajectory's ranges along the display axes and return them for
     printing.
     """
-    traj = OUT / f"object_{label}_trajectory.csv"
+    traj = artifact(label, "trajectory.csv")
     if not traj.exists():
         return None
     R, gap = view_rotation(row["recording"], float(row["start_s"]))

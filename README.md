@@ -10,7 +10,7 @@ with the assumption that the object stays fixed in the hand during a grip.
 
 ## Start by watching one example
 
-Open [the pouring pose video](videos/pour_02_pose.mp4). The left side shows the
+Open [the pouring pose video](outputs/original/pouring/pour_02/pose.mp4). The left side shows the
 recording. On the right, the black dot is the calculated object position, the line
 joins earlier positions and the three coloured arrows show the wrist's directions
 at that position. The graph is built from saved measurements.
@@ -52,7 +52,7 @@ rows. These are counts of saved results. Their meaning and limitations are in th
 
 ## A reading order for the code discussion
 
-1. Watch `pour_02_pose.mp4` and identify the dot, line and arrows.
+1. Watch `outputs/original/pouring/pour_02/pose.mp4` and identify the dot, line and arrows.
 2. Read Parts 1 and 2 of the [code walkthrough](docs/code-walkthrough.md) for the whole
    sequence and each feature's file-to-file flow.
 3. Open `tools/object_runs.csv` to see the recording, time window and prompt pixel.
@@ -75,8 +75,12 @@ outputs from a saved run. Its current settings select the bowl, so compare its
 | What do the graphs, matrices and file columns mean? | [Reading the outputs](docs/deliverables.md) |
 | How do I set up and run it? | [Running the project](docs/running.md) |
 | What has been checked and what remains uncertain? | [Current status](docs/status.md) |
+| How does the new fixed wrist-to-object comparison work? | [Fixed-grasp experiment](docs/fixed-grasp.md) |
 | Which recordings exist? | [Recording list](docs/recordings.md) |
 | How were the glasses used to record them? | [Glasses runbook](docs/glasses_runbook.md) |
+
+See [the output folder guide](docs/deliverables.md#find-one-recordings-results) for the
+folder tree and each result's purpose.
 
 ## Repository layout
 
@@ -85,8 +89,10 @@ outputs from a saved run. Its current settings select the bowl, so compare its
 | `notebooks/object_pipeline.ipynb` | Main object outline, stereo and position calculation. |
 | `tools/object_runs.csv` | Settings for each object run. |
 | `tools/` | Helpers for setup, pose calculation, figures and reports. The [running guide](docs/running.md#tool-map) maps them. |
-| `outputs/` | Saved positions, poses, point clouds and figures. |
-| `videos/` | Exported recordings and pose videos. |
+| `outputs/original/` | Earlier pipeline results, grouped by task and recording. |
+| `outputs/fixed_grasp/` | Wrist-carried-point comparisons, using the same task and recording structure. |
+| `outputs/summaries/` | Tables and plots comparing recordings. |
+| `outputs/diagnostics/` | Shared diagnostic pictures. |
 | `docs/` | These guides. |
 | `reports/` | Earlier weekly reports, kept as project history. |
 | `recordings/` | Local raw recordings, excluded from Git. |

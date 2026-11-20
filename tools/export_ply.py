@@ -7,6 +7,8 @@ The NPZ inputs already contain the points in room coordinates. This stacks them 
 writes an ASCII PLY beside each archive. Raw recordings are not required.
 """
 
+from project_paths import artifact, saved_labels, label_for, SUMMARIES
+
 import argparse
 import re
 from pathlib import Path
@@ -14,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 
 
 def write_ply(path, pts):
@@ -33,20 +35,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="labels to export; default is all of them")
     only = set(ap.parse_args().only)
-    files = sorted(OUT.glob("object_*_clouds.npz"))
+    files = sorted((artifact(label, "clouds.npz") for label in saved_labels()))
     if not files:
         raise SystemExit("no cloud files in outputs/")
 
     n = 0
     for npz in files:
-        name = re.sub(r"^object_|_clouds\.npz$", "", npz.name)
+        name = label_for(npz)
         if only and name not in only:
             continue
         z = np.load(npz)
         # Stack the room-coordinate surface arrays into one list of XYZ points. The PLY
         # export loses their frame grouping; the NPZ preserves it.
         pts = np.vstack([z[k] for k in sorted(z.files) if k.startswith("frame_")])
-        out = OUT / f"object_{name}_cloud_world.ply"
+        out = artifact(name, "cloud_world.ply")
         write_ply(out, pts)
         print(f"{out.name}: {len(pts):,} points")
         n += 1

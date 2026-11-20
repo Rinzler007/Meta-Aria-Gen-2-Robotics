@@ -1,0 +1,84 @@
+{
+  "label": "pick_01",
+  "recording": "pick_01_20261008_150305.vrs",
+  "hand": "right",
+  "initial_observation": {
+    "samples": 1,
+    "time_s": 1.6,
+    "time_gap_s": 0.006331697000000025
+  },
+  "grasp_requested_s": 1.6,
+  "grasp_sample_s": 1.593668303,
+  "end_s": 6.05,
+  "grasp_source": "manually selected from raw footage; not an exact measured contact event",
+  "max_gap_s": 0.05,
+  "initial_object_pose_room": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.37458
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.04611
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      -0.56351
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "position_source": "visible-surface centre from the nearest camera estimate at the wrist reference time",
+  "orientation_source": "chosen room-aligned axes at grasp; physical object axes unmeasured",
+  "object_in_wrist": [
+    [
+      -0.861635864396443,
+      -0.46506905087835865,
+      0.2032094249367645,
+      -0.14679567654599257
+    ],
+    [
+      0.5075200332075397,
+      -0.7874636036983261,
+      0.34974889581035845,
+      -0.05410931896448104
+    ],
+    [
+      -0.0026374848593153162,
+      0.4044890906740399,
+      0.9145387511414198,
+      -0.0190264700013964
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "wrist_samples": 134,
+  "rejected_samples": {
+    "missing_hand": 0,
+    "vio_gap": 0,
+    "invalid_pose": 0
+  },
+  "paired_camera_samples": 134,
+  "median_disagreement_cm": 5.389441256693799,
+  "p95_disagreement_cm": 6.509056560920329,
+  "trajectory_sha256": "2588bd8600262f44fa9bd8443d9c518e0f6b74221a39c4367c2f2fc99a6b30a5",
+  "assumptions": [
+    "the same rigid grip is maintained through the selected interval",
+    "hand tracking and VIO remain accurate enough to carry the chosen frame"
+  ],
+  "interpretation": "This compares a fixed carried point with a changing visible-surface centre. Neither is independent ground truth. Rotation comes from the wrist, so there is no independent object-angle comparison."
+}

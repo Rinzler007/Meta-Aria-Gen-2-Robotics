@@ -6,9 +6,11 @@ hand curled around an object. Smooth the score, separate two levels and keep sus
 intervals. This supplies action-window proposals that need visual checking.
 
 Example: python3 tools/grasp_intervals.py scoop_01 pour_02 Results go in
-outputs/grasp_intervals.csv and its accompanying plot. Object-based touch/release is
+outputs/summaries/grasp_intervals.csv and its accompanying plot. Object-based touch/release is
 estimated later by touch_release.py.
 """
+
+from project_paths import SUMMARIES
 
 import argparse
 import csv
@@ -22,7 +24,7 @@ import matplotlib.pyplot as plt
 from projectaria_tools.core import data_provider
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 

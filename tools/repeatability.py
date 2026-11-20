@@ -11,6 +11,8 @@ output CSVs. Carry turning uses its own pose-based interval. See docs/status.md 
 interpretation.
 """
 
+from project_paths import artifact, SUMMARIES
+
 import argparse
 import collections
 import csv
@@ -22,7 +24,7 @@ from shared import carry_stretch, turn_degrees
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 
 
 def measures(label, phase=None, grips=None):
@@ -31,8 +33,8 @@ def measures(label, phase=None, grips=None):
     Phase limits select trajectory samples and their nearest poses. Carry turning is
     calculated separately from the full pose file.
     """
-    traj = OUT / f"object_{label}_trajectory.csv"
-    pose = OUT / f"object_{label}_pose.csv"
+    traj = artifact(label, "trajectory.csv")
+    pose = artifact(label, "pose.csv")
     if not traj.exists() or not pose.exists():
         return None
     tr = list(csv.DictReader(traj.open()))

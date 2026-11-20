@@ -10,6 +10,8 @@ consistency of existing pose files. Rebuilding needs raw recordings. The output 
 explains the columns, reference frame and current limitations.
 """
 
+from project_paths import artifact, SUMMARIES
+
 import argparse
 import csv
 from pathlib import Path
@@ -26,7 +28,7 @@ from grip_from_object import travel_span
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
@@ -115,7 +117,7 @@ def check(labels):
     rng = np.random.default_rng(0)
 
     for name in labels:
-        f = OUT / f"object_{name}_pose.csv"
+        f = artifact(name, "pose.csv")
         if not f.exists():
             continue
         rows = list(csv.DictReader(f.open()))
@@ -240,7 +242,7 @@ def check(labels):
             failed.append(formula)
         print(f"{formula:<36} {worst[key]:10.1e} {tol:10.0e}  {'ok ' if ok else 'FAIL'}  {why}")
 
-    n_files = sum(1 for n in labels if (OUT / f"object_{n}_pose.csv").exists())
+    n_files = sum(1 for n in labels if (artifact(n, "pose.csv")).exists())
     print()
     print(f"checked {frames} frames across {n_files} recordings")
     if failed:
@@ -278,7 +280,7 @@ def main():
     runs = list(csv.DictReader(RUNS.open()))
     grips = touch_release()
     if not grips:
-        print("No outputs/touch_release.csv, so every pose is measured from its window's")
+        print("No outputs/summaries/touch_release.csv, so every pose is measured from its window's")
         print("first frame. Run tools/touch_release.py to anchor them on the touch instead.\n")
 
     if a.check:
@@ -308,7 +310,7 @@ def main():
 
         # Load the successful camera-derived object positions. The fallback below keeps the
         # wrist position when no close object measurement is available.
-        traj = OUT / f"object_{name}_trajectory.csv"
+        traj = artifact(name, "trajectory.csv")
         ct, cx = [], []
         if traj.exists():
             for row in csv.DictReader(traj.open()):
@@ -367,7 +369,7 @@ def main():
         inv0 = np.linalg.inv(obj[lo])
         rel = [inv0 @ T for T in obj]
 
-        dest = OUT / f"object_{name}_pose.csv"
+        dest = artifact(name, "pose.csv")
         with dest.open("w", newline="") as f:
             w = csv.writer(f)
             # frame counts wrist samples within the window. The trajectory counts requested

@@ -8,6 +8,8 @@ Example: python3 tools/check_recordings.py recordings/scoop_*.vrs Use --manifest
 replace docs/recordings.md with a generated inventory.
 """
 
+from project_paths import run_dir, runs
+
 import argparse
 import csv
 import re
@@ -301,7 +303,7 @@ def manifest(repo, dest):
         "The `.vrs` files themselves are far too large for git and are excluded by "
         "`.gitignore`, so this table is the record of what exists and what each one holds.",
         "",
-        "Every October recording is in `videos/` as an mp4 with its timestamps burnt in, "
+        "Every October recording is in its task and recording folder under `outputs/original/` as an mp4 with its timestamps burnt in, "
         "beside the pose video made from it. Both are committed. The same set is on "
         "Drive as well: "
         "[October recordings](https://drive.google.com/drive/folders/1L0lLAV54Fm30vN5Cqwuc7e3UM32n7d_4?usp=sharing).",
@@ -358,11 +360,13 @@ def manifest(repo, dest):
 
         # Prefer existing repository video files. Use the saved Drive links when a local
         # export is unavailable.
-        vids = Path(__file__).resolve().parent.parent / "videos"
-        url = (f"../videos/{stem}.mp4" if (vids / f"{stem}.mp4").exists()
-               else links.get(stem, ""))
-        pose_url = (f"../videos/{stem}_pose.mp4" if (vids / f"{stem}_pose.mp4").exists()
-                    else pose_links.get(stem, ""))
+        folder = run_dir(stem) if stem in runs() else None
+        recording_video = folder / "recording.mp4" if folder else None
+        pose_video = folder / "pose.mp4" if folder else None
+        url = ("../" + str(recording_video.relative_to(repo))
+               if recording_video and recording_video.exists() else links.get(stem, ""))
+        pose_url = ("../" + str(pose_video.relative_to(repo))
+                    if pose_video and pose_video.exists() else pose_links.get(stem, ""))
         table.append([f"`{f.name}`", task, f"{m['duration_s']:.1f} s", a or "-",
                       hand_txt, pose_txt, head_txt, status,
                       f"[watch]({url})" if url else "-",
@@ -404,7 +408,7 @@ def manifest(repo, dest):
         "metres is the wearer walking about. Reaching never spans that far.",
         "",
         "**Video** is the recording itself and **Pose video** is that same footage beside "
-        "the object's axes turning in the room. Both link the copies in `videos/`, which "
+        "the object's axes turning in the room. Both link the copies in its task and recording folder under `outputs/original/`, which "
         "are committed, so they are always the files that match the results in `outputs/`. "
         "`tools/export_video.py` writes the first and `tools/animate_pose.py` the second.",
         "",

@@ -10,6 +10,8 @@ its trimmed spread is smaller than the original stack. Treat it as an alignment
 diagnostic.
 """
 
+from project_paths import artifact, saved_labels, label_for, SUMMARIES
+
 import argparse
 import csv
 import re
@@ -22,7 +24,7 @@ from shared import width_cm
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 
 
 def load_pose(name):
@@ -31,7 +33,7 @@ def load_pose(name):
     The m columns are measured from the first retained pose. Their translations use the
     initial reference axes; room_m holds the room-coordinate version.
     """
-    f = OUT / f"object_{name}_pose.csv"
+    f = artifact(name, "pose.csv")
     if not f.exists():
         return None
     t, R, p = [], [], []
@@ -47,8 +49,8 @@ def build(name):
     """Return the attempted combined cloud and pose arrays or None if required inputs do
     not match.
     """
-    npz = OUT / f"object_{name}_clouds.npz"
-    traj = OUT / f"object_{name}_trajectory.csv"
+    npz = artifact(name, "clouds.npz")
+    traj = artifact(name, "trajectory.csv")
     got = load_pose(name)
     if not npz.exists() or not traj.exists() or got is None:
         return None
@@ -90,11 +92,11 @@ def main():
     ap.add_argument("only", nargs="*")
     a = ap.parse_args()
 
-    runs = sorted(OUT.glob("object_*_clouds.npz"))
+    runs = sorted((artifact(label, "clouds.npz") for label in saved_labels()))
     done = 0
     print(f"{'object':<14} {'frames':>7} {'points':>10} {'stack':>8} {'model':>8}  shrink")
     for npz in runs:
-        name = re.sub(r"^object_|_clouds\.npz$", "", npz.name)
+        name = label_for(npz)
         if a.only and name not in a.only:
             continue
         built = build(name)
@@ -114,7 +116,7 @@ def main():
         # cloud. A smaller spread alone does not establish the correct shape.
         better = d_model < d_stack
         if better:
-            np.savez_compressed(OUT / f"object_{name}_model.npz",
+            np.savez_compressed(artifact(name, "model.npz"),
                                 model=pooled.astype(np.float32),
                                 pose_time_s=pt, pose_rotation=pR, pose_position=pp)
             done += 1

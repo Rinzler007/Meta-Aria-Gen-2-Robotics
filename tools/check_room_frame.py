@@ -12,6 +12,8 @@ coordinates. It is an internal consistency check on one stationary object. See
 docs/status.md for its limits.
 """
 
+from project_paths import artifact, SUMMARIES, DIAGNOSTICS
+
 import argparse
 import csv
 import glob
@@ -27,7 +29,7 @@ from shared import kabsch
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 
 
 def correlation(a, b):
@@ -61,7 +63,7 @@ def draw(label, dev, room, typical, box):
     axes[1].set_title(f"{name_of(1)}\ntypical frame {typical(room):.2f} cm out, "
                       f"{box(room):.1f} cm box", fontsize=11)
     fig.suptitle(f"{label} is never touched, so both of these should be one dot", fontsize=13)
-    dest = OUT / "room_frame_bowl.png"
+    dest = DIAGNOSTICS / "room_frame_bowl.png"
     # Save the figure before closing it.
     fig.tight_layout()
     fig.savefig(dest, dpi=110)
@@ -82,8 +84,8 @@ def main():
                     help="also draw the two paths side by side into outputs/")
     args = ap.parse_args()
 
-    traj = OUT / f"object_{args.label}_trajectory.csv"
-    clouds = OUT / f"object_{args.label}_clouds.npz"
+    traj = artifact(args.label, "trajectory.csv")
+    clouds = artifact(args.label, "clouds.npz")
     if not traj.exists() or not clouds.exists():
         sys.exit(f"missing outputs for {args.label}")
     vrs = sorted(glob.glob(str(REPO / "recordings" / f"{args.recording}_*.vrs")))

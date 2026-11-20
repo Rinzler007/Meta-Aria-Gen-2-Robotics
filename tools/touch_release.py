@@ -9,10 +9,12 @@ slightly.
 Example: python3 tools/touch_release.py pour_02 grip_01
 
 This needs raw recordings and saved object clouds/trajectories. It writes
-outputs/touch_release.csv. The pose builder uses these times as a reference when
+outputs/summaries/touch_release.csv. The pose builder uses these times as a reference when
 available. The estimates use heuristic thresholds and should be checked against the
 video.
 """
+
+from project_paths import artifact, SUMMARIES
 import argparse
 import csv
 import sys
@@ -29,7 +31,7 @@ from grip_from_object import (SMOOTH, hand_points_in_room, nearest_distances,
 from object_pose import wrist_poses
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 RUNS = REPO / "tools" / "object_runs.csv"
 
@@ -129,8 +131,8 @@ def find(label, recording):
     """Estimate one object's hold interval and return its times, trajectory frame indices
     and diagnostics.
     """
-    traj = OUT / f"object_{label}_trajectory.csv"
-    clouds_path = OUT / f"object_{label}_clouds.npz"
+    traj = artifact(label, "trajectory.csv")
+    clouds_path = artifact(label, "clouds.npz")
     if not traj.exists() or not clouds_path.exists():
         return None
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))

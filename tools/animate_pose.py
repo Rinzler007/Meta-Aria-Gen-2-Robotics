@@ -9,10 +9,11 @@ The usual display axes face across the wearer, away from them and up. --room kee
 recording's room axes. --smooth changes the displayed position line.
 
 Example: python3 tools/animate_pose.py pour_02 Use --still for selected moments in one
-picture. Rebuilding requires the raw recording. Videos go in videos/ and still figures
-go in outputs/. See docs/deliverables.md for the display-clock and stationary-object
+picture. Rebuilding requires the raw recording. Videos and still figures go beside the other outputs for that recording. See docs/deliverables.md for the display-clock and stationary-object
 rules.
 """
+
+from project_paths import artifact, SUMMARIES
 
 import argparse
 import csv
@@ -31,9 +32,8 @@ from projectaria_tools.core import data_provider
 from projectaria_tools.core.sensor_data import TimeDomain, TimeQueryOptions
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
-VIDEOS = REPO / "videos"
 RUNS = REPO / "tools" / "object_runs.csv"
 
 # Draw each wrist arrow 7 cm long so it is visible beside the path. This length is a display
@@ -61,8 +61,8 @@ def load(label, recording, start_s=None, room=False, window=0):
     and display flags. Unless room is requested, use fixed wearer-facing axes. Optional
     smoothing affects positions only.
     """
-    pose_f = OUT / f"object_{label}_pose.csv"
-    traj_f = OUT / f"object_{label}_trajectory.csv"
+    pose_f = artifact(label, "pose.csv")
+    traj_f = artifact(label, "trajectory.csv")
     if not pose_f.exists() or not traj_f.exists():
         return None
     vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
@@ -245,7 +245,7 @@ def animate(label, recording, dest, start_s=None, room=False, window=0):
                            f"pose starts at {t_touch:.2f} s\n{frame_note}")
         return ()
 
-    VIDEOS.mkdir(exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     writer = animation.FFMpegWriter(fps=FPS, bitrate=2600)
     anim = animation.FuncAnimation(fig, step, frames=len(times), blit=False)
     anim.save(str(dest), writer=writer, dpi=110)
@@ -332,11 +332,11 @@ def main():
             # Include a non-default moment count in the filename so the usual six-panel
             # figure stays separate.
             tail = "" if args.moments == 6 else f"_{args.moments}"
-            dest = OUT / f"object_{label}_pose_moments{tail}.png"
+            dest = artifact(label, f"pose_moments{tail}.png")
             got = still(label, r["recording"], dest, args.moments,
                         float(r["start_s"]), args.room, args.smooth)
         else:
-            dest = VIDEOS / f"{label}_pose.mp4"
+            dest = artifact(label, "pose.mp4")
             got = animate(label, r["recording"], dest,
                           float(r["start_s"]), args.room, args.smooth)
         if got is None:

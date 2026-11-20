@@ -5,8 +5,10 @@ Read accepted VIO positions and calculate straight start-to-end displacement and
 accumulated travel in room coordinates.
 
 Run: python3 tools/object_head_motion.py This requires raw recordings and writes
-outputs/object_head_motion.csv for the summary tool to read.
+outputs/summaries/object_head_motion.csv for the summary tool to read.
 """
+
+from project_paths import artifact, saved_labels, label_for, SUMMARIES
 
 import csv
 import re
@@ -22,7 +24,7 @@ from shared import our_labels
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-OUT = REPO / "outputs"
+OUT = SUMMARIES
 RECORDINGS = REPO / "recordings"
 
 
@@ -72,8 +74,8 @@ def head_motion(vrs, t_from, t_to):
 def main():
     mine = our_labels()
     rows = []
-    for traj in sorted(OUT.glob("object_*_trajectory.csv")):
-        name = re.sub(r"^object_|_trajectory\.csv$", "", traj.name)
+    for traj in sorted((artifact(label, "trajectory.csv") for label in saved_labels("trajectory.csv"))):
+        name = label_for(traj)
         if name not in mine:
             continue
         vrs = vrs_for(name)

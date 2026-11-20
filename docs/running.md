@@ -4,7 +4,7 @@
 
 Run the commands below from the repository root unless a step says otherwise.
 You can read the code, tables and videos before rerunning anything. Regeneration
-commands replace files in `outputs/` or `videos/`, so use a working copy when
+commands replace files under `outputs/`, so use a working copy when
 you want to preserve the current results.
 
 ## 1. Set up the recorded environment
@@ -24,10 +24,14 @@ the notebook can load `models/sam2_b.pt`. The notebook checks that both folders
 exist. Raw recordings, model weights and intermediate cache files are excluded
 from Git. See the [glasses runbook](glasses_runbook.md) for recording and download.
 
+All generated results now use the [shared output folders](deliverables.md#find-one-recordings-results).
+Original and fixed-grasp results are separated by approach, then grouped by task
+and recording. Trajectory CSVs are retained beside the pose files.
+
 ## 2. Inspect saved results first
 
-Open `videos/pour_02_pose.mp4`, `outputs/object_pour_02_cloud.png` and
-`outputs/object_pour_02_trajectory.csv`. The [output guide](deliverables.md)
+Open `outputs/original/pouring/pour_02/pose.mp4`, `outputs/original/pouring/pour_02/cloud.png` and
+`outputs/original/pouring/pour_02/trajectory.csv`. The [output guide](deliverables.md)
 explains the panels and columns.
 
 This command reads saved pose files and prints the numerical checks:
@@ -38,6 +42,10 @@ python3 tools/object_pose.py --check
 
 It passed on 3,697 rows in the reviewed checkout. Read [status](status.md) for
 what those checks establish and the implementation limitations they cannot detect.
+
+For the separate wrist-to-object comparison, follow
+[the fixed-grasp guide](fixed-grasp.md). It uses the raw recording and existing
+stereo positions without replacing the baseline outputs.
 
 ## 3. Rebuild one existing run
 
@@ -57,7 +65,7 @@ python3 tools/animate_pose.py pour_02
 The first command calculates masks, stereo points and the trajectory. The second
 writes sample frames with outlines for visual inspection. Touch/release then
 estimates the held interval. The pose tool combines object position with wrist
-orientation. The final command makes `videos/pour_02_pose.mp4`.
+orientation. The final command makes `outputs/original/pouring/pour_02/pose.mp4`.
 
 The local notebook copy is an extra working file. It is not automatically ignored
 by Git. Without `--notebook`, the runner edits and executes the main notebook in place.

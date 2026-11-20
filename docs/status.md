@@ -2,14 +2,41 @@
 
 [Start here](../README.md) | [How it works](how-it-works.md) | [Read the outputs](deliverables.md)
 
-This describes the implementation on `main`. The result checks below were
-recorded on 7 November 2026 and still describe the saved position and pose files.
+The baseline result checks below describe the saved position and pose files
+on `main`. They were recorded on 7 November 2026. This branch also adds the
+fixed wrist-to-object comparison described below.
 The documentation and inspection tools were reviewed again on 11 November 2026.
 
 The project produces estimated paths from stereo and wrist-based turning from
 the recorded hand tracker. It is an experimental pipeline. We can inspect its
 behaviour and check its matrix arithmetic. Physical object-pose accuracy remains
 unmeasured against an independent position and angle reference.
+
+## Output organization
+
+Results are grouped by approach, task and recording.
+
+The original pipeline and fixed-grasp comparison have separate folders under
+`outputs`. Each recording keeps its pose CSV, videos and other available results
+together. The original trajectory CSVs are retained because they also contain
+camera positions outside the pose interval. The
+[output guide](deliverables.md#find-one-recordings-results) shows the folder tree.
+
+The folder change preserves the recorded measurements and existing result values.
+The notebook and tools share their location rules through `tools/project_paths.py`.
+This organization does not resolve the rotation accuracy questions below.
+
+## Fixed wrist-to-object comparison
+
+The [comparison guide](fixed-grasp.md) describes this branch's right-hand can
+and pouring experiments. Both match the initial camera position to the wrist
+reference time and compare the camera path with a fixed wrist-to-object prediction.
+The source poses, both angle measures and matching timestamps are retained.
+
+The return-to-start rotation remains unresolved. The wrist-derived full turn
+ends around 35 degrees for the can and 17 degrees for the jug. The initial
+object axes are chosen references, not measured object-specific axes. These
+results are experimental and do not establish physical object-pose accuracy.
 
 ## What the saved counts mean
 

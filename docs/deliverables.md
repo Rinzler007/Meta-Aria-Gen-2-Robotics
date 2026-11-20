@@ -2,12 +2,76 @@
 
 [Start here](../README.md) | [How it works](how-it-works.md) | [Current limitations](status.md)
 
-Use `pour_02` as the example below. Replace it with another object label to read
-that run. Files normally go in `outputs/`; pose videos go in `videos/`.
+Use `pour_02` as the example below. Each approach has its own folder. Within
+it, the task and recording tell you where to look. Both approaches use the name
+`pose.csv` for their pose export.
+
+## Find one recording's results
+
+Everything for one run sits together, including its video.
+
+```text
+outputs/
+  original/
+    pouring/pour_02/
+      recording.mp4
+      trajectory.csv
+      pose.csv
+      clouds.npz
+      cloud.png
+      pose.png
+      pose_moments.png
+      pose.mp4
+    scooping/scoop_01/
+      ...
+      objects/bowl/
+        trajectory.csv
+        pose.csv
+        clouds.npz
+        ...
+    picking/pick_01/...
+    gripping/grip_01/...
+  fixed_grasp/
+    pouring/pour_02/
+      pose.csv
+      comparison.mp4
+      summary.json
+      render.json
+      audit.json
+    picking/pick_01/
+      ...
+  summaries/
+    object_summary.csv
+    repeatability.csv
+    touch_release.csv
+    ...
+  diagnostics/
+    room_frame_bowl.png
+    se3_formula.png
+    outline_shrinks.png
+```
+
+`original` contains the earlier pipeline's results for all thirteen object runs.
+`fixed_grasp` contains the wrist-carried-point comparison for the two recordings
+reviewed on this branch. The same task names are used in both: `pouring`,
+`scooping`, `picking` and `gripping`.
+
+The bowl belongs to the `scoop_01` recording, so its separate object results sit
+in `objects/bowl`. The shared colour recording stays in the parent recording folder.
+
+The pose CSV is the file to share when discussing position and orientation.
+The original `trajectory.csv` is also retained because it contains camera positions
+outside the shorter pose interval and supplies several plots and calculations.
+Keeping both preserves those measurements. The cloud archives and optional local
+PLY, model and wide-layout figures stay with the same recording too.
+
+Reports that compare recordings live in `summaries`. General diagnostic pictures
+live in `diagnostics`. The path rules are defined once in
+[project_paths.py](../tools/project_paths.py), which the notebook and tools use.
 
 ## Start with the picture you recognise
 
-Open `videos/pour_02_pose.mp4`. The recording plays on the left. On the right,
+Open `outputs/original/pouring/pour_02/pose.mp4`. The recording plays on the left. On the right,
 the black dot is one estimated object position and the growing line joins earlier
 positions. The grey line gives the whole displayed route. Red, green and blue are
 the wrist's directions, drawn at the object position.
@@ -19,15 +83,17 @@ turn inside them. The same saved position data also supplies the static trajecto
 
 ## The main files
 
+These filenames belong to `outputs/original/pouring/pour_02/`.
+
 | File | What you can inspect |
 | --- | --- |
-| `object_pour_02_trajectory.csv` | One position for each processed frame with a usable stereo result. |
-| `object_pour_02_clouds.npz` | The retained 3D surface points, separated by successful frame. |
-| `object_pour_02_pose.csv` | Position and wrist-based orientation, with a turning angle. |
-| `object_pour_02_cloud.png` | A surface snapshot, combined-cloud attempt and two path plots. |
-| `object_pour_02_pose.png` | Turning and movement plots with pose matrices. |
-| `object_pour_02_pose_moments.png` | Selected video moments beside the corresponding pose drawings. |
-| `videos/pour_02_pose.mp4` | Recording and estimated pose shown together over time. |
+| `trajectory.csv` | One position for each processed frame with a usable stereo result. |
+| `clouds.npz` | The retained 3D surface points, separated by successful frame. |
+| `pose.csv` | Position and wrist-based orientation, with a turning angle. |
+| `cloud.png` | A surface snapshot, combined-cloud attempt and two path plots. |
+| `pose.png` | Turning and movement plots with pose matrices. |
+| `pose_moments.png` | Selected video moments beside the corresponding pose drawings. |
+| `pose.mp4` | Recording and estimated pose shown together over time. |
 
 ## The trajectory table
 
@@ -49,7 +115,7 @@ surface parts are recovered can change during the action.
 ```python
 import csv
 
-with open("outputs/object_pour_02_trajectory.csv") as f:
+with open("outputs/original/pouring/pour_02/trajectory.csv") as f:
     rows = list(csv.DictReader(f))
 
 first = rows[0]
@@ -111,7 +177,7 @@ to the ordered trajectory CSV rows or `trajectory_world` rows.
 ```python
 import numpy as np
 
-with np.load("outputs/object_pour_02_clouds.npz") as z:
+with np.load("outputs/original/pouring/pour_02/clouds.npz") as z:
     keys = sorted(k for k in z.files if k.startswith("frame_"))
     first_surface = z[keys[0]]  # One XYZ row per retained surface point.
     path = z["trajectory_world"][:, 1:4]

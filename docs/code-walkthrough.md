@@ -156,7 +156,7 @@ Detailed source: [check_recordings.py](#file-check_recordings) and
 We choose the stretch of the recording that contains the action we want to analyse.
 
 1. Run tools/grasp_intervals.py. It opens the selected raw recordings and reads the hand landmarks.
-2. spread_series calculates and smooths a hand-shape score. two_levels finds a threshold separating the score levels. intervals identifies sustained proposed holds. The main function selects the longest interval and writes outputs/grasp_intervals.csv with a plot.
+2. spread_series calculates and smooths a hand-shape score. two_levels finds a threshold separating the score levels. intervals identifies sustained proposed holds. The main function selects the longest interval and writes outputs/summaries/grasp_intervals.csv with a plot.
 3. Run tools/auto_window.py separately. It reads that interval CSV. recording_seconds reads recording lengths from docs/recordings.md. proposals turns each interval into a suggested start and end time.
 4. In --action mode, the proposal includes time before and after the hold. Review the proposal. Adding --write updates existing rows in tools/object_runs.csv.
 
@@ -165,7 +165,7 @@ chosen in the next feature. Its prompt time must remain inside the processing wi
 
     Raw hand landmarks
       -> grasp_intervals.py
-      -> outputs/grasp_intervals.csv
+      -> outputs/summaries/grasp_intervals.csv
       -> auto_window.py
       -> tools/object_runs.csv when --write is used
 
@@ -209,8 +209,8 @@ trajectory saved here.
     tools/object_runs.csv
       -> run_all_objects.py
       -> object_pipeline.ipynb
-      -> outputs/object_<label>_trajectory.csv
-      -> outputs/object_<label>_clouds.npz
+      -> outputs/original/<task>/<recording>/trajectory.csv
+      -> outputs/original/<task>/<recording>/clouds.npz
 
 The notebook's internal sequence is prompt, two-direction mask propagation, mask inspection, stereo
 calibration, depth, object-point selection, averaging, room conversion and export. Those operations
@@ -225,19 +225,19 @@ We estimate when the object is held and save its position together with wrist-ba
 
 1. Run tools/touch_release.py after the trajectory and cloud archive exist. It reads those outputs plus the raw recording.
 2. It imports helper functions from tools/grip_from_object.py to convert hand data into room coordinates and measure surface proximity. It imports wrist_poses from tools/object_pose.py to read wrist transforms. These are function calls inside the touch/release process. Importing object_pose.py does not run its pose-building command entry point.
-3. Its find function calculates object-in-wrist offsets, local spread, closeness and movement conditions. It bridges qualifying gaps, selects an interval and writes outputs/touch_release.csv.
+3. Its find function calculates object-in-wrist offsets, local spread, closeness and movement conditions. It bridges qualifying gaps, selects an interval and writes outputs/summaries/touch_release.csv.
 4. Run tools/object_pose.py separately. It reads the registry, touch/release table, raw wrist/VIO measurements and saved trajectory. wrist_poses provides room-coordinate wrist transforms. The main function combines them with nearby object positions and creates the room and relative matrices.
-5. The pose tool calls turn_degrees from tools/shared.py to calculate the angle from the relative rotation. It writes outputs/object_<label>_pose.csv.
+5. The pose tool calls turn_degrees from tools/shared.py to calculate the angle from the relative rotation. It writes outputs/original/<task>/<recording>/pose.csv.
 
 The result is a pose table with times, relative turning, relative matrices and room matrices. The
 graph renderers read this table next.
 
     Trajectory + clouds + raw hand/VIO data
       -> touch_release.py using imported helpers
-      -> outputs/touch_release.csv
+      -> outputs/summaries/touch_release.csv
     Trajectory + touch/release times + raw wrist/VIO data
       -> object_pose.py using shared.py
-      -> outputs/object_<label>_pose.csv
+      -> outputs/original/<task>/<recording>/pose.csv
 
 grip_from_object.py also has its own optional contact-report command. Running that command is not a
 prerequisite for importing its helpers. The pose builder's wrist-position fallback and
@@ -298,7 +298,7 @@ Detailed source: [object_model.py](#file-object_model),
 
 We summarise estimated movement and inspect how consistently the pipeline behaves.
 
-1. Run tools/object_head_motion.py to summarise glasses movement within each registry window. It reads raw accepted VIO positions and writes outputs/object_head_motion.csv.
+1. Run tools/object_head_motion.py to summarise glasses movement within each registry window. It reads raw accepted VIO positions and writes outputs/summaries/object_head_motion.csv.
 2. Run tools/object_summary.py to summarise the saved trajectories. It calculates position counts, surface-point counts, net displacement, path length and coordinate-box extent. It includes the saved head-motion report when available.
 3. Run tools/repeatability.py to compare the takes. It reads trajectory and pose files directly, with hand-shape intervals for optional phase selection. It does not read object_summary.csv. Its helper calculations include shared.py.
 4. Run tools/check_room_frame.py separately for the bowl diagnostic. It reads the bowl trajectory, clouds and raw glasses poses to compare scatter before and after room conversion.
@@ -321,7 +321,7 @@ Detailed source: [object_head_motion.py](#file-object_head_motion),
 
 We save videos and surface-point files in formats that ordinary viewers can open.
 
-1. Run tools/export_video.py for ordinary colour footage. It reads the raw colour stream, adds elapsed timestamps, optionally resizes pictures and sends them to ffmpeg. It writes videos/<recording>.mp4.
+1. Run tools/export_video.py for ordinary colour footage. It reads the raw colour stream, adds elapsed timestamps, optionally resizes pictures and sends them to ffmpeg. It writes outputs/original/<task>/<recording>/recording.mp4.
 2. Run tools/export_ply.py for a 3D viewer. It reads the saved cloud NPZ and stacks its frame groups. write_ply writes the XYZ header and coordinate rows to a PLY file.
 
 These exports run independently. The pose-video renderer reads the raw recording directly, so it
@@ -413,7 +413,9 @@ bottom. The code-cell numbers below count only code cells. Execution counters di
 can differ.
 
 The code blocks below reproduce the current cells so their calculation and explanation can be read
-together. The example settings shown in the source select `scoop_01_bowl`. The registry provides the
+together. The notebook's saved text output still shows names from before the folder
+change. Its source uses the current folders. Rerunning refreshes that saved text.
+The example settings shown in the source select `scoop_01_bowl`. The registry provides the
 `pour_02` settings described earlier. Code comments explain the adjacent operations. The paragraphs
 before each cell explain how its values move to the next step.
 
@@ -454,7 +456,7 @@ print("repo:", REPO)
 
 We select the recording, time window and pixel that identifies the object.
 
-RECORDING chooses the raw filename prefix. LABEL chooses the output names. START_S and DURATION_S
+RECORDING chooses the raw filename prefix. LABEL chooses the tracked object and its output folder. START_S and DURATION_S
 select the processing window. PROMPT_S identifies the colour frame containing the prompt. PROMPT
 gives its pixel column and row.
 
@@ -463,7 +465,7 @@ thresholds. N_FRAMES converts window duration into a count at 30 requested sampl
 PROMPT_I converts the prompt's time offset into an index inside that window.
 
 TAG identifies cached intermediates using the label and the start, duration and prompt times
-truncated to tenths of a second. STEM supplies the beginning of output filenames. TAG omits the
+truncated to tenths of a second. run_dir selects the task, recording and optional additional-object folder. TAG omits the
 prompt pixel and several processing settings, so changing those settings can reuse old cache data.
 This is a current limitation to understand before rerunning.
 
@@ -499,10 +501,13 @@ PROMPT_I = int(round((PROMPT_S - START_S) * 30))
 # second. The tag omits the prompt pixel, model and depth settings, so those changes need
 # deliberate cache rebuilding. Output names use one current result per label.
 TAG = f"{LABEL}_{int(START_S * 10)}_{int(DURATION_S * 10)}_{int(PROMPT_S * 10)}"
-STEM = f"object_{LABEL}"
+import sys
+sys.path.insert(0, str(REPO / "tools"))
+from project_paths import run_dir
+OUTPUTS = run_dir(LABEL, create=True)
 print(f"{RECORDING}, {START_S} to {START_S + DURATION_S} s, {N_FRAMES} frames")
 print(f"prompt at {PROMPT_S} s, which is frame {PROMPT_I} of the window")
-print(f"cache tag {TAG}, outputs named {STEM}_*")
+print(f"cache tag {TAG}, outputs in {OUTPUTS}")
 ```
 
 
@@ -1095,7 +1100,7 @@ print(f"room frame span:   {span(world[:, 1:4])} cm")
 print()
 
 import csv
-with open(OUTPUTS / f"{STEM}_trajectory.csv", "w", newline="") as fh:
+with open(OUTPUTS / "trajectory.csv", "w", newline="") as fh:
     w = csv.writer(fh)
     w.writerow(["frame", "time_s", "n_points", "device_x", "device_y", "device_z",
                 "world_x", "world_y", "world_z"])
@@ -1110,20 +1115,20 @@ with open(OUTPUTS / f"{STEM}_trajectory.csv", "w", newline="") as fh:
 
 # Keep one cloud array per successful frame. Cloud keys count successes consecutively;
 # trajectory_world retains the requested frame numbers.
-np.savez_compressed(OUTPUTS / f"{STEM}_clouds.npz",
+np.savez_compressed(OUTPUTS / "clouds.npz",
                     trajectory_device=traj, trajectory_world=world,
                     **{f"frame_{i:03d}": c for i, c in enumerate(world_clouds)})
 
 allp = np.vstack(world_clouds)
 # Also export the stacked room-coordinate surface points as a PLY for a 3D viewer.
-with open(OUTPUTS / f"{STEM}_cloud_world.ply", "w") as fh:
+with open(OUTPUTS / "cloud_world.ply", "w") as fh:
     fh.write(f"ply\nformat ascii 1.0\nelement vertex {len(allp)}\n")
     fh.write("property float x\nproperty float y\nproperty float z\nend_header\n")
     for p_ in allp:
         fh.write(f"{p_[0]:.5f} {p_[1]:.5f} {p_[2]:.5f}\n")
 
 print(f"accumulated cloud: {len(allp):,} points")
-for f in (f"{STEM}_trajectory.csv", f"{STEM}_clouds.npz", f"{STEM}_cloud_world.ply"):
+for f in ("trajectory.csv", "clouds.npz", "cloud_world.ply"):
     print(f"  wrote {f}")
 ```
 
@@ -1172,9 +1177,9 @@ ax.set_title("from above", fontsize=11); ax.grid(alpha=0.25)
 cb = fig.colorbar(sc, ax=fig.axes, fraction=0.015, pad=0.02)
 cb.set_label("frame number")
 # Save the figure before displaying it.
-fig.savefig(OUTPUTS / f"{STEM}_cloud.png", dpi=150, bbox_inches="tight", facecolor="white")
+fig.savefig(OUTPUTS / "cloud.png", dpi=150, bbox_inches="tight", facecolor="white")
 plt.show()
-print(f"wrote {STEM}_cloud.png")
+print(f"wrote {OUTPUTS / 'cloud.png'}")
 ```
 
 
@@ -1207,23 +1212,23 @@ manifest inventories local raw files and builds Markdown. Its acting-hand choice
 heuristic. Some timing summaries assume 30 hand samples per second.
 
 
-- [`rate_of()`](../tools/check_recordings.py#L44) covers source lines 44 to 55. Estimate a stream's sample rate and duration from its first and last timestamps.
+- [`rate_of()`](../tools/check_recordings.py#L46) covers source lines 46 to 57. Estimate a stream's sample rate and duration from its first and last timestamps.
 
-- [`hand_report()`](../tools/check_recordings.py#L58) covers source lines 58 to 102. Summarise detections, internal gaps and accumulated wrist travel for each hand. These measurements help choose an acting hand and flag recordings for inspection.
+- [`hand_report()`](../tools/check_recordings.py#L60) covers source lines 60 to 104. Summarise detections, internal gaps and accumulated wrist travel for each hand. These measurements help choose an acting hand and flag recordings for inspection.
 
-- [`vio_report()`](../tools/check_recordings.py#L105) covers source lines 105 to 134. Count accepted glasses poses and locate rejected samples within the recording.
+- [`vio_report()`](../tools/check_recordings.py#L107) covers source lines 107 to 136. Count accepted glasses poses and locate rejected samples within the recording.
 
-- [`contact_sheet()`](../tools/check_recordings.py#L137) covers source lines 137 to 160. Save twelve video frames so a person can check whether the task stays in view.
+- [`contact_sheet()`](../tools/check_recordings.py#L139) covers source lines 139 to 162. Save twelve video frames so a person can check whether the task stays in view.
 
-- [`measure()`](../tools/check_recordings.py#L163) covers source lines 163 to 186. Collect stream, hand and VIO measurements for one raw recording.
+- [`measure()`](../tools/check_recordings.py#L165) covers source lines 165 to 188. Collect stream, hand and VIO measurements for one raw recording.
 
-- [`verdict()`](../tools/check_recordings.py#L189) covers source lines 189 to 222. Apply the recording checks and return explanations for any flagged conditions.
+- [`verdict()`](../tools/check_recordings.py#L191) covers source lines 191 to 224. Apply the recording checks and return explanations for any flagged conditions.
 
-- [`check()`](../tools/check_recordings.py#L225) covers source lines 225 to 273. Print each recording's report and return whether all files pass the checks.
+- [`check()`](../tools/check_recordings.py#L227) covers source lines 227 to 275. Print each recording's report and return whether all files pass the checks.
 
-- [`manifest()`](../tools/check_recordings.py#L285) covers source lines 285 to 415. Replace docs/recordings.md with an inventory of the local raw recordings.
+- [`manifest()`](../tools/check_recordings.py#L287) covers source lines 287 to 419. Replace docs/recordings.md with an inventory of the local raw recordings.
 
-- [`main()`](../tools/check_recordings.py#L418) covers source lines 418 to 439. Choose between rebuilding the inventory and checking named raw files. Print help when neither is requested.
+- [`main()`](../tools/check_recordings.py#L422) covers source lines 422 to 443. Choose between rebuilding the inventory and checking named raw files. Print help when neither is requested.
 
 <a id="file-grasp_intervals"></a>
 
@@ -1235,7 +1240,7 @@ Open [grasp_intervals.py](../tools/grasp_intervals.py).
 
 Input: Raw hand landmarks and the run-table labels.
 
-Output: outputs/grasp_intervals.csv and outputs/grasp_intervals.png.
+Output: outputs/summaries/grasp_intervals.csv and outputs/summaries/grasp_intervals.png.
 
 spread_series centres the 21 landmarks and uses the smallest covariance eigenvalue divided by their
 sum as a shape score. two_levels chooses a histogram threshold. intervals uses separate entry/exit
@@ -1244,13 +1249,13 @@ chosen comparison-window dictionary is empty in this checkout, so its optional c
 are not populated.
 
 
-- [`spread_series()`](../tools/grasp_intervals.py#L40) covers source lines 40 to 80. Return the selected hand's times, raw hand-shape scores and smoothed scores.
+- [`spread_series()`](../tools/grasp_intervals.py#L42) covers source lines 42 to 82. Return the selected hand's times, raw hand-shape scores and smoothed scores.
 
-- [`two_levels()`](../tools/grasp_intervals.py#L83) covers source lines 83 to 100. Find a histogram threshold separating two score levels and return their means.
+- [`two_levels()`](../tools/grasp_intervals.py#L85) covers source lines 85 to 102. Find a histogram threshold separating two score levels and return their means.
 
-- [`intervals()`](../tools/grasp_intervals.py#L103) covers source lines 103 to 122. Find sustained intervals using separate thresholds to enter and leave a proposed hold.
+- [`intervals()`](../tools/grasp_intervals.py#L105) covers source lines 105 to 124. Find sustained intervals using separate thresholds to enter and leave a proposed hold.
 
-- [`main()`](../tools/grasp_intervals.py#L125) covers source lines 125 to 211. Read selected labels, extract shape scores, choose intervals and write the interval CSV and score figure.
+- [`main()`](../tools/grasp_intervals.py#L127) covers source lines 127 to 213. Read selected labels, extract shape scores, choose intervals and write the interval CSV and score figure.
 
 <a id="file-auto_window"></a>
 
@@ -1270,11 +1275,11 @@ existing registry rows. Its comparison uses a four-second interval even when dur
 Check that the independently timed prompt remains inside a changed window.
 
 
-- [`recording_seconds()`](../tools/auto_window.py#L33) covers source lines 33 to 41. Read recording durations from the Markdown inventory to bound the proposed windows.
+- [`recording_seconds()`](../tools/auto_window.py#L35) covers source lines 35 to 43. Read recording durations from the Markdown inventory to bound the proposed windows.
 
-- [`proposals()`](../tools/auto_window.py#L44) covers source lines 44 to 77. Return proposed start and end times for each separable hand-shape hold. Use action to add a margin, phase to choose a percentage or the default to trim both ends. All times are seconds from the first colour frame.
+- [`proposals()`](../tools/auto_window.py#L46) covers source lines 46 to 79. Return proposed start and end times for each separable hand-shape hold. Use action to add a margin, phase to choose a percentage or the default to trim both ends. All times are seconds from the first colour frame.
 
-- [`main()`](../tools/auto_window.py#L80) covers source lines 80 to 149. Calculate window proposals, print overlap summaries and update registry rows only when --write is present.
+- [`main()`](../tools/auto_window.py#L82) covers source lines 82 to 151. Calculate window proposals, print overlap summaries and update registry rows only when --write is present.
 
 <a id="file-find_prompt"></a>
 
@@ -1362,7 +1367,7 @@ Open [grip_from_object.py](../tools/grip_from_object.py).
 
 Input: Raw hand/VIO measurements and saved object clouds/trajectories.
 
-Output: outputs/grip_from_object.csv or a printed wander sweep.
+Output: outputs/summaries/grip_from_object.csv or a printed wander sweep.
 
 room_from_device and hand_points_in_room put tracked hands in room coordinates. nearest_distances
 queries a KD-tree of the object surface with hand landmarks. smooth_median reduces isolated distance
@@ -1371,29 +1376,29 @@ diagnostic. run_one gathers one report. This contact calculation can also respon
 object being touched.
 
 
-- [`room_from_device()`](../tools/grip_from_object.py#L58) covers source lines 58 to 75. Read accepted VIO times and device-to-room transforms once for later nearest-time matching.
+- [`room_from_device()`](../tools/grip_from_object.py#L60) covers source lines 60 to 77. Read accepted VIO times and device-to-room transforms once for later nearest-time matching.
 
-- [`hand_points_in_room()`](../tools/grip_from_object.py#L78) covers source lines 78 to 111. Convert detected hand landmarks and wrist poses into room coordinates. Return entries at hand-sample times, using a nearby accepted glasses pose. This gives the hand and object points a common coordinate frame for distance calculations.
+- [`hand_points_in_room()`](../tools/grip_from_object.py#L80) covers source lines 80 to 113. Convert detected hand landmarks and wrist poses into room coordinates. Return entries at hand-sample times, using a nearby accepted glasses pose. This gives the hand and object points a common coordinate frame for distance calculations.
 
-- [`wrist_frame_offsets()`](../tools/grip_from_object.py#L114) covers source lines 114 to 132. Express each object centre in the selected wrist's coordinates. A steady grip is compatible with a stable offset. Other cases, such as a still hand beside a still object, can also give a stable offset.
+- [`wrist_frame_offsets()`](../tools/grip_from_object.py#L116) covers source lines 116 to 134. Express each object centre in the selected wrist's coordinates. A steady grip is compatible with a stable offset. Other cases, such as a still hand beside a still object, can also give a stable offset.
 
-- [`wander_cm()`](../tools/grip_from_object.py#L135) covers source lines 135 to 150. Measure median distance from the median object-in-wrist offset in a local time window. Report centimetres. This local statistic uses a different interval from object_pose.py's whole-held-interval wander.
+- [`wander_cm()`](../tools/grip_from_object.py#L137) covers source lines 137 to 152. Measure median distance from the median object-in-wrist offset in a local time window. Report centimetres. This local statistic uses a different interval from object_pose.py's whole-held-interval wander.
 
-- [`nearest_distances()`](../tools/grip_from_object.py#L153) covers source lines 153 to 177. Find the nearer hand's shortest distance to the recovered object surface at each frame. Return distances in centimetres and the associated hand labels, using nearby hand times.
+- [`nearest_distances()`](../tools/grip_from_object.py#L155) covers source lines 155 to 179. Find the nearer hand's shortest distance to the recovered object surface at each frame. Return distances in centimetres and the associated hand labels, using nearby hand times.
 
-- [`smooth_median()`](../tools/grip_from_object.py#L180) covers source lines 180 to 189. Apply a running median while leaving missing input samples missing.
+- [`smooth_median()`](../tools/grip_from_object.py#L182) covers source lines 182 to 191. Apply a running median while leaving missing input samples missing.
 
-- [`travel_span()`](../tools/grip_from_object.py#L192) covers source lines 192 to 205. Measure the diagonal of the position box between its 5th and 95th percentiles. Return centimetres and exclude missing samples. This is a trimmed spatial extent; it differs from the distance accumulated along the path.
+- [`travel_span()`](../tools/grip_from_object.py#L194) covers source lines 194 to 207. Measure the diagonal of the position box between its 5th and 95th percentiles. Return centimetres and exclude missing samples. This is a trimmed spatial extent; it differs from the distance accumulated along the path.
 
-- [`stretches()`](../tools/grip_from_object.py#L208) covers source lines 208 to 228. Convert the smoothed distance signal into contact intervals. Touching a stationary object can satisfy this rule. Intervals use separate entry and exit thresholds and a minimum duration.
+- [`stretches()`](../tools/grip_from_object.py#L210) covers source lines 210 to 230. Convert the smoothed distance signal into contact intervals. Touching a stationary object can satisfy this rule. Intervals use separate entry and exit thresholds and a minimum duration.
 
-- [`drift_frame()`](../tools/grip_from_object.py#L231) covers source lines 231 to 251. Return the first mask-area warning from the matching cache, if available. The check is optional because an object moving away can shrink its mask while tracking remains correct. Inspect the frames before interpreting a warning as tracker failure.
+- [`drift_frame()`](../tools/grip_from_object.py#L233) covers source lines 233 to 253. Return the first mask-area warning from the matching cache, if available. The check is optional because an object moving away can shrink its mask while tracking remains correct. Inspect the frames before interpreting a warning as tracker failure.
 
-- [`run_one()`](../tools/grip_from_object.py#L254) covers source lines 254 to 314. Read one object result, optionally limit it at a drift warning, calculate surface contact and wrist-offset diagnostics and return its summary dictionary.
+- [`run_one()`](../tools/grip_from_object.py#L256) covers source lines 256 to 316. Read one object result, optionally limit it at a drift warning, calculate surface contact and wrist-offset diagnostics and return its summary dictionary.
 
-- [`sweep()`](../tools/grip_from_object.py#L317) covers source lines 317 to 344. Print wrist-offset wander for several time-window lengths to inspect its sensitivity.
+- [`sweep()`](../tools/grip_from_object.py#L319) covers source lines 319 to 346. Print wrist-offset wander for several time-window lengths to inspect its sensitivity.
 
-- [`main()`](../tools/grip_from_object.py#L347) covers source lines 347 to 398. Select project rows, run the optional sweep or contact reports and write the contact summary.
+- [`main()`](../tools/grip_from_object.py#L349) covers source lines 349 to 400. Select project rows, run the optional sweep or contact reports and write the contact summary.
 
 <a id="file-touch_release"></a>
 
@@ -1405,7 +1410,7 @@ Open [touch_release.py](../tools/touch_release.py).
 
 Input: Raw wrist/hand/VIO samples and saved object positions/clouds.
 
-Output: outputs/touch_release.csv.
+Output: outputs/summaries/touch_release.csv.
 
 rolling_spread measures a local coordinate-box diagonal. find combines wrist-relative spread,
 surface proximity and room motion, then bridges qualifying gaps. Wrapping near hand landmarks can
@@ -1413,15 +1418,15 @@ trim the interval ends. The candidate with greatest object-position extent is se
 classifications leave the touch fields empty. main writes reports for selected runs.
 
 
-- [`rolling_spread()`](../tools/touch_release.py#L68) covers source lines 68 to 84. Measure a local XYZ bounding-box diagonal around each row, in centimetres. Use valid samples only and leave NaN where too few are available. Callers apply it to room centres and object-in-wrist offsets.
+- [`rolling_spread()`](../tools/touch_release.py#L70) covers source lines 70 to 86. Measure a local XYZ bounding-box diagonal around each row, in centimetres. Use valid samples only and leave NaN where too few are available. Callers apply it to room centres and object-in-wrist offsets.
 
-- [`bridge()`](../tools/touch_release.py#L87) covers source lines 87 to 125. Fill qualifying internal gaps in the held-sample flags. Bridge short gaps directly. For longer mostly missing gaps, also require similar observed offsets on either side. This assumes continuity and needs visual validation.
+- [`bridge()`](../tools/touch_release.py#L89) covers source lines 89 to 127. Fill qualifying internal gaps in the held-sample flags. Bridge short gaps directly. For longer mostly missing gaps, also require similar observed offsets on either side. This assumes continuity and needs visual validation.
 
-- [`find()`](../tools/touch_release.py#L128) covers source lines 128 to 258. Estimate one object's hold interval and return its times, trajectory frame indices and diagnostics.
+- [`find()`](../tools/touch_release.py#L130) covers source lines 130 to 260. Estimate one object's hold interval and return its times, trajectory frame indices and diagnostics.
 
-- [`carried()`](../tools/touch_release.py#L243) covers source lines 243 to 249. Measure the valid centres' box diagonal inside a candidate hold so the largest-motion candidate can be selected.
+- [`carried()`](../tools/touch_release.py#L245) covers source lines 245 to 251. Measure the valid centres' box diagonal inside a candidate hold so the largest-motion candidate can be selected.
 
-- [`main()`](../tools/touch_release.py#L261) covers source lines 261 to 296. Call find for selected registry rows and write the resulting interval report.
+- [`main()`](../tools/touch_release.py#L263) covers source lines 263 to 298. Call find for selected registry rows and write the resulting interval report.
 
 ##### Touch and release
 
@@ -1455,7 +1460,7 @@ Open [object_pose.py](../tools/object_pose.py).
 
 Input: The run table, raw wrist/VIO measurements, trajectory CSVs and optional touch/release times.
 
-Output: outputs/object_<label>_pose.csv or a printed numerical check report.
+Output: outputs/original/<task>/<recording>/pose.csv or a printed numerical check report.
 
 wrist_poses composes device-to-room and device-relative wrist transforms. main matches object
 positions to wrist times, applies stationary/fallback rules, selects an interval and writes room and
@@ -1463,19 +1468,19 @@ relative matrices. check validates nine algebraic properties of existing files. 
 establish physical object-pose accuracy.
 
 
-- [`turn_axis()`](../tools/object_pose.py#L41) covers source lines 41 to 47. Return a unit rotation-axis vector or NaNs when this formula cannot determine it.
+- [`turn_axis()`](../tools/object_pose.py#L43) covers source lines 43 to 49. Return a unit rotation-axis vector or NaNs when this formula cannot determine it.
 
-- [`wrist_poses()`](../tools/object_pose.py#L50) covers source lines 50 to 86. Read wrist poses in room coordinates inside the window. The default hand is right.
+- [`wrist_poses()`](../tools/object_pose.py#L52) covers source lines 52 to 88. Read wrist poses in room coordinates inside the window. The default hand is right.
 
-- [`check()`](../tools/object_pose.py#L90) covers source lines 90 to 252. Check saved matrices, angles and reference-frame relations against numerical tolerances. These checks establish arithmetic consistency. They do not test physical object position, object orientation or grip accuracy.
+- [`check()`](../tools/object_pose.py#L92) covers source lines 92 to 254. Check saved matrices, angles and reference-frame relations against numerical tolerances. These checks establish arithmetic consistency. They do not test physical object position, object orientation or grip accuracy.
 
-- [`four()`](../tools/object_pose.py#L133) covers source lines 133 to 137. Rebuild a 4 by 4 matrix from one row of either the relative or room CSV columns for the consistency checks.
+- [`four()`](../tools/object_pose.py#L135) covers source lines 135 to 139. Rebuild a 4 by 4 matrix from one row of either the relative or room CSV columns for the consistency checks.
 
-- [`rel()`](../tools/object_pose.py#L199) covers source lines 199 to 202. Calculate the transform between two saved relative poses while checking composition.
+- [`rel()`](../tools/object_pose.py#L201) covers source lines 201 to 204. Calculate the transform between two saved relative poses while checking composition.
 
-- [`touch_release()`](../tools/object_pose.py#L255) covers source lines 255 to 268. Read estimated touch and release times keyed by object label. Rows without both times are omitted. The caller then keeps the full processing window for that label.
+- [`touch_release()`](../tools/object_pose.py#L257) covers source lines 257 to 270. Read estimated touch and release times keyed by object label. Rows without both times are omitted. The caller then keeps the full processing window for that label.
 
-- [`main()`](../tools/object_pose.py#L271) covers source lines 271 to 411. Check existing poses with --check or build new pose files from raw wrists and saved object positions.
+- [`main()`](../tools/object_pose.py#L273) covers source lines 273 to 413. Check existing poses with --check or build new pose files from raw wrists and saved object positions.
 
 ##### Position and wrist orientation in one pose
 
@@ -1575,13 +1580,13 @@ bare None in one branch, while callers commonly unpack two values; avoid assumin
 rendering always works.
 
 
-- [`view_rotation()`](../tools/view_frame.py#L36) covers source lines 36 to 78. Return a room-to-display rotation and the time gap to the selected glasses pose. Use the nearest accepted VIO pose within reach seconds of t_s. Combine it with camera mounting calibration, project camera forward onto the floor and build right/forward/up directions. Return an unavailable result when the data cannot define those axes.
+- [`view_rotation()`](../tools/view_frame.py#L38) covers source lines 38 to 80. Return a room-to-display rotation and the time gap to the selected glasses pose. Use the nearest accepted VIO pose within reach seconds of t_s. Combine it with camera mounting calibration, project camera forward onto the floor and build right/forward/up directions. Return an unavailable result when the data cannot define those axes.
 
-- [`smooth()`](../tools/view_frame.py#L81) covers source lines 81 to 94. Smooth each position coordinate with a local quadratic Savitzky-Golay filter. Use an odd window fitting the sample count. This can make a display easier to follow but can also change curves and movement measures.
+- [`smooth()`](../tools/view_frame.py#L83) covers source lines 83 to 96. Smooth each position coordinate with a local quadratic Savitzky-Golay filter. Use an odd window fitting the sample count. This can make a display easier to follow but can also change curves and movement measures.
 
-- [`run_one()`](../tools/view_frame.py#L97) covers source lines 97 to 116. Calculate one trajectory's ranges along the display axes and return them for printing.
+- [`run_one()`](../tools/view_frame.py#L99) covers source lines 99 to 118. Calculate one trajectory's ranges along the display axes and return them for printing.
 
-- [`main()`](../tools/view_frame.py#L119) covers source lines 119 to 154. Calculate and print coordinate ranges with optional display smoothing.
+- [`main()`](../tools/view_frame.py#L121) covers source lines 121 to 156. Calculate and print coordinate ranges with optional display smoothing.
 
 <a id="file-render_pose"></a>
 
@@ -1593,7 +1598,7 @@ Open [render_pose.py](../tools/render_pose.py).
 
 Input: Saved pose CSVs, the run table and raw recordings when display axes are requested.
 
-Output: outputs/object_<label>_pose.png and optionally outputs/se3_formula.png.
+Output: outputs/original/<task>/<recording>/pose.png and optionally outputs/diagnostics/se3_formula.png.
 
 load rebuilds matrix arrays from CSV columns. wearer_frame converts the initial-reference basis into
 display axes. render draws angle, rotation-axis components, displacement and selected matrices.
@@ -1601,19 +1606,19 @@ matrix_text formats a matrix. formula draws the pose layout and every column gro
 CSV schema. main selects labels and layout.
 
 
-- [`window_of()`](../tools/render_pose.py#L37) covers source lines 37 to 44. Find the recording and processing-window start for an object label.
+- [`window_of()`](../tools/render_pose.py#L39) covers source lines 39 to 46. Find the recording and processing-window start for an object label.
 
-- [`wearer_frame()`](../tools/render_pose.py#L47) covers source lines 47 to 62. Build a rotation from the pose's initial-reference axes to the display axes. A0 expresses the initial wrist directions in the room. The view rotation then expresses room directions across the wearer, away from them and up. Return None if that display frame is unavailable.
+- [`wearer_frame()`](../tools/render_pose.py#L49) covers source lines 49 to 64. Build a rotation from the pose's initial-reference axes to the display axes. A0 expresses the initial wrist directions in the room. The view rotation then expresses room directions across the wearer, away from them and up. Return None if that display frame is unavailable.
 
-- [`formula()`](../tools/render_pose.py#L65) covers source lines 65 to 134. Draw the pose matrix and all 32 columns grouped by their role in the saved CSV. Show the relative and room matrix groups separately. The first retained pose supplies the relative reference, which can fall back to the window start.
+- [`formula()`](../tools/render_pose.py#L67) covers source lines 67 to 136. Draw the pose matrix and all 32 columns grouped by their role in the saved CSV. Show the relative and room matrix groups separately. The first retained pose supplies the relative reference, which can fall back to the window start.
 
-- [`load()`](../tools/render_pose.py#L137) covers source lines 137 to 157. Read pose times, relative matrices, angles and axes, plus the initial room rotation.
+- [`load()`](../tools/render_pose.py#L139) covers source lines 139 to 159. Read pose times, relative matrices, angles and axes, plus the initial room rotation.
 
-- [`matrix_text()`](../tools/render_pose.py#L160) covers source lines 160 to 166. Format one 4 by 4 matrix as four aligned text rows.
+- [`matrix_text()`](../tools/render_pose.py#L162) covers source lines 162 to 168. Format one 4 by 4 matrix as four aligned text rows.
 
-- [`render()`](../tools/render_pose.py#L169) covers source lines 169 to 277. Load saved poses, transform their display basis where possible and draw turning, rotation axis, displacement and selected matrix panels.
+- [`render()`](../tools/render_pose.py#L171) covers source lines 171 to 279. Load saved poses, transform their display basis where possible and draw turning, rotation axis, displacement and selected matrix panels.
 
-- [`main()`](../tools/render_pose.py#L280) covers source lines 280 to 315. Draw either the formula illustration or selected object pose figures.
+- [`main()`](../tools/render_pose.py#L282) covers source lines 282 to 316. Draw either the formula illustration or selected object pose figures.
 
 <a id="file-animate_pose"></a>
 
@@ -1625,7 +1630,7 @@ Open [animate_pose.py](../tools/animate_pose.py).
 
 Input: Raw colour frames, saved trajectory/pose CSVs, the run table and stationary flags.
 
-Output: videos/<label>_pose.mp4 or outputs/object_<label>_pose_moments*.png.
+Output: outputs/original/<task>/<recording>/pose.mp4 or outputs/original/<task>/<recording>/pose_moments*.png.
 
 load matches saved times and converts display axes. settled trims the display interval. equal_limits
 sets equal coordinate scales. draw_frame draws route and wrist arrows. animate creates a frame
@@ -1693,11 +1698,11 @@ rotation axes, so alignment needs review. main compares spread and conditionally
 smaller spread alone does not validate shape.
 
 
-- [`load_pose()`](../tools/object_model.py#L28) covers source lines 28 to 43. Read relative rotations and translations from a saved pose table. The m columns are measured from the first retained pose. Their translations use the initial reference axes; room_m holds the room-coordinate version.
+- [`load_pose()`](../tools/object_model.py#L30) covers source lines 30 to 45. Read relative rotations and translations from a saved pose table. The m columns are measured from the first retained pose. Their translations use the initial reference axes; room_m holds the room-coordinate version.
 
-- [`build()`](../tools/object_model.py#L46) covers source lines 46 to 85. Return the attempted combined cloud and pose arrays or None if required inputs do not match.
+- [`build()`](../tools/object_model.py#L48) covers source lines 48 to 87. Return the attempted combined cloud and pose arrays or None if required inputs do not match.
 
-- [`main()`](../tools/object_model.py#L88) covers source lines 88 to 127. Build each attempted combined cloud, compare its extent with the original stack and save qualifying models.
+- [`main()`](../tools/object_model.py#L90) covers source lines 90 to 129. Build each attempted combined cloud, compare its extent with the original stack and save qualifying models.
 
 ##### The two cloud pictures
 
@@ -1728,7 +1733,7 @@ Open [render_object_cloud.py](../tools/render_object_cloud.py).
 Input: Saved clouds, trajectories, poses and the model builder; raw recordings for the usual display
 frame.
 
-Output: outputs/object_<label>_cloud.png.
+Output: outputs/original/<task>/<recording>/cloud.png.
 
 frame_to_show picks the snapshot with most retained points. render calls object_model.build
 directly, centres the surface views and draws four panels: one snapshot, pooled density, path from
@@ -1736,13 +1741,13 @@ above and height over time. The pooled panel uses dark hexagons for high project
 main limits default results to project labels.
 
 
-- [`window_of()`](../tools/render_object_cloud.py#L41) covers source lines 41 to 46. Find the recording and window start associated with this output label.
+- [`window_of()`](../tools/render_object_cloud.py#L43) covers source lines 43 to 48. Find the recording and window start associated with this output label.
 
-- [`frame_to_show()`](../tools/render_object_cloud.py#L49) covers source lines 49 to 54. Choose the successful frame containing the most surface points for the snapshot panel.
+- [`frame_to_show()`](../tools/render_object_cloud.py#L51) covers source lines 51 to 56. Choose the successful frame containing the most surface points for the snapshot panel.
 
-- [`render()`](../tools/render_object_cloud.py#L57) covers source lines 57 to 181. Save the four-panel figure and return the measurements printed in the report.
+- [`render()`](../tools/render_object_cloud.py#L59) covers source lines 59 to 183. Save the four-panel figure and return the measurements printed in the report.
 
-- [`main()`](../tools/render_object_cloud.py#L184) covers source lines 184 to 221. Choose labels and output layout, render each figure and print its measured values.
+- [`main()`](../tools/render_object_cloud.py#L186) covers source lines 186 to 222. Choose labels and output layout, render each figure and print its measured values.
 
 <a id="file-object_head_motion"></a>
 
@@ -1754,18 +1759,18 @@ Open [object_head_motion.py](../tools/object_head_motion.py).
 
 Input: Raw accepted VIO poses and configured windows.
 
-Output: outputs/object_head_motion.csv.
+Output: outputs/summaries/object_head_motion.csv.
 
 vrs_for locates recordings for labels including the extra bowl. head_motion extracts device-origin
 positions during a window and measures start-to-end and accumulated travel in centimetres. main
 writes the per-run table. This supplies optional context for object_summary.
 
 
-- [`vrs_for()`](../tools/object_head_motion.py#L29) covers source lines 29 to 36. Find the raw recording for a result label, trying shorter prefixes for additional objects.
+- [`vrs_for()`](../tools/object_head_motion.py#L31) covers source lines 31 to 38. Find the raw recording for a result label, trying shorter prefixes for additional objects.
 
-- [`head_motion()`](../tools/object_head_motion.py#L39) covers source lines 39 to 68. Calculate start-to-end and accumulated glasses travel within one time window.
+- [`head_motion()`](../tools/object_head_motion.py#L41) covers source lines 41 to 70. Calculate start-to-end and accumulated glasses travel within one time window.
 
-- [`main()`](../tools/object_head_motion.py#L72) covers source lines 72 to 99. Find each recording, measure the glasses during the registry window and write its summary row.
+- [`main()`](../tools/object_head_motion.py#L74) covers source lines 74 to 101. Find each recording, measure the glasses during the registry window and write its summary row.
 
 <a id="file-object_summary"></a>
 
@@ -1777,7 +1782,7 @@ Open [object_summary.py](../tools/object_summary.py).
 
 Input: Saved trajectory CSVs and optional object_head_motion.csv.
 
-Output: outputs/object_summary.csv and outputs/object_summary.png.
+Output: outputs/summaries/object_summary.csv and outputs/summaries/object_summary.png.
 
 measures reads device/world positions and surface-point counts. Its nested reduce calculates net
 displacement, summed path length and box diagonal. main adds optional head measures, groups tasks
@@ -1785,11 +1790,11 @@ and writes a table/figure. Additional objects are excluded from take comparisons
 naming convention.
 
 
-- [`measures()`](../tools/object_summary.py#L32) covers source lines 32 to 59. Calculate saved-frame counts, surface-point counts and movement measures for one trajectory.
+- [`measures()`](../tools/object_summary.py#L34) covers source lines 34 to 61. Calculate saved-frame counts, surface-point counts and movement measures for one trajectory.
 
-- [`reduce()`](../tools/object_summary.py#L41) covers source lines 41 to 50. Calculate net displacement, accumulated path length and bounding-box diagonal for a series of XYZ positions.
+- [`reduce()`](../tools/object_summary.py#L43) covers source lines 43 to 52. Calculate net displacement, accumulated path length and bounding-box diagonal for a series of XYZ positions.
 
-- [`main()`](../tools/object_summary.py#L63) covers source lines 63 to 165. Read saved result families, add optional head-motion values and write the comparison table and figure.
+- [`main()`](../tools/object_summary.py#L65) covers source lines 65 to 167. Read saved result families, add optional head-motion values and write the comparison table and figure.
 
 <a id="file-repeatability"></a>
 
@@ -1801,7 +1806,7 @@ Open [repeatability.py](../tools/repeatability.py).
 
 Input: Saved trajectories, poses, run settings and optional hand-shape intervals.
 
-Output: outputs/repeatability.csv, repeatability_phase.csv or repeatability.png.
+Output: outputs/summaries/repeatability.csv, repeatability_phase.csv or repeatability.png.
 
 measures applies optional phase selection and calculates movement/turning measures. grips reads
 hand-shape intervals. window_alignment reports where windows start within them. task_values groups
@@ -1809,17 +1814,17 @@ takes. draw compares full and phase windows. main reports percentage spreads. Ne
 here have no distance-in-time bound. Carry turning uses its own full-pose interval.
 
 
-- [`measures()`](../tools/repeatability.py#L28) covers source lines 28 to 85. Calculate position and turning measures for one demonstration. Phase limits select trajectory samples and their nearest poses. Carry turning is calculated separately from the full pose file.
+- [`measures()`](../tools/repeatability.py#L30) covers source lines 30 to 87. Calculate position and turning measures for one demonstration. Phase limits select trajectory samples and their nearest poses. Carry turning is calculated separately from the full pose file.
 
-- [`grips()`](../tools/repeatability.py#L88) covers source lines 88 to 97. Read hand-shape hold start times and durations from grasp_intervals.csv.
+- [`grips()`](../tools/repeatability.py#L90) covers source lines 90 to 99. Read hand-shape hold start times and durations from grasp_intervals.csv.
 
-- [`window_alignment()`](../tools/repeatability.py#L100) covers source lines 100 to 117. Express each processing-window start as a percentage of its estimated hand-shape hold.
+- [`window_alignment()`](../tools/repeatability.py#L102) covers source lines 102 to 119. Express each processing-window start as a percentage of its estimated hand-shape hold.
 
-- [`task_values()`](../tools/repeatability.py#L120) covers source lines 120 to 132. Collect the requested movement measure for each selected take, grouped by task.
+- [`task_values()`](../tools/repeatability.py#L122) covers source lines 122 to 134. Collect the requested movement measure for each selected take, grouped by task.
 
-- [`draw()`](../tools/repeatability.py#L135) covers source lines 135 to 178. Plot the takes using full windows beside the phase-selected comparison. Nearby dots indicate similar measures. Differences can reflect action variation, window selection and measurement error.
+- [`draw()`](../tools/repeatability.py#L137) covers source lines 137 to 180. Plot the takes using full windows beside the phase-selected comparison. Nearby dots indicate similar measures. Differences can reflect action variation, window selection and measurement error.
 
-- [`main()`](../tools/repeatability.py#L181) covers source lines 181 to 249. Choose full-window, phase or figure mode and report the spread of measures across takes.
+- [`main()`](../tools/repeatability.py#L183) covers source lines 183 to 251. Choose full-window, phase or figure mode and report the spread of measures across takes.
 
 ##### Movement reports
 
@@ -1850,7 +1855,7 @@ Open [check_room_frame.py](../tools/check_room_frame.py).
 
 Input: The bowl trajectory/clouds and raw glasses poses.
 
-Output: A printed scatter report and optional outputs/room_frame_bowl.png.
+Output: A printed scatter report and optional outputs/diagnostics/room_frame_bowl.png.
 
 main compares device and room estimates around their own median positions. It also correlates
 residual spread with glasses movement and tries local surface alignment between neighbouring frames.
@@ -1858,13 +1863,13 @@ draw shows equal-scale top views. The measured scatter is an internal stability 
 independent absolute-position reference in this calculation.
 
 
-- [`correlation()`](../tools/check_room_frame.py#L33) covers source lines 33 to 35. Subtract each series mean and divide their dot product by the product of their lengths to obtain Pearson correlation. Zero variation makes this expression undefined.
+- [`correlation()`](../tools/check_room_frame.py#L35) covers source lines 35 to 37. Subtract each series mean and divide their dot product by the product of their lengths to obtain Pearson correlation. Zero variation makes this expression undefined.
 
-- [`draw()`](../tools/check_room_frame.py#L38) covers source lines 38 to 69. Draw the bowl estimates from above using the same scale before and after conversion.
+- [`draw()`](../tools/check_room_frame.py#L40) covers source lines 40 to 71. Draw the bowl estimates from above using the same scale before and after conversion.
 
-- [`name_of()`](../tools/check_room_frame.py#L72) covers source lines 72 to 73. Choose the display title for the device-coordinate or room-coordinate panel.
+- [`name_of()`](../tools/check_room_frame.py#L74) covers source lines 74 to 75. Choose the display title for the device-coordinate or room-coordinate panel.
 
-- [`main()`](../tools/check_room_frame.py#L76) covers source lines 76 to 162. Read the stationary-object data, calculate scatter and optional alignment diagnostics and draw the comparison when requested.
+- [`main()`](../tools/check_room_frame.py#L78) covers source lines 78 to 164. Read the stationary-object data, calculate scatter and optional alignment diagnostics and draw the comparison when requested.
 
 ##### The stationary bowl check
 
@@ -1890,7 +1895,7 @@ Open [export_video.py](../tools/export_video.py).
 
 Input: Raw colour video from selected VRS files.
 
-Output: videos/<recording>.mp4 with a visible elapsed timestamp.
+Output: outputs/original/<task>/<recording>/recording.mp4 with a visible elapsed timestamp.
 
 annotate draws timestamp text. export reads frames in index order, optionally resizes them and sends
 raw RGB bytes to ffmpeg. main selects the default twelve takes or requested names. The output frame
@@ -1898,11 +1903,11 @@ rate is estimated from the source count and time span. This export contains colo
 from the pose-video renderer.
 
 
-- [`annotate()`](../tools/export_video.py#L37) covers source lines 37 to 50. Draw the elapsed recording time on a dark background in the top-left corner.
+- [`annotate()`](../tools/export_video.py#L39) covers source lines 39 to 52. Draw the elapsed recording time on a dark background in the top-left corner.
 
-- [`export()`](../tools/export_video.py#L53) covers source lines 53 to 97. Export one colour stream as an MP4 and return the output size in bytes.
+- [`export()`](../tools/export_video.py#L55) covers source lines 55 to 99. Export one colour stream as an MP4 and return the output size in bytes.
 
-- [`main()`](../tools/export_video.py#L100) covers source lines 100 to 134. Choose recordings and export size/quality, locate ffmpeg and write each requested colour MP4.
+- [`main()`](../tools/export_video.py#L102) covers source lines 102 to 134. Choose recordings and export size/quality, locate ffmpeg and write each requested colour MP4.
 
 <a id="file-export_ply"></a>
 
@@ -1914,16 +1919,16 @@ Open [export_ply.py](../tools/export_ply.py).
 
 Input: Saved object cloud NPZ archives.
 
-Output: outputs/object_<label>_cloud_world.ply.
+Output: outputs/original/<task>/<recording>/cloud_world.ply.
 
 write_ply writes the ASCII XYZ header and point rows. main stacks all successful frame groups before
 calling it. Frame identity and grouping remain available in the original NPZ, while this PLY is one
 combined list of surface points.
 
 
-- [`write_ply()`](../tools/export_ply.py#L20) covers source lines 20 to 28. Write XYZ points as an ASCII PLY with no mesh faces or colour attributes.
+- [`write_ply()`](../tools/export_ply.py#L22) covers source lines 22 to 30. Write XYZ points as an ASCII PLY with no mesh faces or colour attributes.
 
-- [`main()`](../tools/export_ply.py#L31) covers source lines 31 to 55. Choose saved archives, stack each archive's frame groups and export their XYZ coordinates.
+- [`main()`](../tools/export_ply.py#L33) covers source lines 33 to 57. Choose saved archives, stack each archive's frame groups and export their XYZ coordinates.
 
 ### Configuration files
 
@@ -1953,7 +1958,7 @@ We will use pour_02 for the filenames. Replace it with another label when inspec
 
 ### The trajectory answers where the object went
 
-outputs/object_pour_02_trajectory.csv contains one row for each successful requested position
+outputs/original/pouring/pour_02/trajectory.csv contains one row for each successful requested position
 sample. time_s identifies its requested recording time. n_points tells how many retained surface
 locations supplied the average. device_x, device_y and device_z are relative to the glasses.
 world_x, world_y and world_z express that average in the recording's room frame. Coordinates are in
@@ -1964,7 +1969,7 @@ leaves a gap in the saved times. A line connecting available samples can cross t
 
 ### The cloud archive preserves the surface measurements
 
-outputs/object_pour_02_clouds.npz stores one XYZ array per successful surface group. Each dot comes
+outputs/original/pouring/pour_02/clouds.npz stores one XYZ array per successful surface group. Each dot comes
 from a usable stereo pixel whose recovered location survived the mask and distance checks. Its
 coordinates are in metres. A single group describes visible recovered surface at one moment.
 
@@ -1974,7 +1979,7 @@ After a failure, the two counters can differ.
 
 ### The pose table combines position and wrist orientation
 
-outputs/object_pour_02_pose.csv stores pose times, turned_deg, rotation-axis entries, grip wander
+outputs/original/pouring/pour_02/pose.csv stores pose times, turned_deg, rotation-axis entries, grip wander
 and the two matrix groups. room_m describes the assigned pose in room coordinates. m describes
 change relative to the first retained pose. Their final matrix column gives position or relative
 displacement in metres.
@@ -1993,7 +1998,7 @@ These are implementation rules to identify when interpreting a pose file.
 
 ### The pose video puts the saved estimates beside the action
 
-videos/pour_02_pose.mp4 shows the raw colour view and the renderer's graph. The black dot is the
+outputs/original/pouring/pour_02/pose.mp4 shows the raw colour view and the renderer's graph. The black dot is the
 selected object position. The dark route shows the displayed positions reached so far. The grey
 route gives background context. The red, green and blue arrows are the wrist's three directions
 placed at the object position.
@@ -2007,14 +2012,14 @@ reference can have different start times. Compare saved time columns when checki
 
 ### The still figures show different views of the same results
 
-outputs/object_pour_02_pose.png shows turning, rotation-axis direction, displacement and matrices.
+outputs/original/pouring/pour_02/pose.png shows turning, rotation-axis direction, displacement and matrices.
 The axis curve describes the relative turn direction and can be unstable where the angle formula has
 no well-defined axis.
 
-outputs/object_pour_02_pose_moments.png shows selected recording moments beside pose drawings. A
+outputs/original/pouring/pour_02/pose_moments.png shows selected recording moments beside pose drawings. A
 non-default number of moments can appear in the filename.
 
-outputs/object_pour_02_cloud.png shows a surface snapshot, an attempted combined cloud, a top-view
+outputs/original/pouring/pour_02/cloud.png shows a surface snapshot, an attempted combined cloud, a top-view
 path and height over time. In the combined-cloud panel, darker hexagons contain more projected
 points. The width describes that reconstructed cloud's spread. The current alignment needs review
 before treating it as the object's physical dimensions.
@@ -2091,3 +2096,19 @@ We follow one result back through the files that produced it.
 
 For each block, explain its input, calculation, output and assumption. The [status guide](status.md)
 records known limitations and what has been validated.
+
+## Shared output locations
+
+This helper puts each result in the right task and recording folder.
+
+[project_paths.py](../tools/project_paths.py) defines the output layout used by the
+notebook and reporting tools. `run_dir` selects the approach, task and recording.
+For an additional tracked object it adds a child folder, such as `objects/bowl`.
+`artifact` appends a short filename, such as `pose.csv`, and creates its folder.
+`saved_labels` selects configured runs whose requested file exists. `label_for`
+connects an existing file back to the run table.
+
+The [output guide](deliverables.md#find-one-recordings-results) shows the complete
+folder structure. Both approaches export a `pose.csv`. Their columns are explained
+in that guide and the [fixed-grasp guide](fixed-grasp.md). The original camera
+measurements remain in `trajectory.csv` alongside the pose.
