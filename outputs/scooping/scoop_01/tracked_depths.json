@@ -1,0 +1,20 @@
+{
+  "inputs": {
+    "tracks_sha256": "2ae077376435f06f0903c5b87af6f5baf594492972f17250ee90be7a9e4a282e",
+    "recording_sha256": "99610cee3a04f83e442cdb4cd4ee55f649b618ee315a697dee5acf4cee6d2e0f",
+    "masks_sha256": "5998aee3133f2ab4e4a47f5a57a62f2bb880a0a6f55686c7b405a078e77e5e6c",
+    "stereo_code_sha256": "f66acd63a974bc0c85411fa6e2d87d93fe64672070cca60ef4ffd5dfdb26a2af",
+    "correction_code_sha256": "01771f05f1dea889cbce74ed1cb42f4d1cb65bc63149cb3643539c3c42b86d69",
+    "method_version": 1,
+    "initial_point_room_m": [
+      0.18341920397845765,
+      0.11960238440551445,
+      -0.6270760998837341
+    ],
+    "selected_track_index": 24,
+    "recovery_code_sha256": "32284a9bf54f61df469aca0a0b3d4c9f9475606416bba0b3e7c8cfba2159efc7",
+    "image_pixels_sha256": "94058111c1f6e1d6af1ca273045be799ffe2d3c75370bf181d7839a1bf275e65",
+    "checked_visibility_sha256": "a39b2bc66932a4088e8bb00854919b7e6ef064fef906576d8cad4a5ae355c17d"
+  },
+  "sha256": "83b8b910233e01d7bf8054abdefd3db79dc835c149828d8b6fecd974600f0436"
+}

@@ -1,0 +1,40 @@
+{
+  "label": "pour_01",
+  "samples": 302,
+  "material_candidates": 11,
+  "reference_stereo_points": 4,
+  "rotation_candidates": 0,
+  "short_image_recoveries": 0,
+  "rotation_status_counts": {
+    "insufficient_or_unstable_image_geometry": 302
+  },
+  "selected_track": 15,
+  "candidate_ids": [
+    3,
+    6,
+    11,
+    12,
+    15,
+    16,
+    18,
+    20,
+    21,
+    23,
+    24
+  ],
+  "model_ids": [
+    11,
+    16,
+    18,
+    20
+  ],
+  "physical_accuracy": "unmeasured; image/stereo consistency is not ground truth",
+  "feature_picture_legend": "Black: selected image track. Green: other model-visible features passing material checks. Orange: hidden or material-unconfirmed features. These are image tracks, not final 3D poses.",
+  "input_tracks_sha256": "23e4aa6d80432591718ed3ec9d38b80229751630c16cbe6e99e11847a4fc3187",
+  "input_masks_sha256": "4890bf412d4b32ec5a08796486e220ab3971e3049a913174b389a7cbfc1f3286",
+  "input_pose_sha256": "3396fb59f131bcca59c6e6ef90dbcb55c930c1955118e5c3fd74708c8a7ed980",
+  "input_summary_sha256": "845b9a07ca08b3bdc81ae64050d2dd472571c35c2277bb63670dbb6ab5902a81",
+  "input_tracking_manifest_sha256": "d9c33308d1b62ae119a9eac7db904e2ad5dd8aeb47c1334a0306310a358b65fe",
+  "raw_recording_sha256": "46da800f1c270648b53d09738fcd644508277f6d37349b45130d7b2e8ea154f0",
+  "code_sha256": "32284a9bf54f61df469aca0a0b3d4c9f9475606416bba0b3e7c8cfba2159efc7"
+}

@@ -1,0 +1,9 @@
+{
+  "label": "grip_03b",
+  "rows": 350,
+  "raw_rebuild_identical": true,
+  "max_trace_quaternion_difference_deg": 4.0323300254385686e-13,
+  "orientation_reference": "chosen room-aligned axes at reference",
+  "physical_object_accuracy": "unmeasured",
+  "return_angle_forced_to_zero": false
+}

@@ -1,0 +1,64 @@
+{
+  "label": "scoop_01",
+  "mode": "wrist_offset",
+  "pose_sha256": "7608b08d140d2e8953b587d5e4e038b0908f0540fc8ec0d10bb609d9a17f66f4",
+  "rows": 365,
+  "interval_s": [
+    1.099699846,
+    13.229717762
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 1.899481458,
+      "to_s": 1.966129897,
+      "samples": 3
+    },
+    {
+      "from_s": 2.166075312,
+      "to_s": 2.166075312,
+      "samples": 1
+    },
+    {
+      "from_s": 7.931166823,
+      "to_s": 7.931166823,
+      "samples": 1
+    },
+    {
+      "from_s": 8.097787918,
+      "to_s": 8.097787918,
+      "samples": 1
+    },
+    {
+      "from_s": 8.3310575,
+      "to_s": 8.3310575,
+      "samples": 1
+    },
+    {
+      "from_s": 9.164162971,
+      "to_s": 9.230811459,
+      "samples": 3
+    },
+    {
+      "from_s": 9.297459898,
+      "to_s": 9.297459898,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/scooping/scoop_01/pose.mp4",
+      "sha256": "fffe3db6add3b2dc85bf7c7539bf14daa9532d535fa6c0642cbaa9dff3ae7434",
+      "frames": 452,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

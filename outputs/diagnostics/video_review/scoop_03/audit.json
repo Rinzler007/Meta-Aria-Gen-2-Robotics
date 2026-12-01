@@ -1,0 +1,44 @@
+{
+  "label": "scoop_03",
+  "mode": "wrist_offset",
+  "pose_sha256": "38900c718250d560832e6af6f70a85e5aa1cfbe4c77ed9cf37a0968080d06bac",
+  "rows": 295,
+  "interval_s": [
+    3.499043281,
+    13.296360938
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 5.298550937,
+      "to_s": 5.46517198,
+      "samples": 6
+    },
+    {
+      "from_s": 10.030588803,
+      "to_s": 10.063912969,
+      "samples": 2
+    },
+    {
+      "from_s": 10.363830833,
+      "to_s": 10.363830833,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/scooping/scoop_03/pose.mp4",
+      "sha256": "a8cbe9a317fa350844235415a227a5ab42e28367b4ee05628e04d5ce703c9964",
+      "frames": 415,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

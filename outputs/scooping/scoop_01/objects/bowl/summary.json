@@ -1,0 +1,37 @@
+{
+  "label": "scoop_01_bowl",
+  "recording": "scoop_01_20261008_145654.vrs",
+  "hand": "right",
+  "mode": "camera_control",
+  "sampling": "actual RGB capture times; Meta SDK wrist interpolation across present-hand brackets <=80 ms",
+  "vio_evaluation": "rotation and translation interpolated within accepted same-session spans <=120 ms; otherwise nearest accepted within 50 ms",
+  "interval_source": "stationary_bowl_control",
+  "grip_note": "The bowl is not carried by a hand. Keep camera positions and leave object orientation unavailable.",
+  "pose_note": "Unheld bowl control. There is no grasp reference or object orientation.",
+  "grasp_requested_s": 0.0,
+  "grasp_sample_s": null,
+  "end_s": 15.04,
+  "max_gap_s": 0.05,
+  "initial_observation": null,
+  "initial_object_pose_room": null,
+  "object_in_wrist": null,
+  "pose_rows": 422,
+  "wrist_samples": 422,
+  "rejected_samples": {
+    "missing_hand": 0,
+    "vio_gap": 29,
+    "invalid_pose": 0
+  },
+  "paired_camera_samples": 422,
+  "median_disagreement_cm": null,
+  "p95_disagreement_cm": null,
+  "trajectory_sha256": "d579b31bbe152ce840ef79eb2ff145fe3133ae51685e0dcae640d474c381e14b",
+  "camera_comparison": "original camera-position algorithm using saved stereo device points and the same common-time head evaluation as the wrist method",
+  "position_source": "camera observations of the unheld bowl",
+  "orientation_source": "unavailable; no object orientation measurement",
+  "assumptions": [
+    "The bowl is not carried by a hand. Keep camera positions and leave object orientation unavailable.",
+    "Hand tracking and glasses tracking have finite measurement error."
+  ],
+  "interpretation": "Camera disagreement is a comparison between estimates. It is not ground-truth error. Returning to the same physical orientation should return close to zero under a fixed grip and accurate tracking; no angle is forced to zero."
+}

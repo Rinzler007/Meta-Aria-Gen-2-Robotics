@@ -1,0 +1,9 @@
+{
+  "label": "pick_01",
+  "rows": 129,
+  "raw_rebuild_identical": true,
+  "max_trace_quaternion_difference_deg": 5.728750807065808e-13,
+  "orientation_reference": "chosen room-aligned axes at reference",
+  "physical_object_accuracy": "unmeasured",
+  "return_angle_forced_to_zero": false
+}

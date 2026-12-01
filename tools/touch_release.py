@@ -283,7 +283,7 @@ def main():
     for r in out:
         win = f"{r['window_from_s']:.1f} to {r['window_to_s']:.1f}"
         if r["resting"] == "yes":
-            print(f"{r['label']:<15} {win:>14} {'resting, one fixed pose':>38}")
+            print(f"{r['label']:<15} {win:>14} {'small camera-position spread':>38}")
             continue
         print(f"{r['label']:<15} {win:>14} {r['touch_s']:8.2f} {r['release_s']:9.2f} "
               f"{r['holding_s']:7.2f}s {r['travelled_cm']:9.1f}cm")
@@ -294,8 +294,8 @@ def main():
         w.writeheader()
         w.writerows(out)
     print(f"\nwrote {dest.relative_to(REPO)}")
-    print("tools/object_pose.py reads this and puts the identity matrix on the touch frame,")
-    print("so every pose is measured from the moment the hand closed on the object.")
+    print("These are interval proposals. Review the footage before copying times into object_runs.csv.")
+    print("The final pose builder uses that explicit run table rather than this contact report.")
 
 
 if __name__ == "__main__":

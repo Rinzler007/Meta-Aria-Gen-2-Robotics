@@ -1,0 +1,144 @@
+{
+  "label": "scoop_02",
+  "recording": "scoop_02_20261008_145750.vrs",
+  "hand": "right",
+  "mode": "wrist_offset",
+  "sampling": "actual RGB capture times; Meta SDK wrist interpolation across present-hand brackets <=80 ms",
+  "vio_evaluation": "rotation and translation interpolated within accepted same-session spans <=120 ms; otherwise nearest accepted within 50 ms",
+  "interval_source": "video_reviewed_held_interval",
+  "grip_note": "The object can move relative to the wrist. Accepted object-image evidence updates the position. Wrist-derived depth and orientation remain predictions when independent support is unavailable.",
+  "pose_note": "Use the clear held pose after the initial finger roll. Earlier tracking trials did not retain a persistent object feature. Stop after placement before release.",
+  "grasp_requested_s": 5.2,
+  "grasp_sample_s": 5.198581405,
+  "end_s": 14.3,
+  "max_gap_s": 0.05,
+  "initial_observation": {
+    "samples": 1,
+    "time_s": 5.19,
+    "time_gap_s": 0.008581404999999265,
+    "coordinate_conversion": "saved stereo device point evaluated with common-time VIO",
+    "wrist_evaluated_at_camera_time_s": 5.19
+  },
+  "initial_object_pose_room": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.31415868704166544
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.13965564483863135
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      -0.5663860828545806
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "object_in_wrist": [
+    [
+      -0.5519955370174858,
+      -0.8335956052941478,
+      0.02047666835841523,
+      -0.1567995411048811
+    ],
+    [
+      0.1205267483193061,
+      -0.05546404473883505,
+      0.9911594436218537,
+      -0.10956608073443075
+    ],
+    [
+      -0.8250904374990367,
+      0.5495835756056506,
+      0.13108647288014233,
+      -0.012055842590598664
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "pose_rows": 274,
+  "wrist_samples": 274,
+  "rejected_samples": {
+    "missing_hand": 0,
+    "vio_gap": 0,
+    "invalid_pose": 0
+  },
+  "paired_camera_samples": 218,
+  "median_disagreement_cm": 2.11370809127854,
+  "p95_disagreement_cm": 3.5523757075115996,
+  "trajectory_sha256": "e2ee8c5ae961690a06cf3f0685da5330f80776507c369ca64bc44eb63053b250",
+  "camera_comparison": "original camera-position algorithm using saved stereo device points and the same common-time head evaluation as the wrist method",
+  "position_source": "tracked object image bearing; stereo when supported; wrist depth prediction otherwise",
+  "orientation_source": "wrist-derived rotation under the original fixed-grip assumption; image correction does not measure object rotation",
+  "assumptions": [
+    "The wrist relationship predicts locally and is updated by accepted object-image evidence.",
+    "Hidden image points are model predictions. Wrist depth is a prediction when stereo is unavailable.",
+    "Orientation still uses the wrist under a fixed-grip assumption; the image correction does not validate physical object rotation."
+  ],
+  "interpretation": "Camera disagreement is a comparison between estimates. It is not ground-truth error. Returning to the same physical orientation should return close to zero under a fixed grip and accurate tracking; no angle is forced to zero.",
+  "material_visibility_check": "A model-visible point also needs red spoon material in at least 20 percent of its 9 by 9 pixel patch. Covered or conflicting points stay predicted or unavailable. This does not establish physical accuracy.",
+  "material_visibility_downgrades": 0,
+  "legacy_initial_point_room_m": [
+    0.31864405248095495,
+    0.16846489623087485,
+    -0.5897821059649663
+  ],
+  "object_track_selection": {
+    "index": 2,
+    "candidate_features": 25,
+    "supported_frames": 204,
+    "visible_supported_frames": 64,
+    "usable_mask_frames": 204,
+    "stable_candidates": 9,
+    "selection": "initial object material; prefer visible features with at least 90 percent mask agreement; no endpoint or angle fitting"
+  },
+  "initial_feature_depth_source": "stereo",
+  "initial_feature": {
+    "time_s": 5.198581405,
+    "u": 1113.903564453125,
+    "v": 751.500244140625,
+    "depth_m": 0.5947236327429376,
+    "stereo_depth_available": true,
+    "stereo_time_gap_s": 0.01181557,
+    "definition": "one automatically selected persistent point on object material; not the physical object centre"
+  },
+  "stereo_depth_continuity": {
+    "max_correction_m": 0.05,
+    "rejected_samples": 1,
+    "interpretation": "Raw stereo depths remain saved. Corrections beyond 5 cm from the local wrist depth use an explicitly predicted depth instead. This policy can reject real rapid in-hand motion."
+  },
+  "position_method": "object_image_tracking_with_stereo_and_wrist_depth_prediction",
+  "image_tracking_sha256": "87ef3959bfe2665443e2c4a986ed509b49f357bc62447e0f56e8bea2faed5c9a",
+  "position_source_counts": {
+    "initial_object_feature_stereo": 1,
+    "image_track_stereo": 45,
+    "image_track_wrist_depth": 18,
+    "image_prediction_stereo": 114,
+    "image_prediction_wrist_depth": 26,
+    "image_track_stereo_without_mask": 24,
+    "wrist_prediction_no_image_support": 16,
+    "image_track_wrist_depth_without_mask": 30
+  },
+  "depth_cache_sha256": "094ca6d97994a11ab1b0dded15488a54f67ad454af83abc34f36abb005ae0778",
+  "object_in_wrist_interpretation": "initial relationship and uncorrected prediction only; position is subsequently corrected using image tracks",
+  "correction_limits": "An occluded point is a model prediction. A wrist-derived depth is a prediction. Image alignment does not establish physical 3D or rotation accuracy.",
+  "mask_gate": "A usable mask must agree within 3 native pixels. Spoon masks need elongation >=1.5 and area within 0.1 to 4 times the initial area. Without a usable mask, only a model-visible feature with >=90 percent whole-clip object-mask agreement can update the point. Rejected points are not moved onto the outline.",
+  "spoon_surface_assumption": "For the spoon, stereo may measure the opposite shallow surface while the original surface is hidden; the image point remains a model prediction.",
+  "unavailable_object_rows": 0,
+  "visual_dropout_policy": "Continue the last accepted local wrist relationship through rejected or missing image evidence, within the reviewed held interval and accepted wrist samples. Source wrist_prediction_no_image_support marks this continuation as predicted. Rejected image points never update the local relationship."
+}

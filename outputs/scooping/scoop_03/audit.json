@@ -1,0 +1,9 @@
+{
+  "label": "scoop_03",
+  "rows": 295,
+  "raw_rebuild_identical": true,
+  "max_trace_quaternion_difference_deg": 3.055333763768431e-13,
+  "orientation_reference": "chosen room-aligned axes at reference",
+  "physical_object_accuracy": "unmeasured",
+  "return_angle_forced_to_zero": false
+}

@@ -1,105 +1,68 @@
 # Following an object with Meta Aria Gen 2 glasses
 
-Imagine picking up a jug, pouring into a bowl and putting it down somewhere else.
-This project uses the glasses' recording to estimate where the jug went and how it
-turned. A pose video plays the recording beside a moving graph so we can inspect
-those estimates while watching the action.
+Pick up a jug, pour from it and put it down. This project estimates the path of one point on that jug using the recording from the glasses. It also reports turning inferred from the wrist while the grip is assumed to stay fixed.
 
-The position comes from the cameras. The turning comes from Meta's wrist tracking,
-with the assumption that the object stays fixed in the hand during a grip.
+The current pipeline combines a wrist prediction with object-image corrections where the fixed relationship failed. The six spoon runs and Pick 3 use those corrections. The pouring runs and Pick 1 and 2 retain the wrist method. The [task-by-task video review](outputs/diagnostics/video_review/README.md) records the checks and remaining limits.
 
-## Start by watching one example
+Scoop 1, Scoop 3, Grip 1 and Grip 2 use denser points on the spoon material to choose a clearer track. Each spoon run also checks whether the red material is still visible before keeping a model point marked visible. The [tracking trial results](outputs/diagnostics/tracking_improvement_results.csv) explain which settings were retained.
 
-Open [the pouring pose video](outputs/original/pouring/pour_02/pose.mp4). The left side shows the
-recording. On the right, the black dot is the calculated object position, the line
-joins earlier positions and the three coloured arrows show the wrist's directions
-at that position. The graph is built from saved measurements.
+## Start with the video
 
-The arrows use the wrist as a guide to the held object's turning. The project has
-yet to measure the physical object-pose error against an independent reference.
-The [current limitations](docs/status.md) explain what needs care in this checkout.
+Watch the [pouring example](outputs/pouring/pour_02/pose.mp4) or the [picking example](outputs/picking/pick_01/pose.mp4). The recording is on the left. The graph on the right shows the estimated object point moving through the room.
 
-## What goes in and what we calculate
+The dot is the estimated object point. In corrected runs, a solid dot has visible-feature and stereo support. A hollow dot is a prediction. When an image correction is unavailable, the wrist keeps predicting the point and the video labels that continuation. A genuine missing wrist sample remains unavailable. The three coloured arrows and turning angle describe the wrist. They do not independently measure the object's physical rotation.
 
-A `.vrs` file is one recording containing several channels, called streams. A camera
-stream is a video. The code reads it one frame at a time. A frame is a still picture. Other
-streams contain timed hand-tracking and glasses-motion measurements.
+## How the current pipeline works
 
-| Available in the recording | What this project does with it |
+The original method calculated a new position from the object's visible surface at each time. Changing the view could change which surface was being averaged.
+
+The wrist method takes one camera-estimated position near the selected grasp reference and saves its relationship to the wrist. Later wrist poses predict where that point moves. This works only while the relationship stays fixed.
+
+The spoon can move within the fingers. In the corrected runs, CoTracker follows several candidate image points. The code chooses a persistent point on object material, excluding cereal from the red-spoon candidates. It checks that point against plausible SAM outlines and obtains stereo depth at the tracked image location. Accepted evidence updates the local wrist relationship.
+
+When depth is missing, the code can predict it using the wrist. A hidden surface point is also a prediction. When an image correction is rejected or missing, the last accepted wrist-to-point relationship continues predicting the object point through the reviewed held interval. These rows are explicitly labelled wrist predictions. Missing camera observations stay blank and the original uncorrected prediction remains saved. The chosen point is not necessarily the object's physical centre. All these decisions are made by repository code from recorded inputs.
+
+## What is included?
+
+There are three selected recordings each for pouring, scooping, picking and gripping. One runner processes all twelve. The stationary bowl in the first scooping recording is an additional camera control and stays independent of the wrist.
+
+Each task has one output folder. Inside each recording folder are the final pose CSV, pose video, pose plot, camera measurements and a surface diagnostic. The [output guide](docs/running.md#reading-the-results) explains the files and the tracking inputs needed to reproduce them.
+
+| Task | Recording folders |
 | --- | --- |
-| Colour video | SAM 2 follows the selected object's outline. |
-| Left and right front-camera videos | Stereo matching estimates distances to visible details. |
-| Camera calibration | Tells the code the cameras' geometry and how they are mounted. |
-| Glasses pose, called VIO | Expresses the object position in the recording's room coordinates. |
-| Hand landmarks and wrist pose | Helps choose the action window and supplies wrist orientation. |
+| Pouring | [pour_01](outputs/pouring/pour_01), [pour_02](outputs/pouring/pour_02), [pour_03](outputs/pouring/pour_03) |
+| Scooping | [scoop_01](outputs/scooping/scoop_01), [scoop_02](outputs/scooping/scoop_02), [scoop_03](outputs/scooping/scoop_03) |
+| Picking | [pick_01](outputs/picking/pick_01), [pick_02](outputs/picking/pick_02), [pick_03](outputs/picking/pick_03) |
+| Gripping | [grip_01](outputs/gripping/grip_01), [grip_02](outputs/gripping/grip_02), [grip_03b](outputs/gripping/grip_03b) |
+| Stationary control | [bowl](outputs/scooping/scoop_01/objects/bowl) |
 
-For each processed video frame, the code recovers 3D locations on the visible
-object and averages the retained locations into one representative position.
-Repeating this over time gives the trajectory, which means the object's estimated
-path. The [method guide](docs/how-it-works.md) follows this calculation from start
-to finish and explains where each formula gets its inputs.
+## Read the project in this order
 
-## What was recorded
+1. [Code walkthrough](docs/code-walkthrough.md): the process in plain English, then the files and functions in execution order.
+2. [Running and reading results](docs/running.md): environment, regeneration commands, output files and their columns.
+3. [Current status](docs/status.md): what was checked and which limitations remain.
 
-There are three selected takes each of pouring, scooping, picking and gripping.
-That gives twelve recordings from 8 October 2026. We also track the stationary
-red bowl in `scoop_01`, giving thirteen object runs. The bowl lets us inspect how
-much a stationary object's calculated position wanders.
+The [recording list](docs/recordings.md) explains the configured action intervals. The [glasses runbook](docs/glasses_runbook.md) is for setting up and operating the device. Weekly documents in `reports/` are historical progress reports.
 
-The saved files currently contain 4,826 successful position rows and 3,697 pose
-rows. These are counts of saved results. Their meaning and limitations are in the
-[output guide](docs/deliverables.md).
+## Run the checks
 
-## A reading order for the code discussion
+From the repository root, with the project environment active:
 
-1. Watch `outputs/original/pouring/pour_02/pose.mp4` and identify the dot, line and arrows.
-2. Read Parts 1 and 2 of the [code walkthrough](docs/code-walkthrough.md) for the whole
-   sequence and each feature's file-to-file flow.
-3. Open `tools/object_runs.csv` to see the recording, time window and prompt pixel.
-4. Follow `notebooks/object_pipeline.ipynb` from its settings to its saved trajectory,
-   using Part 3 of the walkthrough beside the code.
-5. Read `tools/touch_release.py` and `tools/object_pose.py` for the wrist-based pose.
-6. Read `tools/animate_pose.py` for how those saved results become the pose video.
-7. Discuss the [limitations and possible next steps](docs/status.md).
+```bash
+python tools/test_pose.py
+python tools/object_pose.py --check
+```
 
-You can follow that route without rerunning the pipeline. The notebook includes
-outputs from a saved run. Its current settings select the bowl, so compare its
-`LABEL` with the example you are discussing.
+These checks work with the saved files. To rebuild the final outputs, the local raw recordings and saved camera measurements are also needed:
 
-## Find the right guide
+```bash
+python tools/run_project.py
+```
 
-| Question | Guide |
-| --- | --- |
-| Which files run in each feature and how does their code work? | [Code walkthrough](docs/code-walkthrough.md) |
-| How does the calculation work? | [How it works](docs/how-it-works.md) |
-| What do the graphs, matrices and file columns mean? | [Reading the outputs](docs/deliverables.md) |
-| How do I set up and run it? | [Running the project](docs/running.md) |
-| What has been checked and what remains uncertain? | [Current status](docs/status.md) |
-| How does the new fixed wrist-to-object comparison work? | [Fixed-grasp experiment](docs/fixed-grasp.md) |
-| Which recordings exist? | [Recording list](docs/recordings.md) |
-| How were the glasses used to record them? | [Glasses runbook](docs/glasses_runbook.md) |
+Raw recordings and model weights stay outside Git. Exported SAM masks and checked object-image tracks are included with the results. Missing tracking inputs can be generated by the runner using the pinned model. See [running](docs/running.md) for setup and the optional camera-stage rebuild.
 
-See [the output folder guide](docs/deliverables.md#find-one-recordings-results) for the
-folder tree and each result's purpose.
+## What the result establishes
 
-## Repository layout
+The code exports estimates with explicit sources and missing-data states. Image corrections address position departures from a fixed wrist relationship. Physical 3D accuracy has not been measured against an independent reference. Rotation remains inferred from the wrist, so correcting position does not resolve a physical object-rotation mismatch. No ending angle is forced to zero.
 
-| Location | Purpose |
-| --- | --- |
-| `notebooks/object_pipeline.ipynb` | Main object outline, stereo and position calculation. |
-| `tools/object_runs.csv` | Settings for each object run. |
-| `tools/` | Helpers for setup, pose calculation, figures and reports. The [running guide](docs/running.md#tool-map) maps them. |
-| `outputs/original/` | Earlier pipeline results, grouped by task and recording. |
-| `outputs/fixed_grasp/` | Wrist-carried-point comparisons, using the same task and recording structure. |
-| `outputs/summaries/` | Tables and plots comparing recordings. |
-| `outputs/diagnostics/` | Shared diagnostic pictures. |
-| `docs/` | These guides. |
-| `reports/` | Earlier weekly reports, kept as project history. |
-| `recordings/` | Local raw recordings, excluded from Git. |
-| `cache/` | Intermediate frames, videos and masks that can be reused. |
-| `models/` | SAM 2 weights used by the notebook. |
-| `vendor/` | Extracted Meta SDK samples for device work. |
-
-To begin with the saved results, read the guides and watch the videos. To run code,
-use the [setup instructions](docs/running.md). Most reporting and drawing commands
-write files, so the running guide distinguishes inspection from regeneration.
+The handover covers the existing recordings and this implementation. New recordings are not a prerequisite for completing that handover.

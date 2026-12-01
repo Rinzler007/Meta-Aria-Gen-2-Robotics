@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "recording": "pick_02",
+    "label": "pick_02",
+    "start_s": 3.13,
+    "duration_s": 7.13,
+    "prompt_s": 5.23,
+    "prompt": [
+      1223,
+      817
+    ]
+  },
+  "mask_input": "outputs/picking/pick_02/masks.npz",
+  "mask_cache": "cache/masks_pick_02_31_71_52_1223_817.npz",
+  "mask_sha256": "8da82e25d136c904cfb2f780c7947743938c792ed7c218a2109845aca32f3a47",
+  "trajectory_sha256": "183e299f60fb259229f031a3166f4f473aceb2893c3f5411a1fec7d28bfc33e9",
+  "processing": "Retained stereo measurements and SAM masks exported for reproducible comparison. Segmentation was not rerun during the pose repair."
+}

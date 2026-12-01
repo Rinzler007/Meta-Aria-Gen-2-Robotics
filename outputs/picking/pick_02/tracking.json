@@ -1,0 +1,25 @@
+{
+  "label": "pick_02",
+  "samples": 147,
+  "model_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+  "weights_sha256": "205d34789f19699d64b22cf93f9b697f15f28d4025240e31532e504109837218",
+  "seed_pose_sha256": "0b0c6d0c20b98e8f0f11d9c40cb35fa74a3fbef02b5290154fda18f344c77cb9",
+  "crop_xyxy": [
+    847,
+    516,
+    1338,
+    985
+  ],
+  "device": "mps",
+  "feature_seed_version": 2,
+  "feature_material": "object mask",
+  "interpretation": "Object image observations and occluded predictions. Visibility is kept separately; stereo support is checked by the pose stage.",
+  "recording_size_mtime_ns": [
+    158344112,
+    1791486701989589274
+  ],
+  "recording_sha256": "ce19eafeba417b31b7e4a09e5bb35b3106a2c2a7455195e05092f39066500909",
+  "masks_sha256": "8da82e25d136c904cfb2f780c7947743938c792ed7c218a2109845aca32f3a47",
+  "tracks_sha256": "06ea69cf3114762eee7031d4c72cd99e008b2afef5862565a565b97172d926b8",
+  "candidate_tracks": 25
+}

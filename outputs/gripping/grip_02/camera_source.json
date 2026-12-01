@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "recording": "grip_02",
+    "label": "grip_02",
+    "start_s": 0.99,
+    "duration_s": 12.47,
+    "prompt_s": 3.36,
+    "prompt": [
+      1063,
+      712
+    ]
+  },
+  "mask_input": "outputs/gripping/grip_02/masks.npz",
+  "mask_cache": "cache/masks_grip_02_9_124_33_1063_712.npz",
+  "mask_sha256": "7c4aebab42d6a642ee8c5a8dcf3df8e45ce86054b4fc36a90841b6857835aa06",
+  "trajectory_sha256": "ffaf232436f9139ad55db3022e4df147eb7e0fcc703191c57c90f18268e2cb0d",
+  "processing": "Retained stereo measurements and SAM masks exported for reproducible comparison. Segmentation was not rerun during the pose repair."
+}

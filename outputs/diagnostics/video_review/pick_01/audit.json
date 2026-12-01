@@ -1,0 +1,39 @@
+{
+  "label": "pick_01",
+  "mode": "wrist_offset",
+  "pose_sha256": "3702f4aecacf3d635e4674f2895fb1951d77a577b48e9770bc05fe72f0215718",
+  "rows": 129,
+  "interval_s": [
+    1.866156719,
+    6.13165698
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 1.999453646,
+      "to_s": 2.032777866,
+      "samples": 2
+    },
+    {
+      "from_s": 6.13165698,
+      "to_s": 6.13165698,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/picking/pick_01/pose.mp4",
+      "sha256": "56d8e530b7247cc33e55f93ce55299ce3b7c47761c08f13953dcccdba7373690",
+      "frames": 254,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

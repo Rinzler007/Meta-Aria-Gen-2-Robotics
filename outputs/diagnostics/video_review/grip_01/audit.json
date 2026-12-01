@@ -1,0 +1,54 @@
+{
+  "label": "grip_01",
+  "mode": "wrist_offset",
+  "pose_sha256": "4550775aecf177e0d13e17e54f480c02929e793f1474df066bd991a91d50778c",
+  "rows": 326,
+  "interval_s": [
+    2.399343958,
+    13.229711928
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 3.432394688,
+      "to_s": 4.065554793,
+      "samples": 20
+    },
+    {
+      "from_s": 4.165527396,
+      "to_s": 4.165527396,
+      "samples": 1
+    },
+    {
+      "from_s": 9.264131614,
+      "to_s": 9.297455835,
+      "samples": 2
+    },
+    {
+      "from_s": 10.463803073,
+      "to_s": 10.563775678,
+      "samples": 4
+    },
+    {
+      "from_s": 10.663748282,
+      "to_s": 10.730396667,
+      "samples": 3
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/gripping/grip_01/pose.mp4",
+      "sha256": "03f3fc99d37f69d4660d1407df3b27f117a63219395f3292e7d0e7c3d9a4c89f",
+      "frames": 452,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

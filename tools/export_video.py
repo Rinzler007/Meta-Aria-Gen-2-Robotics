@@ -5,7 +5,7 @@ Example: python3 tools/export_video.py scoop_01 pour_02 Use --full-res to keep t
 original image dimensions.
 
 The timestamp is seconds from the first colour frame, matching the project's saved
-tables. Exports go beside each recording's other results in outputs/original/ and require the raw recordings.
+tables. Exports go beside each recording's other results in outputs/ and require the raw recordings.
 """
 
 from project_paths import artifact
@@ -130,7 +130,7 @@ def main():
         total += size
         print(f"{name:12} {n:>7} {dur:>8.1f} {size/1e6:>8.1f} MB  {ow}x{oh}")
 
-    print(f"\n{len(names)} videos, {total/1e6:.0f} MB total, in outputs/original/")
+    print(f"\n{len(names)} videos, {total/1e6:.0f} MB total, in outputs/")
     return 0
 
 

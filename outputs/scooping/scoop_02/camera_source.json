@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "recording": "scoop_02",
+    "label": "scoop_02",
+    "start_s": 1.99,
+    "duration_s": 14.53,
+    "prompt_s": 4.15,
+    "prompt": [
+      1010,
+      807
+    ]
+  },
+  "mask_input": "outputs/scooping/scoop_02/masks.npz",
+  "mask_cache": "cache/masks_scoop_02_19_145_41_1010_807.npz",
+  "mask_sha256": "942d8e9972a5bca85a37ceccc26b34e8c024f1b68fb69168f90601b8e609e519",
+  "trajectory_sha256": "e2ee8c5ae961690a06cf3f0685da5330f80776507c369ca64bc44eb63053b250",
+  "processing": "Retained stereo measurements and SAM masks exported for reproducible comparison. Segmentation was not rerun during the pose repair."
+}

@@ -1,0 +1,54 @@
+{
+  "label": "pick_02",
+  "mode": "wrist_offset",
+  "pose_sha256": "c26ca2aec576061d0d5af447fd43a30692d0de18da1ee63d1ec9a7e2bd35a5c7",
+  "rows": 147,
+  "interval_s": [
+    3.132476301,
+    7.99781078
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 3.16580052,
+      "to_s": 3.265773176,
+      "samples": 4
+    },
+    {
+      "from_s": 4.132202655,
+      "to_s": 4.232175311,
+      "samples": 4
+    },
+    {
+      "from_s": 4.765362655,
+      "to_s": 4.865335312,
+      "samples": 4
+    },
+    {
+      "from_s": 6.364924687,
+      "to_s": 6.398248905,
+      "samples": 2
+    },
+    {
+      "from_s": 7.99781078,
+      "to_s": 7.99781078,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/picking/pick_02/pose.mp4",
+      "sha256": "d4ea7955aa214e99cf1298d4c79f0f3b85464ef5f36da79ba9e1dac116145d17",
+      "frames": 214,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

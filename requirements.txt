@@ -11,8 +11,8 @@ projectaria_client_sdk==2.5.0
 # Load SAM 2 and its video predictor to obtain and propagate object masks.
 ultralytics==8.4.157
 
-# Run the neural-network models used by SAM 2. These versions are pinned with the
-# predictor environment.
+# Run SAM 2 and the pinned CoTracker model used for object-image correction.
+# Keep the Torch versions from the predictor environment.
 torch==2.13.0
 torchvision==0.28.0
 
@@ -25,7 +25,7 @@ numpy==2.5.3
 pandas==3.0.5
 matplotlib==3.11.2
 
-# Search nearby surface points and smooth displayed trajectories using SciPy.
+# Interpolate rotations, compare angle calculations and query nearby surface points.
 scipy==1.17.1
 
 # Read video frames and provide the associated ffmpeg support.

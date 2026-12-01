@@ -1,0 +1,39 @@
+{
+  "label": "pour_03",
+  "mode": "wrist_offset",
+  "pose_sha256": "8847160b103ca7531310409d11242fc26834dc1b3c89efe69c0b68f4321b3dca",
+  "rows": 251,
+  "interval_s": [
+    2.299371771,
+    10.630425885
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [],
+  "outline_review_intervals": [
+    {
+      "from_s": 4.565418802,
+      "to_s": 5.431848489,
+      "samples": 27
+    },
+    {
+      "from_s": 5.498496927,
+      "to_s": 8.497676302,
+      "samples": 91
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/pouring/pour_03/pose.mp4",
+      "sha256": "9552189897872d73e7da7b2cf328b747e1c8f0f32b4081f7748f30d150cee174",
+      "frames": 358,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

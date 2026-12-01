@@ -1,0 +1,90 @@
+{
+  "label": "grip_03b",
+  "mode": "wrist_offset",
+  "pose_sha256": "90f571a0343b2807ccf5a6b97c0f63fda35db8583a329ec231a56986580cfa59",
+  "rows": 350,
+  "interval_s": [
+    4.298825677,
+    15.928977655
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [
+    {
+      "from_s": 12.030044738,
+      "to_s": 13.762903853,
+      "samples": 53
+    }
+  ],
+  "outline_review_intervals": [
+    {
+      "from_s": 4.332149895,
+      "to_s": 4.332149895,
+      "samples": 1
+    },
+    {
+      "from_s": 5.098607083,
+      "to_s": 5.231903958,
+      "samples": 5
+    },
+    {
+      "from_s": 5.431849322,
+      "to_s": 5.565146197,
+      "samples": 5
+    },
+    {
+      "from_s": 6.098333801,
+      "to_s": 6.098333801,
+      "samples": 1
+    },
+    {
+      "from_s": 6.164982239,
+      "to_s": 6.198306458,
+      "samples": 2
+    },
+    {
+      "from_s": 6.298279114,
+      "to_s": 6.298279114,
+      "samples": 1
+    },
+    {
+      "from_s": 6.364927551,
+      "to_s": 6.364927551,
+      "samples": 1
+    },
+    {
+      "from_s": 6.431575989,
+      "to_s": 6.431575989,
+      "samples": 1
+    },
+    {
+      "from_s": 11.23026354,
+      "to_s": 11.963396302,
+      "samples": 23
+    },
+    {
+      "from_s": 13.829552291,
+      "to_s": 13.962849114,
+      "samples": 5
+    },
+    {
+      "from_s": 14.029497551,
+      "to_s": 14.029497551,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/gripping/grip_03b/pose.mp4",
+      "sha256": "b575123f85767394951b435ec7ffac189eeb6aa6a43a951666ae9700ea70b77b",
+      "frames": 499,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

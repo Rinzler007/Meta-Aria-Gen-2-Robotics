@@ -18,12 +18,15 @@ import re
 import subprocess
 import sys
 import time
+import shutil
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 NB = REPO / "notebooks" / "object_pipeline.ipynb"
 RUNS = REPO / "tools" / "object_runs.csv"
-JUPYTER = Path.home() / "projectaria_gen2_python_env" / "bin" / "jupyter"
+JUPYTER = Path(sys.executable).with_name("jupyter")
+if not JUPYTER.is_file():
+    JUPYTER = shutil.which("jupyter")
 
 # Select notebook report lines to print after each run. Other cell outputs remain saved in
 # the executed notebook.
@@ -71,6 +74,8 @@ def run_one(row, nb):
     duration = row.get("duration_s") or "4.0"
     # For older rows without prompt_s, use start_s as the prompt-frame time.
     prompt_s = row.get("prompt_s") or row["start_s"]
+    if not JUPYTER:
+        raise RuntimeError("Install Jupyter in the active Python environment first")
     configure(nb, row["recording"], label, row["start_s"], row["prompt_x"], row["prompt_y"],
               duration, prompt_s)
     print(f"\n=== {label}  window {row['start_s']} s for {duration} s  "
@@ -130,7 +135,7 @@ def main():
     if failed:
         print(f"failed: {', '.join(failed)}")
         return 1
-    print("now run tools/object_head_motion.py and tools/object_summary.py")
+    print("Camera measurements saved. Next: python tools/run_project.py")
     return 0
 
 

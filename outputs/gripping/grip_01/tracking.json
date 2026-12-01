@@ -1,0 +1,25 @@
+{
+  "label": "grip_01",
+  "samples": 326,
+  "model_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+  "weights_sha256": "205d34789f19699d64b22cf93f9b697f15f28d4025240e31532e504109837218",
+  "seed_pose_sha256": "598edac411da9100a3169f963c87c216c281de5c5916115bf439d31287e781d5",
+  "crop_xyxy": [
+    851,
+    502,
+    1310,
+    976
+  ],
+  "device": "mps",
+  "feature_seed_version": 3,
+  "feature_material": "red spoon material within initial SAM mask; cereal pixels excluded",
+  "interpretation": "Object image observations and occluded predictions. Visibility is kept separately; stereo support is checked by the pose stage.",
+  "recording_size_mtime_ns": [
+    239347459,
+    1791486732455602129
+  ],
+  "recording_sha256": "816ebe04b98adc47284c9a9127ccbe6d6c6c504d9284016d130bdd85750c6675",
+  "masks_sha256": "be251d7ec27ef83a068bb019461868f4456722fc22f78981793dc0ba4b45cedd",
+  "tracks_sha256": "a551567273747b76b9b00b474e31f3277b519cda0e447b0973888c8e3746dd80",
+  "candidate_tracks": 65
+}

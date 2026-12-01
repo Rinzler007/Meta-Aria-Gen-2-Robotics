@@ -1,124 +1,45 @@
 #!/usr/bin/env python3
-"""Play the recording beside its saved object path and wrist directions.
+"""Play the recording beside the saved object pose. Use --compare for camera comparison.
 
-The dot and route come from the trajectory table. The arrows come from room-coordinate
-wrist rotations in the pose table. They estimate object turning under a steady-grip
-assumption.
-
-The usual display axes face across the wearer, away from them and up. --room keeps the
-recording's room axes. --smooth changes the displayed position line.
-
-Example: python3 tools/animate_pose.py pour_02 Use --still for selected moments in one
-picture. Rebuilding requires the raw recording. Videos and still figures go beside the other outputs for that recording. See docs/deliverables.md for the display-clock and stationary-object
-rules.
+The black dot is the predicted object point. RGB arrows show measured wrist axes
+at that point. No smoothing, automatic angle reset or stationary flattening is applied.
 """
-
-from project_paths import artifact, SUMMARIES
-
+from project_paths import run_dir, runs
 import argparse
 import csv
+import json
+import hashlib
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-import numpy as np
-from PIL import Image
+import imageio_ffmpeg
 import matplotlib
-# Save figures directly to files when running from a terminal.
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib import animation
-
+from matplotlib.animation import FFMpegWriter
+import numpy as np
 from projectaria_tools.core import data_provider
-from projectaria_tools.core.sensor_data import TimeDomain, TimeQueryOptions
-
-REPO = Path(__file__).resolve().parent.parent
-OUT = SUMMARIES
-RECORDINGS = REPO / "recordings"
-RUNS = REPO / "tools" / "object_runs.csv"
-
-# Draw each wrist arrow 7 cm long so it is visible beside the path. This length is a display
-# setting.
+from projectaria_tools.core.sensor_data import TimeDomain, TimeQueryOptions, VioStatus, TrackingQuality
+from view_frame import view_rotation
+from object_pose import REPO, nearest_index, read_vio_poses, vio_at_time
 ARROW_CM = 7.0
-
-# Use red for wrist x, green for wrist y and blue for wrist z.
 AXIS_COLOURS = ("#D62728", "#2CA02C", "#1F77B4")
-
-# Write 30 video frames per second. Each playback time will use nearby saved measurements.
 FPS = 30
-
-# Trim 0.2 seconds from each end of a long enough detected hold for display. The pose CSV
-# keeps its original reference time.
-GRIP_SETTLE_S = 0.2
-
-# Reduce camera images to about this width for the still figure.
-STILL_FRAME_PX = 800
+CAMERA_COLOUR = "#F08025"
 
 
-def load(label, recording, start_s=None, room=False, window=0):
-    """Load object positions and wrist rotations, then match them by time.
-
-    Return the recording path, trajectory times, display positions, rotations, angles
-    and display flags. Unless room is requested, use fixed wearer-facing axes. Optional
-    smoothing affects positions only.
-    """
-    pose_f = artifact(label, "pose.csv")
-    traj_f = artifact(label, "trajectory.csv")
-    if not pose_f.exists() or not traj_f.exists():
-        return None
-    vrs = sorted(RECORDINGS.glob(f"{recording}_*.vrs"))
-    if not vrs:
-        return None
-
-    pose = list(csv.DictReader(pose_f.open()))
-    traj = list(csv.DictReader(traj_f.open()))
-
-    # Read the touch tool's stationary-object classification. Later code replaces its
-    # displayed positions with one median position.
-    resting = False
-    tr = OUT / "touch_release.csv"
-    if tr.exists():
-        for r in csv.DictReader(tr.open()):
-            if r["label"] == label and r.get("resting") == "yes":
-                resting = True
-
-    pt = np.array([float(r["time_s"]) for r in pose])
-    # Read room-coordinate wrist directions so the arrows retain the starting orientation.
-    # The angle uses the separate relative rotation.
-    pR = np.stack([np.array([float(r[f"room_m{i}{j}"]) for i in range(3) for j in range(3)]
-                            ).reshape(3, 3) for r in pose])
-    deg = np.array([float(r["turned_deg"]) for r in pose])
-
-    tt = np.array([float(r["time_s"]) for r in traj])
-    # Read camera-derived object positions from the trajectory's room columns, in metres.
-    tx = np.array([[float(r["world_x"]), float(r["world_y"]), float(r["world_z"])]
-                   for r in traj])
-
-    # For each trajectory time, find the closest wrist-pose time. The two files have
-    # different frame counters.
-    idx = np.array([int(np.argmin(np.abs(pt - t))) for t in tt])
-    R = pR[idx]
-
-    # Draw a pose only when its saved time is within 0.05 seconds of the trajectory time.
-    held = np.array([abs(pt[j] - t) <= 0.05 for j, t in zip(idx, tt)])
-
-    if resting:
-        # For a stationary classification, replace the displayed path with one median
-        # position.
-        tx = np.repeat(np.median(tx, axis=0)[None, :], len(tx), axis=0)
-
-    if not room and start_s is not None:
-        from view_frame import view_rotation, smooth
-        V, _gap = view_rotation(recording, start_s)
-        if V is not None:
-            # Subtract the first object position and turn the path into the fixed display
-            # axes.
-            tx = (tx - tx[0]) @ V.T
-            # Express each room-coordinate wrist direction in those same display axes.
-            R = np.einsum("ij,kjl->kil", V, R)
-    if window and not resting:
-        from view_frame import smooth
-        tx = smooth(tx, window)
-    return vrs[0], tt, tx, R, deg[idx], held, resting
+def load(label, directory=None):
+    """Read the same saved samples used by the static plot and summary."""
+    directory = Path(directory) if directory is not None else run_dir(label)
+    summary = json.loads((directory/"summary.json").read_text())
+    with (directory/"pose.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    def values(keys):
+        return np.array([[float(row[k] or "nan") for k in keys] for row in rows])
+    return summary, values(["time_s"])[:,0], values([f"object_m{i}3" for i in range(3)]), values(
+        [f"wrist_m{i}{j}" for i in range(3) for j in range(3)]).reshape(-1,3,3), values(
+        ["wrist_turned_deg" if rows[0].get('wrist_turned_deg') else "turned_deg"])[:,0], values([f"stereo_{a}" for a in "xyz"])
 
 
 def draw_frame(ax3d, tx, pR, k, lims, names):
@@ -149,20 +70,6 @@ def draw_frame(ax3d, tx, pR, k, lims, names):
     ax3d.view_init(elev=20, azim=-75)
 
 
-def settled(hi, tt):
-    """Trim the display interval at both ends when enough samples remain.
-
-    The saved pose data is unchanged. Short intervals keep their original samples.
-    """
-    if GRIP_SETTLE_S <= 0 or not len(hi):
-        return hi
-    a, b = tt[hi[0]] + GRIP_SETTLE_S, tt[hi[-1]] - GRIP_SETTLE_S
-    if b - a < 1.0:
-        return hi
-    keep = hi[(tt[hi] >= a) & (tt[hi] <= b)]
-    return keep if len(keep) >= 5 else hi
-
-
 def draw_empty(ax3d, lims, names, note):
     """Draw the empty graph and a message when no pose is being displayed."""
     ax3d.clear()
@@ -187,174 +94,174 @@ def equal_limits(tx):
 AXIS_NAMES = ("x (cm)", "y (cm)", "z (cm)")
 
 
-def animate(label, recording, dest, start_s=None, room=False, window=0):
-    got = load(label, recording, start_s, room, window)
-    if got is None:
-        return None
-    vrs, tt, tx, pR, deg, held, resting = got
-    names = AXIS_NAMES
+def broken_path(points, times):
+    """Insert a gap in the drawn line wherever tracking has no nearby sample."""
+    out = []
+    for i, point in enumerate(points):
+        if i and times[i]-times[i-1] > .05:
+            out.append([np.nan]*3)
+        out.append(point)
+    return np.asarray(out)
 
-    provider = data_provider.create_vrs_data_provider(str(vrs))
+
+def draw_method(axis, positions, rotations, times, index, limits, live, camera=False, control=False,predicted=False):
+    """Use the established arrows and black dot without joining missing intervals."""
+    draw_frame(axis, positions, rotations, index, limits, AXIS_NAMES)
+    for line, points, clock in zip(axis.lines[:2], (positions, positions[:index+1]), (times, times[:index+1])):
+        line.set_data_3d((broken_path(points, clock)*100).T)
+    if camera:
+        axis.lines[1].set_color(CAMERA_COLOUR)
+        for dot in axis.collections:
+            dot.set_color(CAMERA_COLOUR)
+    elif predicted:
+        for dot in axis.collections:
+            dot.set_facecolor('none');dot.set_edgecolor('black')
+    if not live or control:
+        for arrow in axis.lines[2:]:
+            arrow.set_visible(False)
+    if not live:
+        for dot in axis.collections:
+            dot.set_visible(False)
+
+
+def render(label, compare=False, directory=None):
+    """Project saved points into real video frames and draw their time-aligned route."""
+    directory = Path(directory) if directory is not None else run_dir(label)
+    summary, times, carried_room, wrist_rotations, angles, camera_room = load(label,directory)
+    with (directory/'pose.csv').open() as stream:
+        sources=[row['source'] for row in csv.DictReader(stream)]
+    corrected=bool(summary.get('position_method'))
+    control = summary["mode"] == "camera_control"
+    config = runs()[label]
+    display, display_gap = view_rotation(config["recording"], float(config["start_s"]))
+    if display is None:
+        raise ValueError("No accepted glasses pose for choosing display directions")
+    origin = carried_room[0].copy()
+    positions = (carried_room-origin) @ display.T
+    camera = (camera_room-origin) @ display.T
+    rotations = np.einsum("ij,njk->nik", display, wrist_rotations)
+    all_positions = np.concatenate([positions,camera]) if compare else positions
+    limits = equal_limits(all_positions[np.isfinite(all_positions).all(axis=1)])
+    provider = data_provider.create_vrs_data_provider(str(REPO/"recordings"/summary["recording"]))
     rgb = provider.get_stream_id_from_label("camera-rgb")
-    first_ns = provider.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
-
-    # Play the recording from its beginning. Show the graph only near pose samples inside
-    # the displayed hold.
-    hi = settled(np.nonzero(held)[0], tt)
-    if not len(hi):
-        return None
-    t_touch, t_release = float(tt[hi[0]]), float(tt[hi[-1]])
-    times = np.arange(0.0, t_release + 1.0 / FPS, 1.0 / FPS)
-    # Match each playback time to its nearest trajectory position and check that a nearby
-    # pose exists.
-    near = np.array([int(np.argmin(np.abs(tt - t))) for t in times])
-    live = np.array([bool(held[j]) and abs(tt[j] - t) <= 0.05 for j, t in zip(near, times)])
-
-    fig = plt.figure(figsize=(13, 5.4))
-    ax_img = fig.add_axes([0.01, 0.06, 0.46, 0.88])
-    ax_img.axis("off")
-    ax_3d = fig.add_subplot(1, 2, 2, projection="3d")
-    ax_3d.set_position([0.52, 0.04, 0.45, 0.92])
-
-    # Choose graph limits from the displayed hold so the action fills the available space.
-    lims = equal_limits(tx[hi])
-    # Create the camera-image panel once. Replace its pixels as playback advances.
-    f0 = provider.get_image_data_by_time_ns(
-        rgb, first_ns, TimeDomain.DEVICE_TIME,
-        TimeQueryOptions.CLOSEST)[0].to_numpy_array()
-    im = ax_img.imshow(f0)
-    title = fig.suptitle("", fontsize=12)
-    frame_note = ("x is to the wearer's right, y is away from them, z is up" if not room
-                  else "x, y and z are the odometry's own axes")
-
-    def step(k):
-        frame = provider.get_image_data_by_time_ns(
-            rgb, first_ns + int(times[k] * 1e9), TimeDomain.DEVICE_TIME,
-            TimeQueryOptions.CLOSEST)[0].to_numpy_array()
-        im.set_data(frame)
-        if live[k]:
-            # Find this playback moment within the displayed hold and draw the route up to
-            # it.
-            j = min(int(np.searchsorted(hi, near[k])), len(hi) - 1)
-            draw_frame(ax_3d, tx[hi], pR[hi], j, lims, names)
-            title.set_text(f"{label}    {times[k] - t_touch:5.2f} s since the touch    "
-                           f"turned {deg[hi][j]:5.1f} degrees\n{frame_note}")
-        else:
-            draw_empty(ax_3d, lims, names, "waiting for the hand")
-            title.set_text(f"{label}    {times[k]:5.2f} s    reaching for the object, the "
-                           f"pose starts at {t_touch:.2f} s\n{frame_note}")
-        return ()
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    writer = animation.FFMpegWriter(fps=FPS, bitrate=2600)
-    anim = animation.FuncAnimation(fig, step, frames=len(times), blit=False)
-    anim.save(str(dest), writer=writer, dpi=110)
+    first_image, first_record = provider.get_image_data_by_index(rgb,0)
+    first_ns = first_record.capture_timestamp_ns
+    last_ns = provider.get_image_data_by_index(rgb,provider.get_num_data(rgb)-1)[1].capture_timestamp_ns
+    calibration = provider.get_device_calibration().get_camera_calib("camera-rgb")
+    device_from_rgb = np.asarray(calibration.get_transform_device_camera().to_matrix()).reshape(4,4)
+    vt, vp, sessions = read_vio_poses(provider, first_ns)
+    window_end=float(config["start_s"])+float(config["duration_s"])
+    finish = min((last_ns-first_ns)/1e9, window_end if control else max(window_end,times[-1]+.75))
+    playback = np.arange(max(0,float(config["start_s"])),finish+1e-9,1/FPS)
+    fig = plt.figure(figsize=(19.2,6) if compare else (13,5.4))
+    image_axis = fig.add_axes([.005,.10,.305 if compare else .46,.77]);image_axis.axis("off")
+    graphs = ([fig.add_axes([.345,.10,.295,.73],projection="3d"),fig.add_axes([.675,.10,.295,.73],projection="3d")]
+              if compare else [fig.add_axes([.52,.10,.45,.73],projection="3d")])
+    fig.text(.157 if compare else .23,.885,"Recording",ha="center",fontsize=12)
+    if compare:
+        fig.text(.49,.885,"Camera position",ha="center",fontsize=12,color=CAMERA_COLOUR)
+    fig.text(.82 if compare else .74,.885,"Camera control" if control else "Object point with image correction" if corrected else "Object point followed with the wrist",ha="center",fontsize=12)
+    artist = image_axis.imshow(first_image.to_numpy_array())
+    dots = [image_axis.plot([],[],"o",color=c,ms=6,markeredgecolor="white",markeredgewidth=1.2)[0]
+            for c in ((CAMERA_COLOUR,"black") if compare else ("black",))]
+    title = fig.suptitle("",fontsize=12)
+    caption = ("The bowl stays on the table. The graph preserves its measured position scatter. Orientation is unavailable." if control else
+               "Black dot: estimated object point. Arrows: measured wrist directions. Turning assumes a fixed grip.")
+    if config["recording"].startswith("grip_"):
+        caption = "Gripping task: the grip can change. The black object point and turning assume a fixed relationship to the wrist."
+    if corrected:
+        caption = "Solid dot: tracked point with stereo support. Hollow dot: prediction. Arrows and turning describe the wrist."
+    fig.text(.5,.028,caption,ha="center",fontsize=9)
+    destination = directory/("comparison.mp4" if compare else "pose.mp4")
+    temporary = destination.with_name(destination.stem+".partial.mp4")
+    matplotlib.rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()
+    writer = FFMpegWriter(fps=FPS,bitrate=2200,extra_args=["-threads","2"])
+    max_rgb_gap, projected = 0., 0
+    with writer.saving(fig,str(temporary),dpi=100):
+        for clock in playback:
+            image, record = provider.get_image_data_by_time_ns(rgb,first_ns+int(clock*1e9),TimeDomain.DEVICE_TIME,TimeQueryOptions.CLOSEST)
+            pixels = image.to_numpy_array();artist.set_data(pixels)
+            actual = (record.capture_timestamp_ns-first_ns)/1e9
+            max_rgb_gap = max(max_rgb_gap,abs(actual-clock))
+            index = int(np.argmin(abs(times-actual)))
+            live = times[0]-1e-8 <= actual <= times[-1]+1e-8 and abs(times[index]-actual) <= .05
+            if actual < times[0]:
+                for graph in graphs:
+                    draw_empty(graph,limits,AXIS_NAMES,"waiting for usable camera positions" if control else "waiting for the saved reference")
+            else:
+                methods = (camera,positions) if compare else (positions,)
+                for k,(graph,points) in enumerate(zip(graphs,methods)):
+                    available=live and np.isfinite(points[index]).all()
+                    predicted=corrected and not (compare and k==0) and sources[index] not in ('image_track_stereo','initial_object_feature_stereo')
+                    draw_method(graph,points,rotations,times,index,limits,available,camera=compare and k==0,control=control,predicted=predicted)
+                    if live and not available:
+                        graph.text2D(.5,.9,'Object position unavailable' if not (compare and k==0) else 'Camera position unavailable',transform=graph.transAxes,ha='center',fontsize=10)
+            timing = f"{actual:.2f} s in recording"
+            if live:
+                timing += f"    {actual-times[0]:.2f} s since reference"
+                if not control:
+                    timing += f"    wrist-derived turn {angles[index]:.1f} degrees"
+                if corrected:
+                    timing += ('    object position unavailable' if sources[index]=='object_position_unavailable' else
+                               '    wrist prediction; image correction unavailable' if sources[index]=='wrist_prediction_no_image_support' else
+                               '    object point predicted' if sources[index] not in ('image_track_stereo','initial_object_feature_stereo') else
+                               '    stereo-supported object point')
+            else:
+                timing += (("    camera positions not yet available" if control else "    before the held reference") if actual < times[0] else
+                           ("    camera interval ended" if control else "    held interval ended") if actual > times[-1] else "    tracking sample unavailable")
+            title.set_text(f"{label}    {timing}\nx is right at the window start, y is forward at the window start, z is up")
+            head = vio_at_time(vt,vp,actual,.05,sessions)
+            projection = np.linalg.inv(head[0]@device_from_rgb) if head is not None else None
+            for dot,points in zip(dots, (camera_room,carried_room) if compare else (carried_room,)):
+                dot.set_data([],[])
+                if corrected and dot is dots[-1]:
+                    predicted=sources[index] not in ('image_track_stereo','initial_object_feature_stereo')
+                    dot.set_markerfacecolor('none' if predicted else 'black')
+                    dot.set_markeredgecolor('black' if predicted else 'white')
+                if not live or projection is None or not np.isfinite(points[index]).all():
+                    continue
+                point = projection @ np.r_[points[index],1]
+                pixel = calibration.project(point[:3]) if point[2]>0 else None
+                if pixel is not None:
+                    u,v = np.asarray(pixel).reshape(2)
+                    if 0<=u<pixels.shape[1] and 0<=v<pixels.shape[0]:
+                        dot.set_data([u],[v]);projected+=1
+            writer.grab_frame()
     plt.close(fig)
-    return {"frames": len(times), "seconds": float(times[-1]), "touch_s": t_touch,
-            "release_s": t_release, "held_s": float(t_release - t_touch),
-            "max_deg": float(deg[hi].max()), "resting": resting}
-
-
-def still(label, recording, dest, n=6, start_s=None, room=False, window=0):
-    """Save selected recording moments beside their pose graphs in one picture."""
-    got = load(label, recording, start_s, room, window)
-    if got is None:
-        return None
-    vrs, tt, tx, pR, deg, held, resting = got
-    names = AXIS_NAMES
-    # Choose still-image moments from the trimmed display interval.
-    hi = settled(np.nonzero(held)[0], tt)
-    if not len(hi):
-        return None
-    tt, tx, pR, deg = tt[hi], tx[hi], pR[hi], deg[hi]
-    provider = data_provider.create_vrs_data_provider(str(vrs))
-    rgb = provider.get_stream_id_from_label("camera-rgb")
-    first_ns = provider.get_image_data_by_index(rgb, 0)[1].capture_timestamp_ns
-
-    picks = np.linspace(0, len(tt) - 1, n).round().astype(int)
-    lims = equal_limits(tx)
-    fig, axes = plt.subplots(2, n, figsize=(3.0 * n, 6.4))
-    for col, k in enumerate(picks):
-        frame = provider.get_image_data_by_time_ns(
-            rgb, first_ns + int(tt[k] * 1e9), TimeDomain.DEVICE_TIME,
-            TimeQueryOptions.CLOSEST)[0].to_numpy_array()
-        # Keep every few image rows and columns to reduce the stored screenshot size.
-        step = max(1, frame.shape[1] // STILL_FRAME_PX)
-        axes[0, col].imshow(frame[::step, ::step])
-        axes[0, col].axis("off")
-        axes[0, col].set_title(f"{tt[k] - tt[0]:.2f} s", fontsize=10)
-
-        axes[1, col].remove()
-        ax3d = fig.add_subplot(2, n, n + col + 1, projection="3d")
-        draw_frame(ax3d, tx, pR, k, lims, names)
-        ax3d.set_title(f"turned {deg[k]:.0f} deg", fontsize=10)
-        # Use short axis labels so the small panels remain readable.
-        ax3d.set_xlabel("x", fontsize=8); ax3d.set_ylabel("y", fontsize=8)
-        ax3d.set_zlabel("z", fontsize=8)
-        ax3d.tick_params(labelsize=5)
-
-    axes_note = ("x is to the wearer's right, y is away from them, z is up"
-                 if not room else "x, y and z are the odometry's own axes, "
-                                  "whose horizontal pair points wherever the session began")
-    fig.suptitle(f"{label}:  the recording above, the object's SE(3) pose below. Red, green "
-                 f"and blue are the object's own x, y and z.\n{axes_note}", fontsize=11)
-    fig.tight_layout()
-    fig.savefig(dest, dpi=95, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    # Save an RGB image because this figure uses no transparency.
-    Image.open(dest).convert("RGB").save(dest, optimize=True)
-    return {"frames": len(tt), "moments": n}
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("only", nargs="*", help="labels to draw; default is all of them")
-    ap.add_argument("--still", action="store_true",
-                    help="write one picture of a few moments to outputs/, no video")
-    ap.add_argument("--moments", type=int, default=6, metavar="N",
-                    help="how many moments the still picture holds, default 6. Fewer means "
-                         "each one is drawn larger, which is what a slide needs")
-    ap.add_argument("--room", action="store_true",
-                    help="draw in the odometry's own axes, whose horizontal directions mean "
-                         "a different thing in every recording")
-    ap.add_argument("--smooth", type=int, default=0, metavar="N",
-                    help="calm the line by fitting a quadratic through each N frames, for "
-                         "eg. 9. It does not make the position more accurate")
-    args = ap.parse_args()
-
-    runs = list(csv.DictReader(RUNS.open()))
-    done = 0
-    for r in runs:
-        label = r.get("label") or r["recording"]
-        if args.only and label not in args.only:
-            continue
-        if args.still:
-            # Include a non-default moment count in the filename so the usual six-panel
-            # figure stays separate.
-            tail = "" if args.moments == 6 else f"_{args.moments}"
-            dest = artifact(label, f"pose_moments{tail}.png")
-            got = still(label, r["recording"], dest, args.moments,
-                        float(r["start_s"]), args.room, args.smooth)
-        else:
-            dest = artifact(label, "pose.mp4")
-            got = animate(label, r["recording"], dest,
-                          float(r["start_s"]), args.room, args.smooth)
-        if got is None:
-            print(f"{label:<16} needs the recording and the pose file, skipped")
-            continue
-        done += 1
-        size = f"{dest.stat().st_size / 1e6:.1f} MB"
-        print(f"{label:<16} {got['frames']:>4} frames  {size:>8}  {dest.relative_to(REPO)}")
-
-    print(f"\nwrote {done} file(s)")
-    if not args.still:
-        print("The recording plays on the left. On the right, three arrows sit at the")
-        print("object's place in the room and turn exactly as the pose file says.")
-    if not args.room:
-        print("The box is turned about the vertical to face the way the wearer was facing,")
-        print("so right on the screen is right in the room. tools/view_frame.py explains it.")
-    return 0 if done else 1
+    temporary.replace(destination)
+    report = {"video":destination.name,"frames":len(playback),"fps":FPS,"panels":len(graphs)+1,
+              "pose_sha256":hashlib.sha256((directory/'pose.csv').read_bytes()).hexdigest(),
+              "video_sha256":hashlib.sha256(destination.read_bytes()).hexdigest(),
+              "max_rgb_time_gap_s":max_rgb_gap,"projected_dots":projected,
+              "common_origin_room_m":origin.tolist(),"room_to_display_rotation":display.tolist(),
+              "display_vio_time_gap_s":float(display_gap),"positions_smoothed":False,
+              "pose_interval_s":[float(times[0]),float(times[-1])],"playback_interval_s":[float(playback[0]),float(playback[-1])],"arrows":"measured wrist axes at estimated object point",
+              "angle":"unchanged turned_deg from pose.csv; fixed-grip estimate",
+              "physical_accuracy":"unmeasured"}
+    name = "comparison_render.json" if compare else "render.json"
+    (directory/name).write_text(json.dumps(report,indent=2)+"\n")
+    print(f"{label}: {destination.name}, {len(playback)} frames",flush=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("only",nargs="*",help="labels; default all configured runs")
+    parser.add_argument("--compare",action="store_true",help="add a second graph for camera positions")
+    parser.add_argument("--jobs",type=int,default=2,help="number of independent video processes; default 2")
+    args = parser.parse_args()
+    labels=list(dict.fromkeys(args.only or list(runs())))
+    if args.jobs < 1:
+        parser.error("jobs must be positive")
+    for label in labels:
+        if label not in runs():
+            parser.error(f"unknown run: {label}")
+    if args.jobs > 1 and len(labels) > 1:
+        # Matplotlib stays in separate processes. Each process writes a different run.
+        def one(label):
+            options=["--compare"] if args.compare else []
+            subprocess.run([sys.executable,str(Path(__file__).resolve()),label,"--jobs","1",*options],check=True)
+        with ThreadPoolExecutor(max_workers=min(args.jobs,len(labels))) as pool:
+            list(pool.map(one,labels))
+    else:
+        for label in labels:
+            render(label,args.compare)

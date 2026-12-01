@@ -1,0 +1,93 @@
+{
+  "label": "pour_03",
+  "recording": "pour_03_20261008_150203.vrs",
+  "hand": "right",
+  "mode": "wrist_offset",
+  "sampling": "actual RGB capture times; Meta SDK wrist interpolation across present-hand brackets <=80 ms",
+  "vio_evaluation": "rotation and translation interpolated within accepted same-session spans <=120 ms; otherwise nearest accepted within 50 ms",
+  "interval_source": "video_reviewed_held_interval",
+  "grip_note": "Fixed grip is assumed during the configured interval.",
+  "pose_note": "The handle grip is closed after the approach at about 2.0 s. Include the full return and placement, stopping before release.",
+  "grasp_requested_s": 2.3,
+  "grasp_sample_s": 2.299371771,
+  "end_s": 10.65,
+  "max_gap_s": 0.05,
+  "initial_observation": {
+    "samples": 1,
+    "time_s": 2.2867,
+    "time_gap_s": 0.012671770999999943,
+    "coordinate_conversion": "saved stereo device point evaluated with common-time VIO",
+    "wrist_evaluated_at_camera_time_s": 2.2867
+  },
+  "initial_object_pose_room": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.35674922190564906
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      -0.027828920062389184
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      -0.4872784593599655
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "object_in_wrist": [
+    [
+      -0.7470107442991007,
+      -0.6571748746077257,
+      0.10047951077718822,
+      -0.15198689420018915
+    ],
+    [
+      0.660264205239231,
+      -0.715729894202421,
+      0.22755636186403952,
+      -0.11601641035404134
+    ],
+    [
+      -0.07762813395612247,
+      0.23633007157217856,
+      0.9685669672713285,
+      -0.05256083811668022
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "pose_rows": 251,
+  "wrist_samples": 251,
+  "rejected_samples": {
+    "missing_hand": 0,
+    "vio_gap": 0,
+    "invalid_pose": 0
+  },
+  "paired_camera_samples": 251,
+  "median_disagreement_cm": 15.925955143476267,
+  "p95_disagreement_cm": 26.77451886360126,
+  "trajectory_sha256": "1a6d20c2f51a35b5e519b40e30d409932690a1a3c8c4c5c84694ec9302f7ecc0",
+  "camera_comparison": "original camera-position algorithm using saved stereo device points and the same common-time head evaluation as the wrist method",
+  "position_source": "camera point at reference carried with wrist",
+  "orientation_source": "chosen room-aligned axes at reference, then wrist-derived turning; physical object axes unmeasured",
+  "assumptions": [
+    "Fixed grip is assumed during the configured interval.",
+    "Hand tracking and glasses tracking have finite measurement error."
+  ],
+  "interpretation": "Camera disagreement is a comparison between estimates. It is not ground-truth error. Returning to the same physical orientation should return close to zero under a fixed grip and accurate tracking; no angle is forced to zero."
+}

@@ -303,7 +303,7 @@ def manifest(repo, dest):
         "The `.vrs` files themselves are far too large for git and are excluded by "
         "`.gitignore`, so this table is the record of what exists and what each one holds.",
         "",
-        "Every October recording is in its task and recording folder under `outputs/original/` as an mp4 with its timestamps burnt in, "
+        "Every October recording is in its task and recording folder under `outputs/` as an mp4 with its timestamps burnt in, "
         "beside the pose video made from it. Both are committed. The same set is on "
         "Drive as well: "
         "[October recordings](https://drive.google.com/drive/folders/1L0lLAV54Fm30vN5Cqwuc7e3UM32n7d_4?usp=sharing).",
@@ -390,7 +390,7 @@ def manifest(repo, dest):
         "",
         "## Reading the columns",
         "",
-        "**Acting hand** is whichever hand travelled furthest, which is the one holding "
+        "**Acting hand** is whichever hand travelled furthest, used here as a heuristic for the hand holding "
         "the object. This matters more than the overall percentage, because a recording "
         "can track the resting hand perfectly and still be useless.",
         "",
@@ -408,7 +408,7 @@ def manifest(repo, dest):
         "metres is the wearer walking about. Reaching never spans that far.",
         "",
         "**Video** is the recording itself and **Pose video** is that same footage beside "
-        "the object's axes turning in the room. Both link the copies in its task and recording folder under `outputs/original/`, which "
+        "the predicted object point and measured wrist arrows. Both link the copies in its task and recording folder under `outputs/`, which "
         "are committed, so they are always the files that match the results in `outputs/`. "
         "`tools/export_video.py` writes the first and `tools/animate_pose.py` the second.",
         "",
@@ -425,6 +425,7 @@ def main():
     ap.add_argument("files", nargs="*", help="recordings to check")
     ap.add_argument("--manifest", action="store_true",
                     help="regenerate docs/recordings.md from everything in recordings/")
+    ap.add_argument("--output", type=Path, help="destination for --manifest; default docs/recordings.md")
     ap.add_argument("--no-sheets", action="store_true",
                     help="skip the contact sheets, which are the slow part")
     args = ap.parse_args()
@@ -433,7 +434,7 @@ def main():
     repo = Path(__file__).resolve().parent.parent
 
     if args.manifest:
-        manifest(repo, repo / "docs" / "recordings.md")
+        manifest(repo, args.output or repo / "docs" / "recordings.md")
         return 0
 
     if not args.files:

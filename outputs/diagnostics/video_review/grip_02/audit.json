@@ -1,0 +1,70 @@
+{
+  "label": "grip_02",
+  "mode": "wrist_offset",
+  "pose_sha256": "0d314dff9b10e0b943df9eed94c8dd5bdbc7890774c4cc4ae76222168db8ac44",
+  "rows": 254,
+  "interval_s": [
+    3.099152083,
+    11.530175938
+  ],
+  "max_rgb_gap_s": 0.0,
+  "unavailable_camera_intervals": [
+    {
+      "from_s": 8.397700991,
+      "to_s": 8.530997762,
+      "samples": 5
+    }
+  ],
+  "outline_review_intervals": [
+    {
+      "from_s": 4.765362553,
+      "to_s": 5.031956251,
+      "samples": 9
+    },
+    {
+      "from_s": 6.031682448,
+      "to_s": 6.164979271,
+      "samples": 5
+    },
+    {
+      "from_s": 6.264951928,
+      "to_s": 6.264951928,
+      "samples": 1
+    },
+    {
+      "from_s": 7.931162135,
+      "to_s": 7.931162135,
+      "samples": 1
+    },
+    {
+      "from_s": 7.997810522,
+      "to_s": 7.997810522,
+      "samples": 1
+    },
+    {
+      "from_s": 8.197755729,
+      "to_s": 8.197755729,
+      "samples": 1
+    },
+    {
+      "from_s": 10.463801459,
+      "to_s": 10.463801459,
+      "samples": 1
+    }
+  ],
+  "off_screen_samples": 0,
+  "unavailable_object_samples": 0,
+  "videos": [
+    {
+      "file": "outputs/gripping/grip_02/pose.mp4",
+      "sha256": "64be8e4a07b68bf453073adb8f9b73d373d315206f34b13e9a40b1ae616a539a",
+      "frames": 375,
+      "width": 1300,
+      "height": 540,
+      "fps": 30.0,
+      "decoded": true
+    }
+  ],
+  "physical_accuracy": "not independently measured",
+  "visual_review": "Inspect object_dot.jpg and the rendered-video sheets; automatic flags do not establish correctness."
+}

@@ -1,0 +1,45 @@
+{
+  "video": "pose.mp4",
+  "frames": 388,
+  "fps": 30,
+  "panels": 2,
+  "pose_sha256": "3635509a6603852589fd2dd2580298310097fed6be115780d1492946bdf9d99c",
+  "video_sha256": "3fb5b13ab456203108c0182112dac859456765e9ad45a7354601690afee4954a",
+  "max_rgb_time_gap_s": 0.007068855999996515,
+  "projected_dots": 265,
+  "common_origin_room_m": [
+    0.397694933096138,
+    0.09748409666501352,
+    -0.5186933972499339
+  ],
+  "room_to_display_rotation": [
+    [
+      0.5141234422000919,
+      -0.8577162037529248,
+      0.0
+    ],
+    [
+      0.8577162037529248,
+      0.5141234422000919,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "display_vio_time_gap_s": 0.19993515699999997,
+  "positions_smoothed": false,
+  "pose_interval_s": [
+    2.699262708,
+    11.496857186
+  ],
+  "playback_interval_s": [
+    0.77,
+    13.669999999999996
+  ],
+  "arrows": "measured wrist axes at estimated object point",
+  "angle": "unchanged turned_deg from pose.csv; fixed-grip estimate",
+  "physical_accuracy": "unmeasured"
+}

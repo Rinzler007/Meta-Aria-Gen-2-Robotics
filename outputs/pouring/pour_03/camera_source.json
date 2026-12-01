@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "recording": "pour_03",
+    "label": "pour_03",
+    "start_s": 0.62,
+    "duration_s": 11.9,
+    "prompt_s": 2.72,
+    "prompt": [
+      1240,
+      820
+    ]
+  },
+  "mask_input": "outputs/pouring/pour_03/masks.npz",
+  "mask_cache": "cache/masks_pour_03_6_119_27_1240_820.npz",
+  "mask_sha256": "b191c8a7796cd0bdc6c2036d0d8f8119ea0c5eb096b170904f07afd43b9c9e57",
+  "trajectory_sha256": "1a6d20c2f51a35b5e519b40e30d409932690a1a3c8c4c5c84694ec9302f7ecc0",
+  "processing": "Retained stereo measurements and SAM masks exported for reproducible comparison. Segmentation was not rerun during the pose repair."
+}

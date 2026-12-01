@@ -20,9 +20,9 @@ frames_*/
 # Keep reviewed videos beside each recording's other outputs.
 # Ignore stray video exports elsewhere.
 *.mp4
-!outputs/original/**/recording.mp4
-!outputs/original/**/pose.mp4
-!outputs/fixed_grasp/**/comparison.mp4
+!outputs/**/recording.mp4
+!outputs/**/pose.mp4
+!outputs/**/comparison.mp4
 *.avi
 *.mov
 
@@ -95,3 +95,6 @@ outputs/**/pose_moments_3.png
 
 # Keep optional wide-layout figures local. The renderers provide --row to recreate them.
 outputs/**/*_row.png
+
+# Local notebook execution copy used by the documented batch command.
+notebooks/object_pipeline_local.ipynb

@@ -1,0 +1,25 @@
+{
+  "label": "scoop_03",
+  "samples": 295,
+  "model_revision": "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+  "weights_sha256": "205d34789f19699d64b22cf93f9b697f15f28d4025240e31532e504109837218",
+  "seed_pose_sha256": "17dfcab720891af3f081355f7153c1a2195c6f593776468018228a4eab82d027",
+  "crop_xyxy": [
+    879,
+    428,
+    1334,
+    974
+  ],
+  "device": "mps",
+  "feature_seed_version": 3,
+  "feature_material": "red spoon material within initial SAM mask; cereal pixels excluded",
+  "interpretation": "Object image observations and occluded predictions. Visibility is kept separately; stereo support is checked by the pose stage.",
+  "recording_size_mtime_ns": [
+    316948750,
+    1791486668999270172
+  ],
+  "recording_sha256": "b9e8d66af6b961a503472870045e92b9e3aea90c6321fcf3936dae9238a266a8",
+  "masks_sha256": "bd48d6cc2fc5b7fe43e986f75ec0e16fc8981bc3c31c931e1f8befe05e4ad86d",
+  "tracks_sha256": "b559ccbbf663cf0fd5a9e63d578d0cceb2071cfffd0e57237f6e63352399985f",
+  "candidate_tracks": 65
+}
