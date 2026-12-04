@@ -1,32 +1,83 @@
-# Following an object with Meta Aria Gen 2 glasses
+# Tracking objects with Meta Aria
 
-Pick up a jug, pour from it and put it down. This project estimates the path of one point on that jug using the recording from the glasses. It also reports turning inferred from the wrist while the grip is assumed to stay fixed.
+We recorded four tasks while wearing Meta Aria Gen 2 glasses: pouring from a jug, scooping with a spoon, picking up a tin and changing the grip on a spoon. We want to describe how the object moves while the person performs each task.
 
-The current pipeline combines a wrist prediction with object-image corrections where the fixed relationship failed. The six spoon runs and Pick 3 use those corrections. The pouring runs and Pick 1 and 2 retain the wrist method. The [task-by-task video review](outputs/diagnostics/video_review/README.md) records the checks and remaining limits.
+For example, when we lift the jug and pour from it, we want to follow where it goes and how it turns. The project saves that movement as positions and orientations over time. A position tells us where the object is. An orientation describes which way it faces. Together, they make a **pose**.
 
-Scoop 1, Scoop 3, Grip 1 and Grip 2 use denser points on the spoon material to choose a clearer track. Each spoon run also checks whether the red material is still visible before keeping a model point marked visible. The [tracking trial results](outputs/diagnostics/tracking_improvement_results.csv) explain which settings were retained.
+The output is a video with the recording on the left and a moving graph on the right. The graph shows the estimated route of a point on the object. A separate file saves the same poses so another person can read the results and use them in their own work.
 
-## Start with the video
+## What the glasses give us
 
-Watch the [pouring example](outputs/pouring/pour_02/pose.mp4) or the [picking example](outputs/picking/pick_01/pose.mp4). The recording is on the left. The graph on the right shows the estimated object point moving through the room.
+The recording contains more than the colour video. It also includes the views from the left and right cameras, hand-tracking readings and the movement of the glasses themselves.
 
-The dot is the estimated object point. In corrected runs, a solid dot has visible-feature and stereo support. A hollow dot is a prediction. When an image correction is unavailable, the wrist keeps predicting the point and the video labels that continuation. A genuine missing wrist sample remains unavailable. The three coloured arrows and turning angle describe the wrist. They do not independently measure the object's physical rotation.
+Meta's hand tracker tells us where the wrist is and which way it faces. Meta's glasses tracking tells us how the person's head moved. Our code uses these readings together with the camera pictures to estimate the object's movement.
 
-## How the current pipeline works
+We first choose the part of the recording where the task happens. The settings for each recording are already saved in the repository. The [recording list](docs/recordings.md) shows those times and links to the results.
 
-The original method calculated a new position from the object's visible surface at each time. Changing the view could change which surface was being averaged.
+## Why we use the wrist
 
-The wrist method takes one camera-estimated position near the selected grasp reference and saves its relationship to the wrist. Later wrist poses predict where that point moves. This works only while the relationship stays fixed.
+When someone holds a jug firmly, the jug moves with their hand. We use that relationship to follow it.
 
-The spoon can move within the fingers. In the corrected runs, CoTracker follows several candidate image points. The code chooses a persistent point on object material, excluding cereal from the red-spoon candidates. It checks that point against plausible SAM outlines and obtains stereo depth at the tracked image location. Accepted evidence updates the local wrist relationship.
+First, the cameras help us estimate a point on the jug in 3D. We then save where that point sits compared with the wrist at the same time. This saved relationship is the **wrist offset**. It describes the point's distance and direction from the wrist using the wrist's own directions.
 
-When depth is missing, the code can predict it using the wrist. A hidden surface point is also a prediction. When an image correction is rejected or missing, the last accepted wrist-to-point relationship continues predicting the object point through the reviewed held interval. These rows are explicitly labelled wrist predictions. Missing camera observations stay blank and the original uncorrected prediction remains saved. The chosen point is not necessarily the object's physical centre. All these decisions are made by repository code from recorded inputs.
+At the next video frame, Meta gives us the wrist's new position and orientation. Our code carries the saved point with that wrist. If the wrist moves forward, the point moves with it. If the wrist turns, the offset turns too. Repeating this gives us a predicted route for that object point.
 
-## What is included?
+The starting point comes from the cameras. The later wrist readings tell us how to move it. For the three pouring recordings and Pick 1 and 2, we keep this starting offset throughout the selected holding interval.
 
-There are three selected recordings each for pouring, scooping, picking and gripping. One runner processes all twelve. The stationary bowl in the first scooping recording is an additional camera control and stays independent of the wrist.
+We also use the glasses' movement to account for the person moving their head. The saved path describes motion in the recording's room reference, so turning the head does not simply become object movement.
 
-Each task has one output folder. Inside each recording folder are the final pose CSV, pose video, pose plot, camera measurements and a surface diagnostic. The [output guide](docs/running.md#reading-the-results) explains the files and the tracking inputs needed to reproduce them.
+## Why some recordings also use the camera
+
+A spoon can roll or slide between the fingers. When that happens, keeping its starting relationship to the wrist can put the predicted point in the wrong place. Wrist tracking alone cannot tell us how the spoon moved inside the hand.
+
+For the six spoon recordings and Pick 3, the code also follows a detail on the object in the colour video. It first predicts the position using the wrist, then checks whether camera information can adjust it.
+
+| What we can use at that frame | What the code does |
+| --- | --- |
+| The image point and fresh depth pass the checks | Use both to update the position |
+| The image point is usable but fresh depth is missing or rejected | Combine that image location with depth predicted from wrist movement |
+| The image update cannot be used | Keep following the wrist with the last accepted offset |
+
+After an accepted image update, the code saves the new offset. The next wrist prediction uses that updated relationship. If an update fails, the previous offset stays in use.
+
+Finding a point in the picture and calculating its depth are separate jobs. The colour picture can tell us where the detail appears. Calculating depth needs a usable comparison of the left and right camera views. That comparison can fail even while the detail can still be followed in the colour picture.
+
+We choose whether to enable camera correction for each recording. The code does not automatically make that choice for a new task. The [running guide](docs/running.md#choose-the-position-method) explains the settings and review steps.
+
+## How we get the turning angle
+
+Meta records the wrist's orientation. Our code compares its current orientation with the chosen starting orientation and reports the change as an angle.
+
+We use that change to estimate how the held object turns, assuming it stays fixed in the grip. The image corrections above change position only. Object orientation still comes from the wrist.
+
+The starting angle is zero because we compare the starting orientation with itself. The code keeps the angle it calculates at the end. Some recordings finish with a nonzero angle, and we have not established that as the object's true physical rotation. See [current status](docs/status.md) for the checks and remaining limits.
+
+## Watch the result
+
+Open the [pouring video](outputs/pouring/pour_02/pose.mp4) to see the fixed wrist offset or the [scooping video](outputs/scooping/scoop_01/pose.mp4) to see a run with camera correction.
+
+The black dot shows the estimated object point. The growing line joins its earlier positions. The coloured arrows show the wrist's directions at that point, and the displayed angle comes from wrist turning.
+
+In corrected runs, a solid dot has visible-feature and accepted stereo-depth support. A hollow dot means some information is predicted. The source of each saved position is recorded in the pose file.
+
+The bowl in Scoop 1 gives us a different check because it stays on the table. We keep its camera positions and look at how much they vary. We leave its object orientation blank because no hand carries it.
+
+## Read the code
+
+Start with the [code walkthrough](docs/code-walkthrough.md). It follows one pouring recording from the raw input to the final video, then explains the extra camera-correction steps using a spoon recording. It also explains every Python file and shows which files pass information to the next step.
+
+Use the other guides when you need them:
+
+| Guide | What it helps you do |
+| --- | --- |
+| [Running guide](docs/running.md) | Set up Python, run the project and understand the output columns |
+| [Recording list](docs/recordings.md) | Find a recording, its chosen times and its results |
+| [Current status](docs/status.md) | See what was checked and what the results establish |
+| [Glasses guide](docs/glasses_runbook.md) | Connect the glasses, make a recording and download it |
+
+## Find the outputs
+
+Results are grouped by task, then recording. There are twelve held-object runs and one stationary bowl control.
 
 | Task | Recording folders |
 | --- | --- |
@@ -34,35 +85,25 @@ Each task has one output folder. Inside each recording folder are the final pose
 | Scooping | [scoop_01](outputs/scooping/scoop_01), [scoop_02](outputs/scooping/scoop_02), [scoop_03](outputs/scooping/scoop_03) |
 | Picking | [pick_01](outputs/picking/pick_01), [pick_02](outputs/picking/pick_02), [pick_03](outputs/picking/pick_03) |
 | Gripping | [grip_01](outputs/gripping/grip_01), [grip_02](outputs/gripping/grip_02), [grip_03b](outputs/gripping/grip_03b) |
-| Stationary control | [bowl](outputs/scooping/scoop_01/objects/bowl) |
+| Bowl control | [bowl](outputs/scooping/scoop_01/objects/bowl) |
 
-## Read the project in this order
+Start with `pose.mp4`, `pose.png` and `pose.csv` in one recording folder. The [output guide](docs/running.md#reading-the-results) explains the other files. The [video review](outputs/diagnostics/video_review/README.md) records the checks on each run.
 
-1. [Code walkthrough](docs/code-walkthrough.md): the process in plain English, then the files and functions in execution order.
-2. [Running and reading results](docs/running.md): environment, regeneration commands, output files and their columns.
-3. [Current status](docs/status.md): what was checked and which limitations remain.
+## Run the project
 
-The [recording list](docs/recordings.md) explains the configured action intervals. The [glasses runbook](docs/glasses_runbook.md) is for setting up and operating the device. Weekly documents in `reports/` are historical progress reports.
-
-## Run the checks
-
-From the repository root, with the project environment active:
+With the project Python environment active, run these commands from the repository root:
 
 ```bash
 python tools/test_pose.py
 python tools/object_pose.py --check
 ```
 
-These checks work with the saved files. To rebuild the final outputs, the local raw recordings and saved camera measurements are also needed:
+To rebuild the poses, figures and videos:
 
 ```bash
 python tools/run_project.py
 ```
 
-Raw recordings and model weights stay outside Git. Exported SAM masks and checked object-image tracks are included with the results. Missing tracking inputs can be generated by the runner using the pinned model. See [running](docs/running.md) for setup and the optional camera-stage rebuild.
+Rebuilding needs the raw `.vrs` recordings in `recordings/`. The repository includes saved camera measurements, masks and image tracks. Raw recordings and model weights are kept outside Git. Follow the [running guide](docs/running.md) before rebuilding or adding a new recording.
 
-## What the result establishes
-
-The code exports estimates with explicit sources and missing-data states. Image corrections address position departures from a fixed wrist relationship. Physical 3D accuracy has not been measured against an independent reference. Rotation remains inferred from the wrist, so correcting position does not resolve a physical object-rotation mismatch. No ending angle is forced to zero.
-
-The handover covers the existing recordings and this implementation. New recordings are not a prerequisite for completing that handover.
+The tests check calculations and whether the saved files agree with the code. We have not measured physical position or rotation error against a separate known reference. The [current status](docs/status.md) explains that distinction. The existing recordings and code are the scope of this handover.

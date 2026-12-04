@@ -1,10 +1,23 @@
-# Recordings and selected intervals
+# Find a recording
 
-The final results use three recordings each for pouring, scooping, picking and gripping. The first scooping recording also supplies the unheld bowl control. All selected task poses use the right wrist.
+[Start here](../README.md) | [Run the project](running.md) | [Glasses guide](glasses_runbook.md)
 
-## Selected runs
+The final set has three recordings of each task: pouring, scooping, picking and gripping. We process each recording separately so its result can be opened and checked on its own. These give us twelve held-object runs, all using the right wrist.
 
-The camera window follows the object mask. The reviewed pose interval defines the exported action segment. The run table's `tracking_mode` enables object-image correction for the six spoon runs and Pick 3. Other held runs retain the wrist prediction. Times are seconds from the first colour frame. Reviewed intervals are not independently measured grip boundaries.
+We also followed the bowl in Scoop 1 because it stays on the table. That gives thirteen object results from twelve task recordings. The bowl and spoon use the same raw recording.
+
+Use this page to find the right recording, see which part we processed and open its pose or video.
+
+## Selected times
+
+Times below are seconds from the recording's first colour frame.
+
+- **Camera window:** the pictures used to follow the object's outline and calculate camera positions.
+- **Holding interval:** the reviewed part where the final wrist-based pose is exported.
+
+A video frame is one still picture in the recording. These windows select times, not different physical recordings. The video can show surrounding context before the first pose and after the last pose, with the current object pose marked unavailable there.
+
+The table gives configured times. The actual first usable frame and starting camera observation are recorded in each `summary.json`.
 
 | Run | Camera window (s) | Reviewed pose interval (s) | Results |
 | --- | --- | --- | --- |
@@ -22,17 +35,37 @@ The camera window follows the object mask. The reviewed pose interval defines th
 | grip_03b | 1.70 to 18.30 | 4.30 to 15.95 | [pose CSV](../outputs/gripping/grip_03b/pose.csv), [video](../outputs/gripping/grip_03b/pose.mp4) |
 | scoop_01_bowl | 0.00 to 15.04 | 0.00 to 15.04 | [pose CSV](../outputs/scooping/scoop_01/objects/bowl/pose.csv), [video](../outputs/scooping/scoop_01/objects/bowl/pose.mp4) |
 
-The held intervals were reviewed in the raw colour footage. They are approximate visual boundaries, rather than contact-sensor measurements. `pose_note` in the run table explains each choice. The reference is a visibly held pose, which can be after the first fingertip contact. The interval stops before the hand withdraws.
+## Position settings
 
-The first scooping recording already starts with the spoon in hand. Its reference is chosen after usable tracking begins. Scoop 3 starts at 3.50 s, when the raw footage clearly shows the spoon held before lifting. Object-image correction covers its initial finger roll. Scoop 2 retains the clearer held reference at 5.20 s. Earlier-start trials for Scoop 2 lost the object feature and were rejected. The initial finger roll in that run is shown as context before the estimated interval.
+| Runs | Method |
+| --- | --- |
+| Pour 1, 2 and 3; Pick 1 and 2 | Fixed wrist offset |
+| Scoop 1, 2 and 3; Grip 1, 2 and 3b; Pick 3 | Wrist prediction with image-position correction |
+| Bowl | Separate camera positions with no object orientation |
 
-The camera measurements cover a larger window and are retained. The pose videos keep that surrounding footage, with no wrist-carried prediction before the reviewed reference or after its end. The actual first saved frame and initial observation timestamps are in each summary.json.
+These are manual per-run settings in `tools/object_runs.csv`. The code does not infer the setting from the task name. The [running guide](running.md#choose-the-position-method) explains how to review a new task.
 
-## Earlier raw recording inventory
+## Why these boundaries
 
-The table below preserves the prior stream inventory and raw recording durations. The acting-hand column is a motion heuristic from that inventory. Final pose hand selection is explicitly set in the run table. Hand-tracking coverage in this table describes the whole raw recording, while final pose coverage is reported in `outputs/summaries/object_summary.csv`.
+The holding intervals were selected by looking at the raw colour footage. They are approximate visual choices, not contact-sensor measurements. `pose_note` in the run table explains every choice.
 
-| Recording | Task | Duration | Acting hand | Hand tracking | Pose | Head | Status |
+The reference is a visibly held pose. It can be later than the first fingertip contact. The end is chosen while the object is still held, before the hand withdraws. Some spoon actions include movement within the fingers, so a reviewed holding interval does not prove a fixed grip throughout.
+
+Scoop 1 starts with the spoon already in the hand. Its reference follows the start of usable tracking. Scoop 3 uses 3.50 s to include its early held movement before lifting. Scoop 2 keeps 5.20 s because earlier-start trials lost the selected object feature. That earlier finger movement remains visible as context in the video.
+
+Automatic hand-shape and contact tools provide suggestions saved under `outputs/summaries/`. They do not silently replace these reviewed times when rerun.
+
+## Earlier raw-file inventory
+
+The table below preserves the earlier raw-stream inspection. It includes files that are not final task runs. Its values describe whole recordings, not just the selected holding intervals.
+
+- **Acting hand** is an automatic motion-based guess from that earlier check. The final hand is explicitly chosen in the run table.
+- **Hand tracking** reports the estimated working-hand availability. A gap count refers to consecutive missing readings at the recording's nominal rate.
+- **Glasses poses** gives the accepted glasses-pose count over the examined count. It does not count final object poses.
+- **Glasses movement** is the earlier movement summary and rough stationary/walking label. It describes the glasses, not whether the object moved.
+- **Inventory note** records stream or data checks. “Usable” does not certify object-pose accuracy.
+
+| Recording | Task | Duration | Acting hand | Hand tracking | Glasses poses | Glasses movement | Inventory note |
 | ---------------------------------------- | --------------------- | -------- | ----------- | ------------- | ------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aria_gen2_sample_data_1.vrs` | aria_gen2_sample_data | 39.9 s | left | 96%, gap 18 | 385/398 | 780 cm walking | check: colour video at 10.0 fps, so not profile 10 |
 | `cup_demo_01_20260918_140928.vrs` | cup_demo | 39.5 s | left | 100%, gap 4 | 380/393 | 416 cm walking | usable |
@@ -53,6 +86,13 @@ The table below preserves the prior stream inventory and raw recording durations
 | `scoop_03_20261008_145900.vrs` | scoop | 21.7 s | right | 100%, gap 0 | 205/216 | 151 cm stationary | usable |
 | `stream_capture_01.vrs` | stream_capture | 10.0 s | right | 1%, gap 0 | 89/101 | 0 cm stationary | check: missing streams: vio_high_frequency; colour video at 5.1 fps, so not profile 10; left hand never tracked, check it was meant to be idle |
 
-`grip_03` was superseded by `grip_03b` because usable tracking of the acting right hand was missing during the task.
 
-The other raw recordings in this inventory are not additional final task runs. Weekly reports and earlier external video links describe historical work. Use the local result links above for the current outputs.
+`grip_03` was replaced by `grip_03b` because usable tracking of the acting right hand was missing during the task.
+
+Use the result links in the first table for the current final files. `tools/video_links.csv` contains earlier external video links.
+
+To generate a new machine inventory without replacing this guide:
+
+```bash
+python tools/check_recordings.py --manifest --output outputs/diagnostics/recording_inventory.md
+```

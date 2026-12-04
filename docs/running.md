@@ -1,63 +1,96 @@
-# Running the project
+# Run the project
 
-Use these commands from the repository root. Reading saved outputs does not require the raw recordings.
+[Start here](../README.md) | [Understand the code](code-walkthrough.md) | [Find a recording](recordings.md)
 
-## Environment and local inputs
+The saved videos let you see what the project produces. To make those results yourself, you need the raw recording, the saved camera inputs and the project environment. This guide takes you through that setup and the commands to run.
 
-Activate a Python environment containing the packages in `requirements.txt`. The environment used for the current outputs is available locally as:
+There are two stages. The camera notebook finds the object and saves camera measurements. The final runner uses those files with wrist and glasses tracking to build the pose and video. For the current recordings, the first stage is already saved, so you can start by rebuilding the final outputs.
+
+If you want to understand why those stages exist before running them, start with the [code walkthrough](code-walkthrough.md).
+
+Run commands below from the repository root unless a step says otherwise.
+
+## Set up Python
+
+The environment used for the saved results is available on the project laptop:
 
 ```bash
 source ~/projectaria_gen2_python_env/bin/activate
 ```
 
-On another computer, create an environment and install the pinned requirements. The pins preserve the project environment; setup on a different operating system has not been verified.
+On a new computer, create a Python environment, activate it and install the pinned packages:
 
-For rebuilding poses and videos, put the original `.vrs` files in `recordings/`. The prefix must match `recording` in `tools/object_runs.csv`, followed by the recording's date suffix. Exactly one matching VRS file is required per run.
+```bash
+python -m pip install -r requirements.txt
+```
 
-The raw files, model weights and cache are local inputs and are ignored by Git. Sharing the repository alone does not share those inputs.
+`requirements.txt` records the working project environment. It also identifies packages used by optional tools. Setup on another operating system or accelerator has not been verified.
 
-## Check the saved results
+### What you need
+
+| Goal | Required inputs |
+| --- | --- |
+| Watch videos or read figures and CSVs | Repository outputs only |
+| Run synthetic tests and saved-pose checks | Project Python environment and repository files |
+| Rebuild final poses and videos | Environment, raw VRS recordings and the saved camera/tracking inputs |
+| Rerun the full camera notebook | The inputs above plus the notebook's SAM weights and model environment |
+| Generate missing image tracks | The inputs above plus the pinned CoTracker model, downloaded on first use |
+
+Put the original `.vrs` recordings in `recordings/`. Each `recording` prefix in `tools/object_runs.csv` must match exactly one file ending in `_<date suffix>.vrs`.
+
+Raw recordings, local model weights and private caches are ignored by Git. A repository clone does not include them. If the glasses are needed, follow the [glasses guide](glasses_runbook.md).
+
+## Check saved results
 
 ```bash
 python tools/test_pose.py
 python tools/object_pose.py --check
 ```
 
-The first command checks known synthetic motions and missing-data rules. The second checks the saved poses against their recorded relationships, angle calculations and timing limits. Neither measures physical object accuracy.
+The first command tests calculations using constructed motions with known answers. The second checks saved poses, sources and timing. These do not require a new recording and do not measure physical object accuracy.
 
-With the raw recordings available, rebuild every saved pose in a temporary folder and compare it with the reviewed file:
+With the raw recordings available:
 
 ```bash
 python tools/check_pose.py
 ```
 
-This also compares trace-based angles with a separate quaternion calculation. `audit.json` records the result for each run.
+This rebuilds each pose in a temporary folder, compares every saved CSV value and writes `audit.json` beside the result. It also checks the turning angle with a separate quaternion calculation. It leaves the reviewed pose CSV unchanged. A missing or changed depth cache can still be rebuilt by the correction stage.
 
-## Rebuild the standard outputs
-
-The camera measurements, exported masks and object-image tracks are saved in each output folder. Use them with the raw recordings. This command rebuilds the final poses, figures and task videos:
+## Rebuild final outputs
 
 ```bash
 python tools/run_project.py
 ```
 
-For one run:
+For one recording:
 
 ```bash
 python tools/run_project.py pour_02
 ```
 
-For numerical outputs and figures without videos:
+For poses and figures without rebuilding videos:
 
 ```bash
 python tools/run_project.py --skip-videos
 ```
 
-The runner checks or creates the configured object-image tracks, builds poses, checks them and renders the results. It stops on an error. `--jobs 2` renders two independent videos at a time. `--skip-videos` leaves existing videos unchanged, so rerun the full command after numerical changes before sharing them. Comparison outputs are optional and are not part of the default submission workflow.
+The runner performs these stages in order:
 
-For a corrected run without saved image tracks, the first execution downloads CoTracker 3 through PyTorch. The repository commit and model-weight checksum are pinned in `track_object.py`. It uses the existing Torch dependency. Inference uses MPS when available or CPU otherwise. A matching `object_tracks.npz` and `tracking.json` avoids repeating that inference. Copied raw recordings are checked by content checksum rather than requiring the same filesystem modification time.
+1. Check or create image tracks for runs with camera correction.
+2. Build the pose CSVs and summaries, replacing existing final pose outputs.
+3. Check those pose files.
+4. Make the pose and surface figures.
+5. Make the pose videos.
+6. Update the project summary when all configured pose files exist.
 
-To regenerate only one stage:
+It stops if a stage fails. It reuses the saved camera-stage results rather than rerunning SAM and the full camera notebook.
+
+`--jobs 2` allows two independent videos to render at once. It does not run wrist prediction and camera correction in parallel for one frame. `--skip-videos` leaves old videos unchanged, so rebuild videos after changing poses before sharing them.
+
+A corrected run reuses `object_tracks.npz` when its model and input fingerprints match. A fingerprint is a checksum used to detect changed files. Otherwise, the tracker runs the pinned CoTracker model through PyTorch. It uses MPS when available or CPU otherwise. The model source revision and weight checksum are in `tools/track_object.py`.
+
+To rerun just a particular stage:
 
 ```bash
 python tools/object_pose.py pour_02 --overwrite
@@ -67,240 +100,296 @@ python tools/render_object_cloud.py pour_02
 python tools/object_summary.py
 ```
 
-An optional camera comparison uses the same renderer:
+## Choose the position method
+
+The choice is manual. `tracking_mode` in `tools/object_runs.csv` controls it.
+
+| Setting | What happens |
+| --- | --- |
+| `wrist_prediction` | Initialise from the camera, then keep the starting wrist offset |
+| `object_image_stereo` | Predict with the wrist, then accept supported image-position corrections |
+| `camera_control` | Keep camera positions for an unheld control object |
+
+Every held-object run uses wrist position and orientation. Turning is wrist-derived in both held-object methods. Enabling correction changes position, not the rotation method.
+
+### Current choices
+
+- Pour 1, 2 and 3 plus Pick 1 and 2 use `wrist_prediction`.
+- Scoop 1, 2 and 3, Grip 1, 2 and 3b plus Pick 3 use `object_image_stereo`.
+- The stationary bowl uses `camera_control`.
+
+These choices came from the reviewed trials. They are not an automatic rule such as “all pouring must use wrist-only.” See the reasons and limits in [current status](status.md).
+
+### For a new task
+
+1. Inspect the full pickup, movement and placement in the real recording.
+2. Choose a holding interval and starting reference. Write the reason in `pose_note`.
+3. Consider whether the object stays fixed in the grip. Wrist-only is a possible starting method for a firm grip. Camera correction may help when the object moves within the fingers and a detail can be tracked.
+4. Review the output before accepting the setting. Check the intended material point, depth sources, jumps and unsupported spans. A continuous line alone does not prove correct tracking.
+5. Record the chosen method and grip assumption in the run table.
+
+These are review steps, not a proved way to choose the most accurate method. A wrong image correction can pass the gates. Wrist-only can also be wrong if the initial point is wrong, wrist tracking is wrong or the grip changes. The code does not automatically pick the better method for new footage.
+
+For an isolated correction trial, use an empty folder:
 
 ```bash
-python tools/compare_pose.py pour_02
-python tools/animate_pose.py pour_02 --compare
+python tools/object_evidence.py pour_02 --dense-trial /tmp/aria-pour-trial --videos
 ```
 
-## Settings that control the result
+This copies inputs and tests denser material tracks separately from the final output folder. `--resume` reuses that trial folder. It also tests short neighbour-based image recovery; that recovery is not enabled in the standard final runs. A trial that produces more positions is not automatically better.
 
-`tools/object_runs.csv` is the shared configuration.
+### Correction checks
 
-| Setting | What it chooses |
+These are implementation settings to look up when debugging. They do not measure physical accuracy.
+
+| Check | Current rule |
 | --- | --- |
-| `recording`, `label` | Raw recording prefix and output object label. An empty label uses the recording name. |
-| `start_s`, `duration_s` | Camera-processing window in seconds since the first colour frame. |
-| `prompt_s`, `prompt_x`, `prompt_y` | Time and clicked pixel used to initialise SAM 2. |
-| `hand` | Wrist to use. The selected task runs use the right hand. |
-| `pose_mode` | `wrist_offset` for a held object or `camera_control` for the unheld bowl. |
-| `tracking_mode` | `object_image_stereo` enables object-image position correction. `wrist_prediction` retains the fixed wrist method. The bowl uses `camera_control`. |
-| `feature_seed` | `material_grid` adds spaced points on object material to the corner queries. Blank retains the earlier corner queries. Only the four reviewed spoon runs use the denser setting. |
-| `material_check` | `red_patch` checks the current red-spoon patch before keeping a model point marked visible. It never turns a hidden point into a visible one. |
-| `pose_from_s`, `pose_to_s` | Requested reference and end of the pose interval. |
-| `interval_source`, `pose_note`, `grip_note` | Review of the held interval, the reason for choosing its boundaries and the grip assumption. |
+| Image bounds and jumps | The point must be inside the colour picture. A change of at least 15 percent of the image width from the previous track location is rejected. |
+| Plausible outline | Area must be 0.1 to 4 times the reference area. A spoon outline must also be elongated, with an axis ratio of at least 1.5. |
+| Point and outline | A usable outline must contain the point or be within 3 native pixels of it. |
+| No usable outline | Only a model-visible feature with at least 90 percent whole-clip agreement with usable masks can update the position. |
+| Hidden spoon detail | A model-predicted location can still be used when supported by a plausible spoon outline. It remains labelled as predicted. |
+| Stereo timing | Each selected stereo frame must be within 20 ms of the requested time. Left and right captures must be no more than 5 ms apart. |
+| Stereo matches | Forward and reverse disparities must agree within 1.5 pixels. |
+| Depth search | Search along the colour-camera viewing direction near the wrist depth prior, within 25 cm on either side and within the 0.10 to 2 m search range. |
+| Later depth correction | Reject a measured depth more than 5 cm from the local wrist-predicted depth. Keep the raw reading. |
 
-The builder requires a recorded visual review for held intervals. It selects a usable colour-frame time within 50 ms of the configured reference and evaluates the wrist at that time using the SDK. Hand interpolation requires neighbouring present-hand samples no more than 80 ms apart.
+The first selected feature is initialised separately using supported stereo depth or the retained camera-depth prior. The later 5 cm correction rule is not applied as an independent ground-truth check on that starting point.
 
-Glasses rotation and translation use a short accepted VIO bracket, at most 120 ms. The nearest accepted support must be within 50 ms; a nearest-pose fallback is also bounded by 50 ms. Tracking restarts and long missing-hand gaps are not bridged.
+## Add a recording
 
-The initial stereo observation is paired with the wrist at the observation's saved sample time, then carried to the chosen reference frame. Missing reference support causes an error. No old camera point or ending angle is silently substituted.
+1. Put the raw VRS file in `recordings/` and inspect it with `check_recordings.py` or Meta's viewer.
+2. Add a row to `tools/object_runs.csv`, using a new label and the correct raw filename prefix.
+3. Choose the camera window, clear prompt frame and pixel inside the intended object.
+4. Choose the hand, reviewed holding interval and position method. Record the reasons.
+5. Run the camera notebook stage for that label, then the final runner.
+6. Inspect the resulting masks, point and video. Run the pose checks and record a current visual review before treating it as a reviewed result.
 
-The reviewed interval is a configuration choice saved in the repository. Running the project does not require another person to reselect the reference. Contact-tool proposals remain optional evidence and cannot automatically become a final grasp reference.
+The existing twelve tasks do not require new recordings for this handover.
 
-## Rebuild camera measurements when needed
+### Run-table fields
 
-This earlier stage runs SAM 2 and stereo. It can take considerably longer than rebuilding poses. It needs the weights referenced in the notebook as well as raw recordings.
+| Field | Meaning |
+| --- | --- |
+| `recording`, `label` | Raw filename prefix and output label; blank label means use the recording name |
+| `start_s`, `duration_s` | Camera-window start and length, in seconds from the first colour frame |
+| `prompt_s`, `prompt_x`, `prompt_y` | SAM prompt time and clicked image column/row |
+| `note` | Context about the object prompt or camera window |
+| `hand` | Working wrist; the selected dataset uses `right` |
+| `pose_mode` | `wrist_offset` for a held object or `camera_control` for the unheld bowl |
+| `tracking_mode` | Position method described above |
+| `pose_from_s`, `pose_to_s` | Requested starting reference and end of the final pose interval |
+| `interval_source` | How the interval was chosen; held runs require a value beginning with `video_reviewed` |
+| `pose_note`, `grip_note` | Reasons for the boundaries and the grip assumption |
+| `feature_seed` | `material_grid` adds spaced object-material points; blank uses the earlier corner selection |
+| `material_check` | `red_patch` checks red material around spoon points before retaining visible status |
+
+The current red-spoon rules are specific to this dataset. They are not a general object detector for every new colour or object. A new task may require code changes as well as a new run-table row.
+
+### Time and reference rules
+
+Held poses use actual colour-frame capture times. They are not joined to the earlier camera table using a frame number.
+
+- The chosen reference must have a usable wrist sample within 50 ms.
+- A starting camera observation must be within 50 ms of that reference.
+- The camera point is paired with the wrist at the observation's own time, then carried to the reference.
+- Meta wrist interpolation requires the selected hand in both neighbouring readings, no more than 80 ms apart.
+- Glasses rotation and position can be interpolated across a short accepted bracket, no more than 120 ms. The nearest accepted support must still be within 50 ms. A nearest-only fallback is also limited to 50 ms.
+- Interpolation across a room-tracking restart is rejected. Long hand or glasses gaps are not filled.
+
+`summary.json` saves the actual observation and reference times. If the reference lacks support, the builder stops rather than silently choosing an old point.
+
+## Rebuild the camera stage
+
+This runs SAM and stereo across the camera window. It is separate from the shorter final-pose rebuild and can take much longer.
 
 ```bash
 python tools/run_all_objects.py pour_02 --notebook notebooks/object_pipeline_local.ipynb
 python tools/run_project.py pour_02
 ```
 
-The first command creates or executes a working notebook copy beside the source notebook. Without `--notebook`, the batch tool changes the source notebook's settings and saves its executed outputs. The source notebook in this handover has cleared cell outputs so it does not display stale results as a recent execution.
+The first command uses a working notebook copy. Without `--notebook`, the batch tool changes the source notebook's settings and saves its executed outputs. The committed notebook has cleared cell outputs to avoid showing old results as a new run.
 
-New notebook runs fingerprint the exact camera window, prompt time and pixel, raw recording, model weights and relevant settings. Changed inputs get a different cache tag. The exported `camera_source.json` records the settings and mask checksum, while `masks.npz` contains the actual SAM output. The pose and comparison tools reject mismatched exported camera settings or source files.
+A new notebook run fingerprints the recording, prompt, window, weights and settings. It exports `trajectory.csv`, `clouds.npz`, `masks.npz`, `camera_source.json`, a local PLY and the surface figure. Camera sample times describe the requested 30 Hz grid; the SDK selects nearby recorded camera frames.
 
-The current camera checkpoints were retained from the previous workflow. Their legacy masks were exported with truthful source metadata. The shared `project_paths.mask_path()` helper now owns that export. This export does not claim that SAM or stereo was rerun. Those exported inputs allow the comparison to run without the private cache directory.
+The current saved camera checkpoints were retained from the earlier camera workflow. Exporting their masks and source metadata does not mean that SAM and the full camera stage were rerun. These saved inputs are sufficient for the final-pose rebuild when the raw recordings are available. The corrected pose stage separately evaluates raw stereo at selected image locations.
 
-A fresh camera run writes `trajectory.csv`, `clouds.npz`, `masks.npz`, `camera_source.json`, the local PLY and the surface picture. The new notebook shares the pose builder's room-conversion timing. Camera sample times still describe the requested 30 Hz grid, with nearby recorded camera frames selected by the SDK.
-
-## Reproducibility verified here
-
-The raw-rebuild check compares every saved pose value with a fresh build using the checked tracking inputs and raw recordings. Model observations are saved with their provenance, so rebuilding the final outputs does not depend on private diagnostic scripts. Full video generation uses recorded calibration and the repository renderer. Exact numerical reproduction on a different operating system or accelerator is not assumed.
-
-Reproducing the full camera stage from raw also needs SAM weights and the model environment. That expensive stage was not rerun for all recordings during the pose repair. Use the saved camera checkpoints to reproduce the current pose and comparison deliverables.
-
-## Optional preparation tools
-
-To audit every saved pose sample and decode every frame of all final videos, run:
-
-```bash
-python tools/audit_videos.py
-```
-
-This writes chronological object-dot pictures, samples from the actual rendered videos and per-sample review flags under `outputs/diagnostics/video_review`. The [task-by-task review](../outputs/diagnostics/video_review/README.md) combines those checks with the visual observations recorded in `tools/video_review.csv`. Each visual observation is tied to the reviewed pose file's checksum. A changed pose needs a fresh visual review. The audit leaves poses and videos unchanged. It is an internal quality check, not an additional tracking method or a physical accuracy certificate.
-
-These support inspecting existing recordings or choosing settings. They are not extra steps in the standard final-pose rebuild:
-
-- `auto_window.py` and `grasp_intervals.py`: hand-shape based action-window proposals.
-- `find_prompt.py` and `check_tracking.py`: object-prompt and mask inspection.
-- `grip_from_object.py` and `touch_release.py`: contact and interval proposals.
-- `check_recordings.py`: raw stream inventory. For a separate inventory, use `--manifest --output outputs/diagnostics/recording_inventory.md`.
-- `check_room_frame.py --figure`: stationary bowl scatter comparison.
-- `export_video.py` and `export_ply.py`: colour video and raw surface exports.
-
-New recordings are not required for the current handover. The remaining physical accuracy limits are stated in [status](status.md).
+`project_paths.mask_path()` checks exported masks and can export a matching older local mask cache. Changing camera settings without regenerating the matching source files causes an error. Rebuilding on a different platform is not assumed to produce identical floating-point results.
 
 ## Reading the results
 
-Each recording has one folder containing its final pose results and the retained camera measurements.
-
-### Find one recording's results
+Each task contains a folder for each recording:
 
 ```text
 outputs/
   pouring/pour_02/
     recording.mp4
-    trajectory.csv
-    clouds.npz
-    masks.npz
-    camera_source.json
-    cloud.png
     pose.csv
     summary.json
     pose.png
     pose.mp4
     render.json
     audit.json
-    object_tracks.npz        # corrected runs
-    tracking.json           # corrected runs
-    tracked_depths.npz      # corrected runs
-    tracked_depths.json     # corrected runs
+    trajectory.csv
+    clouds.npz
+    masks.npz
+    camera_source.json
+    cloud.png
   scooping/scoop_01/objects/bowl/
-    ... same object result names ...
-  picking/...
-  gripping/...
+  picking/
+  gripping/
   summaries/
-    object_summary.csv
-    grasp_intervals.csv
-    grasp_intervals.png
-    touch_release.csv
-    grip_from_object.csv
   diagnostics/
-    room_frame_bowl.png
 ```
 
-The bowl shares `scoop_01/recording.mp4` with the spoon. Its own pose video still shows the recording beside the bowl measurements. `cloud_world.ply` can be regenerated locally and is ignored by Git.
+Corrected run folders also contain image tracks and their depth cache. The bowl shares the raw colour export at `scooping/scoop_01/recording.mp4` with the spoon.
 
-### The main files
+### File dictionary
 
 | File | What it contains |
 | --- | --- |
-| `pose.csv` | Final object estimate, separate wrist pose and nearby camera observations at each saved time. |
-| `summary.json` | Method, reference times, saved relationship, input hash and assumptions for one run. |
-| `pose.mp4` | Recording beside the final pose graph. The black dot is the estimated object point. |
-| `pose.png` | Path seen from above and the wrist-derived turning curve. |
-| `render.json` | Video timing, display directions and rendering settings. |
-| `masks.npz` | Actual packed SAM masks used to inspect and support object-image tracks. These are exported source inputs. |
-| `camera_source.json` | Camera settings, exported mask checksum and source information. Existing measurements are labelled as retained inputs. |
-| `object_tracks.npz` | Model-produced image tracks and visibility for the candidate object details. |
-| `tracking.json` | Pinned model version, model checksum, camera-input checksums and initialisation provenance. |
-| `tracked_depths.npz` | Raw stereo-depth results at the selected point. Unsupported values remain missing. |
-| `tracked_depths.json` | Input and executing-code fingerprints for the depth cache. Missing caches can be rebuilt from raw. |
-| `audit.json` | Whether rebuilding from raw wrist and glasses tracking reproduced the saved pose file. |
-| `trajectory.csv` | Camera-derived positions across the larger camera window. Kept because these supply initialisation and comparison measurements. |
-| `clouds.npz` | Recovered surface-point arrays and camera trajectories. |
-| `cloud.png` | Two views of the source surface snapshot nearest the initial camera sample, used to inspect stereo results. |
-| `recording.mp4` | Earlier exported colour video with its clock. |
+| `pose.csv` | Final object estimate, separate wrist pose, original prediction and camera evidence |
+| `summary.json` | Settings, assumptions, reference times, saved offset, input fingerprints and source counts |
+| `pose.mp4` | Real recording beside the final pose graph; this is the main task video |
+| `pose.png` | Room-coordinate path seen from above and wrist-derived turning curve |
+| `render.json` | Video timing and fixed display directions |
+| `audit.json` | Result of rebuilding the pose from raw tracking and comparing it with the saved file |
+| `trajectory.csv` | Earlier camera-derived positions; kept because the pose needs a starting camera observation |
+| `clouds.npz` | Saved surface-point arrays and camera trajectories |
+| `masks.npz` | Actual packed SAM output masks used as source inputs |
+| `camera_source.json` | Camera settings, mask checksum and source information |
+| `cloud.png` | One camera surface snapshot near the initial camera observation |
+| `recording.mp4` | Earlier colour-video export with a visible clock |
+| `object_tracks.npz` | CoTracker candidate image locations and visibility estimates for corrected runs |
+| `tracking.json` | Model revision, weight checksum, starting-input details and source-file checksums |
+| `tracked_depths.npz` | Raw selected-point stereo depth results, including missing or later rejected readings |
+| `tracked_depths.json` | Inputs and code fingerprints for that depth cache |
 
-The submission-facing video is `pose.mp4`. Comparison renderers remain optional internal diagnostics and are not run by the standard command.
+An `.npz` file stores named numerical arrays. A `.json` file stores named settings and results. A `.csv` file is a table that can be opened in a spreadsheet or Python.
 
-### Pose CSV columns
+### Pose columns
 
-There are 59 columns with the same header across the final outputs. Read them in groups. Image-tracking fields are blank for the bowl and for runs that retain the wrist-only method.
+The current final files share 59 columns. Read them in groups:
 
 | Columns | Meaning |
 | --- | --- |
-| `time_s` | Seconds since the first colour frame. For a held object this is the actual colour-frame capture time at which the SDK wrist is evaluated. For the bowl it is the camera estimate's requested time. |
-| `hand`, `wrist_time_s` | Selected hand and the time at which the wrist pose is evaluated. SDK hand interpolation is bounded by neighbouring present-hand measurements. A bowl row may have no nearby wrist sample. |
-| `vio_time_s`, `vio_gap_s` | Nearest accepted VIO support timestamp and its time difference. The applied glasses pose is interpolated at the frame time when a short bracket is available. |
-| `source` | Where this object estimate comes from, including image/stereo support, a prediction or an unavailable position. See the source guide below. |
-| `orientation_source` | `wrist_fixed_grip_proxy` for the assumed object orientation or `unavailable`. A stereo-supported position does not mean object rotation was measured from images. |
-| `stereo_time_s`, `stereo_gap_s`, `stereo_available` | Whether a camera estimate exists within 50 ms and when it was requested. |
-| `stereo_x`, `stereo_y`, `stereo_z` | That separate camera position in room coordinates, in metres. Its saved stereo device point uses the same current head compensation as the wrist estimate. |
-| `difference_cm` | Distance between the wrist prediction and nearby camera estimate. This compares two estimates and is not ground-truth error. |
-| `turned_deg` | Full 3D change from the chosen initial orientation, inferred from the wrist. |
-| `tilt_deg` | Change in the chosen frame's up direction. This diagnostic needs care when interpreting physical tilt. |
-| `object_m00` through `object_m23` | First three rows of the estimated object's 4 by 4 room pose. |
-| `wrist_m00` through `wrist_m23` | First three rows of the measured wrist's 4 by 4 room pose. |
-| `image_u`, `image_v`, `image_visible` | Selected point's native colour-image coordinates and checked visibility. These retain the image tracker output even when the correction is rejected; the displayed dot is projected from the final object pose. Spoon runs also require visible red material in its local patch. Original model flags remain in `object_tracks.npz`. A hidden feature can have predicted image coordinates. |
-| `point_stereo_depth_m`, `point_stereo_time_gap_s` | Supported forward depth at the tracked point, in the colour-camera frame, and the largest timing difference to the selected stereo frames. These fields are distinct from the earlier camera-centre observations. |
-| `prediction_m00` through `prediction_m23` | Uncorrected wrist prediction for the same initial point. It remains saved when the final object position is unavailable. The bowl has no wrist-object prediction. |
-| `wrist_turned_deg`, `wrist_tilt_deg` | Wrist-derived angle diagnostics preserved even when the object estimate is unavailable. |
+| `time_s` | Seconds from the first colour frame; actual frame capture time for held poses and requested camera time for the bowl |
+| `hand`, `wrist_time_s` | Selected hand and time used to evaluate its pose |
+| `vio_time_s`, `vio_gap_s` | Nearest accepted glasses-tracking support time and its distance from the requested time |
+| `source` | How the final object position was obtained; see the next table |
+| `orientation_source` | `wrist_fixed_grip_proxy` for wrist-inferred orientation or `unavailable` |
+| `stereo_time_s`, `stereo_gap_s`, `stereo_available` | Time and availability of an earlier camera-trajectory observation within 50 ms |
+| `stereo_x`, `stereo_y`, `stereo_z` | That separate camera position in room metres, using the shared head-timing rule |
+| `difference_cm` | Distance between the final object estimate and the nearby earlier camera estimate; it compares estimates and is not physical error |
+| `turned_deg` | Full 3D turn from the chosen starting orientation, inferred from the wrist |
+| `tilt_deg` | Change in the chosen frame's up direction; interpreting it as physical object tilt requires extra care |
+| `object_m00` through `object_m23` | First three rows of the estimated object's room pose |
+| `wrist_m00` through `wrist_m23` | First three rows of the separate wrist room pose |
+| `image_u`, `image_v`, `image_visible` | Selected track's native colour-image location and checked visibility; hidden points can have predicted locations |
+| `point_stereo_depth_m`, `point_stereo_time_gap_s` | Raw selected-point forward depth in the colour-camera frame and stereo capture-time gap |
+| `prediction_m00` through `prediction_m23` | Original uncorrected wrist prediction for the same starting point |
+| `wrist_turned_deg`, `wrist_tilt_deg` | Separate wrist-based angle readings |
 
-The fourth row of a complete pose is `[0, 0, 0, 1]`. In each saved block, the first three columns describe orientation and the last column contains X, Y and Z position in metres.
+In a complete 4 by 4 pose, the upper-left 3 by 3 block describes orientation and the last column gives position. The omitted fourth row is `[0, 0, 0, 1]`. The position cells are `object_m03`, `object_m13` and `object_m23`.
 
-The bowl has blank object orientation and angle columns because no object orientation is measured. Its position columns remain available. A bowl row is therefore a position-only record, rather than a complete SE(3) pose. Missing numeric cells mean unavailable data.
+Blank numbers mean unavailable information. The bowl has positions but blank object orientation and angles, so its row is a position-only record rather than a complete SE(3) pose. Image fields are blank for the bowl and wrist-only runs.
 
-When `source` is `object_position_unavailable`, the object matrix and object angle fields are empty. The timestamp, measured wrist, raw prediction and image evidence remain in the row. This keeps important data without exporting an unsupported object pose as a measurement.
+`image_u` and `image_v` keep the tracker's location even when rejected. The video dot is projected from the final saved object position. `point_stereo_depth_m` can likewise retain a raw depth rejected by the 5 cm rule. Read `source` to see what the final estimate actually used.
 
-For corrected runs, `initial_feature` in `summary.json` identifies the selected material point and its depth source. It is a reference point on the object, not necessarily its centre. The earlier surface-average point remains in the retained camera trajectory.
+For corrected runs, `initial_feature` in the summary describes the selected material point. The older surface-average positions stay in `trajectory.csv`. The old `m` and `room_m` column names are not the current schema.
 
-#### Source guide: tell observations and predictions apart
+### Position sources
 
-- `initial_object_feature_stereo` and `image_track_stereo`: a visible object feature has supported stereo depth.
-- `initial_object_feature_depth_prior` and `image_track_wrist_depth`: the image location is available while depth uses a prior or wrist prediction.
-- `image_prediction_stereo` and `image_prediction_wrist_depth`: the original surface detail is hidden. Its image location is a model prediction supported by a plausible object outline.
-- A source ending in `_without_mask`: the selected feature is model-visible but the current SAM mask is unusable. Its track must have at least 90 percent agreement with usable object masks across the clip.
-- `wrist_prediction_no_image_support`: the image correction is rejected or missing. The last accepted local wrist relationship continues predicting the point through accepted wrist samples in the reviewed held interval. The video shows a hollow dot and explicitly labels the wrist-only prediction.
-- `short_wrist_prediction`: a legacy label in older exports, replaced by the continuation rule above.
-- `fixed_wrist_offset_assumption`: the configured wrist-only method, used for the retained pouring and Picking 1 and 2 outputs.
-- `camera_position_only_control`: the stationary bowl's camera position.
+| Source | Meaning |
+| --- | --- |
+| `fixed_wrist_offset_assumption` | Starting offset carried with the wrist; no ongoing image-position correction |
+| `initial_object_feature_stereo`, `image_track_stereo` | Visible feature with supported stereo depth |
+| `initial_object_feature_depth_prior`, `image_track_wrist_depth` | Image location is usable but depth uses a retained prior or wrist prediction |
+| `image_prediction_stereo`, `image_prediction_wrist_depth` | The original detail is hidden; its image location is model-predicted and has passed the relevant outline checks |
+| A name ending in `_without_mask` | Feature is model-visible but the current mask is unusable; the track needs at least 90 percent agreement with usable masks across the clip |
+| `wrist_prediction_no_image_support` | Image correction is unavailable or rejected; continue the last accepted local offset with the wrist |
+| `camera_position_only_control` | Separate camera position for the unheld bowl |
+| `object_position_unavailable` | No final object position; preserve wrist and other evidence when available |
 
-The initial camera point is paired with the wrist at the observation time before being carried to the reference frame. Its first predicted position can therefore differ from a camera observation taken a few milliseconds earlier.
+`short_wrist_prediction` appears in older exports and has been replaced by the continuation rule. It is not the current limit on wrist-only continuation.
 
-The old `m` and `room_m` schema has been replaced. Consumers should use the explicit `object_m` and `wrist_m` column groups.
+The image gates check mask agreement, image bounds and sudden changes. Spoon masks also have shape and material rules. A fresh depth more than 5 cm from the local wrist-predicted depth is rejected. These are rejection rules, not measured accuracy bounds. Missing hand or glasses support is still rejected separately.
 
-### Reading the graph
+## Read the pictures
 
-The graph uses centimetres relative to its first saved object point. Its X and Y axes are fixed to the wearer's right and forward directions near the camera-window start. Z points up. `render.json` saves the display transform. Room coordinates in the CSV are unchanged.
+### Pose video
 
-The pale line shows the full route as context. The dark line grows with the action. In corrected runs a solid dot has model-visible and stereo support. A hollow dot is a prediction. Rejected or missing image corrections keep a continuous wrist-predicted route, with a hollow dot and a wrist-prediction label. Actual missing wrist or head support still produces a tracking gap.
+The graph uses centimetres relative to the first saved object point. X points to the wearer's right near the start of the camera window, Y points forward and Z points up. These display directions stay fixed. `render.json` records the conversion. CSV coordinates remain in the recording's room frame.
 
-The coloured arrows show wrist axes, with red for X, green for Y and blue for Z. Their 7 cm length is a drawing choice. They are not a measured object size or a calibrated set of object axes.
+The pale line shows the full route. The dark line grows with time. In corrected runs, solid means visible-feature and accepted stereo support; hollow means some information is predicted. A wrist-only continuation is also labelled in the title.
 
-The title uses the current video's actual frame time. Before the reference or after available tracking, it says the pose is unavailable. It does not hold a stale dot on the video. The video dot is the saved 3D point projected using recorded camera calibration and a nearby glasses pose.
+The red, green and blue arrows are the SDK wrist X, Y and Z directions, drawn at the estimated object point. Their 7 cm length is a display choice. They do not establish the object's own physical axes.
 
-### Reading the surface diagnostic
+The dot is projected into the real frame with the recorded calibration and glasses pose. Outside the saved tracking support, the current dot is hidden instead of held at an old location. A genuine hand or glasses gap can break the path.
 
-One dot in `cloud.png` is one accepted stereo location from a saved source frame. The held-object figure chooses the snapshot nearest the camera observation used for initialisation. The bowl uses its configured prompt time. A large point count is not used to choose the snapshot, because a mask that drifted onto a bowl can contain more points. The left panel looks down from above. The right looks from the side. Both use centimetres relative to that snapshot's median point.
+### Static pose figure
 
-A wide or scattered snapshot can result from stereo noise, segmentation errors, occlusion or the surface itself. Its width is not a measured physical object dimension. There is no combined object reconstruction in the final workflow. Earlier attempted model outputs are superseded.
+The left panel shows room X and Y relative to the first point. The right panel shows wrist-derived full turning against seconds since the reference. The bowl has no turning curve.
 
-### Summary and interval files
+The static figure and video use the same saved pose, but different fixed viewing directions. The path can therefore look rotated between them.
 
-`object_summary.csv` reports one row per object run. Coverage counts available object positions against the nominal 30 Hz count for the requested interval. Rows containing a final predicted object position count towards availability. This includes wrist-only continuations, so coverage is not a measure of visual support or physical accuracy. A row with no final object position does not count. A missing first or last position leaves the end-to-end displacement unavailable.
+### Surface figure
 
-The per-run source counts and [video review](../outputs/diagnostics/video_review/README.md) help inspect predictions and unavailable intervals. They do not establish physical position or rotation accuracy.
+Each dot in `cloud.png` is one retained 3D surface location calculated from stereo in one saved source frame. The left panel looks down from above and the right looks from the side. Units are centimetres from that snapshot's median point.
 
-The three contact files and `grasp_intervals.png` are retained as earlier interval-selection evidence. They are heuristic proposals. Those proposals caused premature references when previously treated as contact truth. The final pose builder now requires a recorded visual review and reads the explicit times in `tools/object_runs.csv` and does not silently change them when a contact tool is rerun.
+A darker area means many plotted points overlap. Gaps are areas with no retained measurements. The snapshot can look scattered because of depth noise, a wrong mask, a hidden surface or the object's actual shape. Its full width should not be read as a measured object size.
 
-`room_frame_bowl.png` is the earlier camera-frame versus room-frame scatter check. Its purpose and limits are described in [status](status.md).
+This figure helps inspect the camera stage. It does not drive the final route. There is no combined multi-frame object reconstruction in the standard workflow. Local PLY surface exports can be regenerated and are ignored by Git.
 
-The raw `point_stereo_depth_m` field can contain a reading rejected by the 5 cm depth-continuity rule. The row's position `source` says whether stereo was accepted for that estimate. `summary.json` records the rejection count and threshold. Rejected depths are preserved rather than silently converted into measurements.
+### Summaries and older timing evidence
 
-### Trying the correction on another recording
+`outputs/summaries/object_summary.csv` has one row per object run. Coverage compares available positions with the nominal 30 Hz count for the requested interval. Predicted positions count as available, so coverage does not measure camera support or accuracy. Missing beginning or ending positions leave displacement unavailable.
 
-The run table controls the method. A separate trial can now copy a recording's inputs and test denser material points without changing its final output folder:
+`grasp_intervals.csv`, `grasp_intervals.png`, `grip_from_object.csv` and `touch_release.csv` are earlier timing evidence. They suggest holding or contact periods. The final builder instead reads the reviewed times and notes in the run table.
+
+`outputs/diagnostics/room_frame_bowl.png` is the earlier stationary-bowl scatter check. See [status](status.md#the-bowl-check) for the meaning of its numbers.
+
+## Optional checks and tools
+
+### Review all videos
 
 ```bash
-python tools/object_evidence.py scoop_03 --dense-trial /tmp/aria-spoon-trial --videos
+python tools/audit_videos.py
 ```
 
-Choose an empty trial folder. `--resume` reuses a previous isolated trial and rebuilds it. The trial also tests a short local map from visible neighbouring features to the same hidden point. It requires enough well-spread neighbours and checks points left out of the fit. Recoveries remain predictions and are bounded to 0.20 seconds. This recovery is not enabled in the standard outputs. Completed trials across all twelve held recordings are summarised in [status](status.md). A trial with more saved positions is not automatically more accurate.
+This checks saved samples, fully decodes videos and makes chronological review pictures under `outputs/diagnostics/video_review/`. The [generated report](../outputs/diagnostics/video_review/README.md) combines these checks with human observations in `tools/video_review.csv`.
 
-### Checking whether object features can supply rotation
+Notes are tied to the reviewed pose checksum. If the pose changes, the visual review needs updating. Full video decoding checks file readability. Inspecting selected pictures is a separate visual check, not a physical accuracy measurement.
 
-This optional command uses raw recordings and the saved object tracks. It leaves every final pose and video unchanged:
+### Compare position methods
+
+```bash
+python tools/compare_pose.py pour_02
+python tools/animate_pose.py pour_02 --compare
+```
+
+These create optional internal comparison outputs. They are not part of the default final task video. The comparison tool can generate `docs/comparison.md` and a summary CSV when run.
+
+### Test image-based rotation
 
 ```bash
 python tools/object_evidence.py
 ```
 
-The code uses stereo to estimate several starting feature positions. OpenCV's [PnP calculation](https://legacy-docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html) fits that small shape to the current image locations. The code also checks features left out of the fit, sensitivity to the chosen points and agreement with current stereo. Glasses tracking converts the result into the room frame. Wrist orientation does not enter the image rotation fit. The wrist supplies only a broad search-depth prior to the stereo calculation.
+This optional experiment uses several stereo-derived starting feature positions and later image locations to fit a pose with OpenCV PnP. It checks unused features, feature geometry and current stereo support. Glasses tracking puts the result in the room frame. Wrist orientation is not used in that rotation fit; wrist depth supplies a broad stereo search prior.
 
-Results go to `outputs/diagnostics/object_evidence/`, with a folder for each held recording. `object_evidence.csv` lists accepted rotation candidates and rejected or unsupported times. `object_evidence.json` records input checksums and counts. `features.jpg` draws the model's saved feature locations on actual frames: black is the selected image track, green marks other visible material-supported tracks and orange marks predictions or unconfirmed material.
+The experiment writes `object_evidence.csv`, `object_evidence.json` and `features.jpg` under `outputs/diagnostics/object_evidence/<label>/`. Black marks the selected track, green marks other visible material-supported tracks and orange marks predicted or unconfirmed points.
 
-These are experimental checks. The current footage did not provide stable object rotation throughout any complete task under these checks, so the standard pose files continue to identify orientation as a wrist proxy. The feature pictures are image-track diagnostics, not independent position or rotation measurements.
+No complete current task has continuous supported object rotation from this experiment. It does not replace the final wrist-based orientation.
+
+### Prepare or inspect inputs
+
+The [file map](code-walkthrough.md#other-useful-tools) explains the remaining tools. They include hand-shape window proposals, prompt inspection, contact suggestions, raw-stream checks, the bowl check and video or PLY export.
+
+For a separate raw-stream inventory, use `--output` so the machine report does not overwrite the hand-written recording guide:
+
+```bash
+python tools/check_recordings.py --manifest --output outputs/diagnostics/recording_inventory.md
+```
+
+The machine checks and videos cannot provide an independent physical reference that was never recorded. The agreed handover uses the existing recordings. The remaining limits are stated in [current status](status.md).

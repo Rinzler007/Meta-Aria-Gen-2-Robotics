@@ -87,8 +87,6 @@ reference/*.json
 reference/pilot_*/
 reference/hot3d/
 
-# Keep presentation working copies local. Weekly written reports stay versioned.
-reports/*.pptx
 
 # Keep slide-specific three-moment pose figures local.
 outputs/**/pose_moments_3.png

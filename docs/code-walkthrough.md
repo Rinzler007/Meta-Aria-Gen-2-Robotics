@@ -1,328 +1,430 @@
-# Code walkthrough
+# How the code works
 
-This guide follows the execution order so you can connect each file to the result it produces.
+[Start here](../README.md) | [Run the project](running.md) | [Current status](status.md)
 
-## Part 1. The whole sequence in plain English
+Start with Pour 2. In the recording, the person lifts a jug, pours from it and puts it down. In the final video, we see a dot and a growing line beside that action. This guide follows the information that lets the code draw that line.
 
-### 1. Choose the part of the recording
+We then follow a spoon recording. A spoon can move inside the fingers, so we also explain how camera information can update the point carried by the wrist. After the full sequence, the file map shows where each part happens in the code.
 
-A VRS recording contains several timed channels, called streams. Camera streams are videos. The code reads one still frame from a video at each requested time. Other streams contain wrist and glasses measurements.
+Jump to [the full sequence](#from-recording-to-result), [what happens together](#what-happens-together), [the file order](#the-actual-file-order), [two examples](#follow-two-examples) or [the source-file explanations](#open-the-main-files).
 
-The run table chooses a camera-processing window and a smaller pose interval. These have different jobs. The camera window lets SAM 2 follow the object. The pose interval defines where the fixed wrist-to-object relationship is applied.
+## The idea
 
-The held intervals are now reviewed in the raw footage. The reference is selected after the hand takes hold and the interval ends before release. Some actions first involve rolling the spoon between the fingers. The corrected spoon runs include this early held motion and use object-image evidence to update the point. First contact alone does not prove a fixed grip. The run table records each decision in `pose_note`. A visual review still does not prove a rigid grip throughout the action.
+When someone holds a jug firmly, the jug moves with their hand. Meta's tracker gives us the wrist's movement. We still need to tell the code where the jug sits compared with that wrist.
 
-### 2. Find the object's image pixels
+The cameras give us a starting point on the jug. At the same time, we read the wrist pose and save the point's position relative to it. This is the **wrist offset**. The code then carries that saved point with each new wrist pose.
 
-The run table stores a prompt time and a clicked pixel inside the object. SAM 2 uses that hint to select the object and follows its mask through the camera window.
+The relationship can change if the object moves inside the fingers. For selected recordings, the code therefore also follows a detail in the pictures and uses accepted image information to update the position offset. The next wrist prediction uses the updated offset.
 
-The mask tells us which image pixels belong to the selected object. A good-looking mask still needs visual inspection because it can drift onto a bowl or cereal. The saved camera measurements are reused for this handover.
+A **pose** combines position and orientation: where something is and which way it faces. **SE(3)** is the mathematical form for a complete 3D pose. Our pose is an estimate whose position and orientation come from the steps below.
 
-### 3. Estimate surface positions using the two front cameras
+## What comes from Meta
 
-Calibration stored in the VRS file describes each camera's projection and mounting position. Project Aria Tools reads it. The code calculates the distance between the two camera centres and builds rectified images so corresponding details line up along rows.
+The saved `.vrs` recording contains several timed channels, also called streams. A camera stream contains a video. Reading a video frame means reading one still picture at a particular time.
 
-OpenCV StereoSGBM searches for matching details in those views. Their horizontal separation is called disparity. The code uses focal length, camera separation and disparity to estimate how far a detail lies in front of the rectified camera.
-
-It combines that depth with the detail's image row and column to calculate three coordinates in metres. X and Y are calculated distances, rather than the original pixel addresses. Calibration converts these points into the glasses frame.
-
-The code projects them into the colour camera, keeps points inside the SAM mask and rejects distant outliers. Averaging the retained points gives one representative object position. This is an average of the visible recovered surface. It may differ from the physical centre of the object.
-
-### 4. Account for glasses movement
-
-The glasses' VIO stream supplies the pose of the device in the recording's room frame. VIO combines visual and inertial tracking. The code composes its recorded transforms and uses them to express positions and wrist poses in that room frame.
-
-A point in front of a camera and a point above the room floor use different coordinate directions. Room Z is the vertical direction. Camera depth becomes part of the room position after rotation and translation.
-
-The pose builder evaluates wrist motion at actual colour-frame capture times. Meta's hand interpolation is used only between neighbouring measurements containing the right hand, at most 80 ms apart. Missing hands and long gaps stay unavailable.
-
-Both position methods use the same glasses-motion evaluation. Rotation and translation are interpolated across a short accepted VIO bracket, at most 120 ms. A nearby accepted pose within 50 ms is used when a short bracket is unavailable. Interpolation across a room-tracking restart is rejected. Different recordings still have their own room frames.
-
-### 5. Save one wrist-to-object relationship
-
-The code chooses a usable video-frame time within 50 ms of the configured reference. It then chooses a successful stereo observation within 50 ms of that reference.
-
-The camera observation and wrist are paired at the camera observation's own time. This matters because even a short time difference can create a false offset while the hand is moving. The same point is then carried to the chosen reference time. The exact observation and reference times are saved in `summary.json`.
-
-The initial object frame uses axes parallel to the room. Those axes are a chosen reference. Object shape does not provide a measured initial orientation here.
-
-The resulting `object_in_wrist` transform stays fixed for the uncorrected wrist predictor. It includes both position and orientation. Corrected runs update the local position relationship as described below. The original camera-stage checkpoints remain unchanged. Their device-coordinate points are re-expressed using the common head-timing rule for the current pose and comparison files.
-
-### 6. Predict the point, then correct it where object evidence is available
-
-At every later usable wrist time, the code combines the current room-coordinate wrist pose with the saved relationship. The result is the predicted object pose.
-
-This is why the new dot is near the object rather than on the wrist. The code carries the initial offset along as the wrist moves and turns. It does not repeatedly replace the point with a new surface average.
-
-The relationship remains valid only while the object stays fixed relative to the wrist. In the spoon tasks the fingers can move the object independently, so the run table enables an object-image correction. Pick 3 also uses that correction. The pouring runs and Pick 1 and 2 retain their wrist predictions.
-
-CoTracker follows several candidate image points from the recording. For these red spoons, initial candidates must lie on red spoon material within the SAM mask. The colour rule helps exclude cereal and skin-like pixels. Four reviewed spoon runs also use spaced points across that material, rather than relying only on corners. The code prefers a model-visible point whose track consistently agrees with plausible object outlines. It checks that red material remains visible in a small patch around that point. A covered point stays predicted. The selected point and its selection evidence are saved in the metadata. This processing uses the saved clip; the animated graph is a playback of processed estimates.
-
-At that point, the code reads the raw stereo pair, rectifies the images and checks disparity in both directions. It searches for supported depth along the colour-camera ray. Glasses motion between the stereo and colour capture times is included. Image location plus depth gives the point in metres. Accepted evidence updates the local wrist-to-point relationship.
-
-Before accepting a depth update, the code compares it with the local wrist-predicted depth. A difference above 5 cm is rejected as a sudden correction. The raw stereo reading remains saved and the replacement depth is explicitly predicted. This conservative rule can also reject real fast motion within the fingers, so it does not establish accuracy.
-
-When depth is missing, the latest wrist relationship can predict depth. A hidden image detail is also a prediction. A usable object mask can veto a point that falls outside it. If a mask is unavailable, only a model-visible feature with strong whole-clip object agreement can update the point. When an image correction is rejected or missing, the last accepted local wrist relationship keeps predicting the point for the remaining accepted wrist samples in the reviewed held interval. The row is labelled `wrist_prediction_no_image_support`. A contradictory mask rejects the correction, rather than deleting the wrist prediction. Rejected image points never update the relationship.
-
-The code never pushes a dot onto the outline. The marker comes from the saved 3D estimate projected with recorded calibration. A solid marker has visible-feature and stereo support. A hollow marker is a prediction.
-
-### 7. Calculate turning
-
-`turned_deg` compares the current predicted orientation with the initial orientation. It is a full 3D angle from 0 to 180 degrees and includes twisting. It is not the total rotation accumulated along the action.
-
-`tilt_deg` compares the chosen frame's up direction at the two times. It is an optional diagnostic in the CSV. Interpreting it as physical object tilt also requires the chosen up direction to match the object's actual up direction.
-
-Choosing different fixed starting axes would not remove a full-turn return mismatch. Under a fixed grip, the relative full turning angle is unchanged by that choice.
-
-The initial reading is zero because the initial orientation is its own reference. The code never resets the ending to zero. The nonzero return readings remain unresolved as physical object measurements.
-
-### 8. Save and display the results
-
-`pose.csv` stores the object estimate, separate measured wrist transform, uncorrected wrist prediction, earlier camera observations, image evidence and source fields. Missing observations stay blank. A rejected object estimate does not erase the measured wrist. Missing wrist or VIO support is not filled across a long gap.
-
-The pose video reads those saved values. It shows the real colour recording beside a growing object route, with centimetres on the graph. The black dot is the current estimated object point. Red, green and blue arrows are the SDK wrist X, Y and Z directions placed at that point. The video uses the same common-time projection as the pose builder.
-
-For readability, display axes are fixed to the wearer's facing direction at the camera-window start. The display rotation stays fixed. CSV coordinates remain in the recording's room frame.
-
-### 9. Keep the stationary bowl independent
-
-The bowl is never carried. Its output keeps the successful camera positions and their scatter. Object orientation and turning remain unavailable. The code does not flatten the bowl path or attach it to a moving hand.
-
-That scatter helps inspect the camera pipeline's repeatability. It does not establish the absolute position error of every object.
-
-
-## Part 2. File-to-file flow
-
-Each feature below begins with what it accomplishes.
-
-### Configuration: choose the recording and interval
-
-`tools/object_runs.csv` is the shared list of settings. `tools/project_paths.py` reads it and decides where every output belongs.
-
-The notebook reads one row through `tools/run_all_objects.py` when running in a batch. The final pose builder reads the same table directly. There is no separate configuration for a second approach folder.
-
-### Camera measurements: find an initial object position
-
-```text
-object_runs.csv
-  -> run_all_objects.py
-  -> notebooks/object_pipeline.ipynb
-  -> outputs/<task>/<recording>/trajectory.csv and clouds.npz
-```
-
-This earlier stage can run independently. Its saved positions and masks cover a larger window than the reviewed pose interval. They provide initialisation and object-mask evidence for the final pipeline.
-
-### Final pose: predict with the wrist and accept supported object-image corrections
-
-```text
-object_runs.csv + trajectory.csv + masks.npz + raw VRS
-  -> track_object.py -> object_tracks.npz + tracking.json
-  -> object_pose.py
-       -> refine_object_pose.py + stereo_point.py for corrected runs
-            -> object_evidence.material_visibility() for red-spoon checks
-  -> pose.csv + summary.json
-```
-
-`object_pose.py` is the standard implementation for all held-object runs. It also handles the bowl control without attaching it to a hand.
-
-### Outputs: make the saved result readable
-
-```text
-pose.csv + summary.json + raw VRS
-  -> animate_pose.py -> pose.mp4 + render.json
-pose.csv + summary.json
-  -> render_pose.py -> pose.png
-clouds.npz
-  -> render_object_cloud.py -> cloud.png
-all pose files + run settings
-  -> object_summary.py -> summaries/object_summary.csv
-```
-
-`python tools/run_project.py` runs these final stages in order. It reuses matching camera and tracking inputs, then rebuilds poses, figures and videos. `--skip-videos` omits videos. Comparisons are optional internal diagnostics.
-
-### Verification: check that the files follow the code
-
-`test_pose.py` uses motions with known answers. `object_pose.py --check` checks saved files. `check_pose.py` rebuilds poses from the raw recordings into temporary folders and compares them with the saved files. These are separate questions from physical accuracy.
-
-## Part 3. Walk through the main code
-
-Open each source file alongside this guide. Read one function at a time in the sequence below.
-
-### `project_paths.py`: keep every tool in the same folder structure
-
-- `runs()` reads the CSV into a dictionary keyed by output label. An empty label uses the recording name.
-- `run_dir()` maps prefixes such as `pour` to a task folder. An additional object such as the bowl gets `objects/bowl` inside its recording.
-- `artifact()` adds a short filename to that folder. `camera_settings()` and `check_camera_source()` keep the exported inputs consistent with their configuration.
-- `saved_labels()` finds configured runs with an existing output.
-- `label_for()` recovers a configured label from an output file path.
-
-### The notebook: recover visible surface points
-
-The notebook runs from top to bottom. It is a camera-position stage rather than the final pose builder.
-
-1. **Paths and settings.** Locate the repository, choose the recording and output label, set the camera window and set the prompt pixel. The notebook uses the shared path helper.
-2. **Recorded channels.** Open the VRS file through Project Aria Tools. Find colour video, both front cameras, wrist tracking and VIO. Define elapsed time from the colour stream.
-3. **Prompt inspection.** Read the selected colour frame and inspect the clicked object point before tracking.
-4. **Video preparation.** Extract requested frames and encode forward and backward videos around the prompt. SAM's video predictor uses their frame order.
-5. **Object masks.** SAM 2 follows the selected object forward and backward. The masks are cached with an input fingerprint that includes the recording, weights and prompt settings. The mask-size report flags changes for visual inspection.
-6. **Calibration and stereo.** Read each camera's mounting transform and projection. Calculate the separation of camera centres. Build rectified views. StereoSGBM estimates disparity and the code converts it to depth.
-7. **One frame's 3D points.** Combine pixel row, column and depth to get coordinates in metres. Convert them into the glasses frame. Project into the colour image and keep points inside the current object mask.
-8. **Surface filtering.** Reject points too far from the local group and average the retained coordinates. Save an unavailable position when no points survive.
-9. **Room conversion.** Use a nearby valid glasses pose to express each successful point group and its average in room coordinates. A long VIO gap leaves that room observation unavailable.
-10. **Export.** Write the camera trajectory, per-frame cloud archive, packed SAM masks, source metadata and optional stacked PLY. Call the shared surface renderer. The final notebook note points to `run_project.py` for the wrist-offset stage.
-
-The displayed cloud snapshot uses one successful frame. A stacked PLY contains points from different times along the action. It is not an aligned reconstruction of a stationary object model.
-
-### `object_pose.py`: build and export the pose timeline
-
-`build_run()` is the main function. Its order matters:
-
-1. Read this run's settings. Reject an invalid hand or interval. Find exactly one raw recording.
-2. Read the retained stereo device points and express them with the shared head evaluation through `camera_in_room()` and `camera_rows()`.
-3. Evaluate the SDK wrist at actual colour-frame times with `read_wrist_samples()`. Only short brackets with the hand present at both ends are used. Missing-hand measurements remain unavailable.
-4. Require a visually reviewed held interval. Select a usable frame reference within 50 ms. Keep the samples from that actual reference to the configured end.
-5. Use `position_at_time()` to find a camera position within 50 ms of that wrist reference.
-6. Pair the camera point and wrist at the camera sample time. Carry that point to the reference frame using `initial_frame_at_reference()`. Choose its initial axes parallel to the room.
-7. Call `grasp_offset()` to express that starting object frame relative to the wrist.
-8. Call `comparison_rows()` to build later predicted poses and keep separate nearby camera observations.
-9. If `tracking_mode` enables image correction, call `refine_object_pose.apply()`. It accepts supported image corrections and otherwise continues the last corrected local wrist prediction with an explicit source label.
-10. Preserve the uncorrected prediction and wrist angles. Write the CSV and metadata in a temporary folder, then replace the target files.
-
-The helpers make the assumptions visible:
-
-- `checked_pose()` checks a finite rigid transform with a small SDK numerical tolerance. It does not repair the tracker readings.
-- `wrist_in_room()` composes the glasses pose and the wrist pose relative to the glasses.
-- `read_wrist_samples()` reads raw hand support, uses Meta SDK wrist interpolation at RGB capture times and rejects a room-session restart. It counts missing hands, VIO gaps and invalid poses. It does not fill a tracking gap.
-- `nearest_index()` returns no match when the closest timestamp exceeds the bound.
-- `short_bracket()` prevents interpolation through long gaps or outside the recorded support.
-- `read_vio_poses()` reads accepted glasses measurements. `vio_at_time()` uses a short rotation/translation interpolation or a bounded nearest support. The renderer calls the same function.
-- `reviewed_interval()` rejects an unreviewed contact proposal and invalid boundaries.
-- `position_at_time()` uses the matching camera point and records its timestamp. It cannot silently reuse a stale observation.
-- `grasp_offset()` computes the initial object frame in wrist coordinates. Both its position and orientation are saved.
-- `carried_pose()` applies that same relationship to the current wrist pose. This is the actual wrist-offset prediction.
-- `comparison_rows()` calculates each object's predicted transform, full turning angle and up-direction change. Camera columns remain blank when no nearby observation exists.
-- `control_rows()` keeps the unheld bowl's camera positions and leaves object orientation unavailable. A nearby wrist can be stored separately.
-- `write_results()` writes the first three rows of each transform. Unavailable numbers become empty CSV cells.
-- `check()` checks saved timing, sources, transforms and angles. In corrected runs it checks the fixed relationship in the raw prediction block, rather than incorrectly requiring the corrected object position to keep that relationship. Unsupported object blocks must remain empty while their wrist data stays available.
-- `wrist_poses()` is a compatibility helper for the optional contact tool. It is not a second pose implementation.
-
-### `track_object.py`: follow candidate details on the object
-
-This stage produces image tracks, not 3D poses. CoTracker's source revision and weight checksum are pinned. The existing Torch environment runs the model.
-
-- `seed_frames()` calls the production wrist builder in a temporary folder without applying corrections. It derives initialisation from raw data and leaves the final pose untouched.
-- `material_queries()` finds image corners inside the object. With the denser setting it also spreads candidate queries across the visible material. The red-spoon test excludes cereal and skin-like colours before these extra queries are made.
-- `track()` reads the actual colour frames. A fixed crop covers the configured object motion. Candidate spoon features must lie on red material inside the initial SAM mask. The model follows the candidates and records visibility separately from predicted coordinates.
-- `export_tracks()` checks the seed and timestamps, then saves `object_tracks.npz` and `tracking.json`. The record includes raw recording content, mask and model checksums.
-- `review()` draws the saved model tracks on real frames for inspection. These are internal input checks. The final pose video reads `pose.csv` instead.
-
-Matching checked inputs are reused. A copied recording can retain its content identity even if its filesystem modification time changes.
-
-### `refine_object_pose.py`: accept evidence without forcing the dot onto an outline
-
-This stage connects the image observations to the wrist predictor.
-
-- `object_outlines()` rejects implausible mask components. The spoon rule rejects round bowl-like masks and large area changes.
-- `mask_support()` checks agreement with those outlines. It does not move a point.
-- `select_track()` checks initial object material and agreement across usable masks. It prefers model-visible material features with strong agreement. The saved selection explains which candidate became the object reference point. It does not use an ending angle or ending position as a target.
-- `accept_image_point()` lets a usable contradictory mask veto a point. Without a usable mask, only a model-visible feature with strong whole-clip agreement can update the point.
-- `apply()` initialises the selected material point with supported stereo depth or a recorded depth prior. At later times it accepts supported image/depth evidence, updates the local wrist relationship and records each source. `local_wrist_point()` continues the last corrected relationship whenever the image cannot update it; missing wrist data is still rejected. `supported_depth()` rejects a sudden correction beyond 5 cm from the local wrist depth and preserves its raw reading. The measured wrist and original uncorrected prediction remain separately saved.
-
-This is an offline processing stage using the saved clip. The animated video is a playback of the processed results.
-
-### `stereo_point.py`: get depth at the tracked image location
-
-- `point_on_ray()` combines a calibrated colour-camera ray with forward depth in metres.
-- `depth_on_ray()` searches for a stereo-supported surface along that ray. Rectified-camera depth is converted into colour-camera depth through the calibrated geometry.
-- `StereoPoint` reads the camera mounts, baseline and projection from Project Aria Tools. It builds the rectified stereo views.
-- `measure()` selects nearby raw stereo frames, checks their timing, computes disparity in both directions and rejects inconsistent matches. It includes glasses motion between stereo and colour captures. A failed measurement returns no stereo depth.
-
-The stereo pair is rectified once per time and shared when several features need depth. Each feature still uses its own calibrated image ray and depth search. A different time reads a new pair.
-
-### `object_evidence.py`: test additional evidence without replacing final rotation
-
-This is an optional experiment, rather than a step in the standard pose builder.
-
-- `material_visibility()` checks the red patch around model-visible spoon points. It can downgrade a visibility claim and never upgrades a hidden point. The standard spoon correction calls this check too.
-- `recover_image_point()` tests a short image map from neighbouring visible material features. `recover_track()` keeps the same selected point, bounds the gap and leaves recovered locations marked predicted. The standard configuration does not enable this recovery.
-- `fit_image_pose()` fits a stereo-derived reference shape to current calibrated image rays. It rejects weak geometry, inconsistent features and unstable rotations. It checks withheld features separately from the fitted ones.
-- `experiment()` checks the candidate rotation against current stereo, applies glasses motion and writes diagnostic results. It never replaces `pose.csv` or forces an ending angle to zero.
-
-The isolated dense-trial command calls the existing tracker, pose builder and video renderer. It copies their inputs into a separate folder before running. The running guide explains the commands and the current status explains why experimental rotation has not replaced wrist-derived orientation.
-
-`tracked_depths.npz` is a reproducible cache of raw supported or missing stereo readings, including readings later rejected by the continuity rule. Its source record fingerprints the input tracks, raw recording and executing numerical code.
-
-### `shared.py`: small numerical operations
-
-`turn_degrees()` converts the difference between two orientations into the shortest angle from 0 to 180 degrees. The trace calculation is one way of expressing an already estimated rotation as an angle. It does not recover rotation from images.
-
-`kabsch()` fits a rigid alignment between corresponding point arrays for the optional room-frame diagnostic. The final pose comes from `object_pose.py`.
-
-### `animate_pose.py`: show the saved prediction beside the recording
-
-- `load()` reads the final pose file. It does not join it to a trajectory file using a frame counter.
-- `draw_frame()`, `draw_empty()` and `equal_limits()` preserve the earlier graph style: grey full route, growing dark route, black current point and RGB wrist arrows.
-- `broken_path()` inserts a line break when samples are separated by more than 50 ms. Empty object positions also break the plotted route.
-- `draw_method()` applies those breaks, distinguishes predicted markers and hides current markers when the object position is unavailable. The bowl has no wrist arrows attached to it.
-- `render()` chooses fixed display axes, opens real RGB frames and reads the saved poses near each actual frame time. It projects the saved point back into the video using camera calibration and nearby VIO. It writes the video and a small rendering report.
-
-The graph uses centimetres. The stored pose uses room-coordinate metres. Displaying the route from another fixed viewing direction does not change the saved motion or angle.
-
-### `render_pose.py`: inspect the path and angle without playing a video
-
-Read the same CSV, subtract the first position for the path plot and show full turning against seconds since the reference. The bowl panel explains that its orientation is unavailable. The renderer does not infer a stationary result from small displacement.
-
-### `render_object_cloud.py`: inspect one camera surface
-
-Map the saved success-order cloud keys to their source frame numbers. Choose the snapshot nearest the initial camera observation, centre it for display and show top and side views. Every dot comes from the saved stereo points. This replaces the earlier attempted multi-frame model picture.
-
-### `object_summary.py`: summarise availability and saved estimates
-
-Read all final pose files and their metadata. Count available object positions against the nominal 30 Hz requested interval. Rows containing only wrist data do not inflate object coverage. A missing ending position leaves end-to-end displacement unavailable. Physical accuracy stays marked as unmeasured.
-
-### `run_project.py`: run the final stages in order
-
-Validate labels, check or generate the required image tracks, run the pose builder, check its outputs, make figures and make videos. Independent video processes can run in parallel with `--jobs`. Stop when a stage fails. Create the project summary when all pose files exist. It uses the running interpreter for every child process. `--comparison` is an optional internal diagnostic.
-
-### `compare_pose.py`: compare both methods using the saved inputs
-
-`project_paths.mask_path()` exports a matching legacy SAM mask or reads the exported mask from `camera_source.json`. It verifies camera settings and source checksums. The comparison no longer depends on a private cache after that export.
-
-`compare()` reads object predictions and separate camera observations from the pose CSV. It projects both using the same recorded calibration and glasses-motion evaluation as the video. It checks their support in the saved visible outline on common frames and saves the numerical report and real-frame pictures. The marker coordinates are calculated from the saved 3D estimates, without moving them onto an outline.
-
-`save_summary()` creates `method_comparison.csv` and `docs/comparison.md`. Mask support is an image-consistency check. It is not physical accuracy, and the camera method already uses those masks.
-
-### `run_all_objects.py`: rerun the earlier camera notebook
-
-`configure()` updates one notebook settings cell from a row in the run table. `run_one()` executes that notebook through Jupyter from the current environment. `main()` selects labels and stops the overall command with a failure status if a selected notebook fails.
-
-## Part 4. Preparation and checks
-
-These files remain because they support understanding or reproducing the original inputs. They do not silently control the final grasp relationship.
-
-| File | Simple explanation |
+| Input | What it gives us |
 | --- | --- |
-| `grasp_intervals.py` | Uses hand-shape changes to propose when an action happens. |
-| `auto_window.py` | Converts those proposals into camera windows after review. |
-| `find_prompt.py` | Helps inspect candidate object pixels and masks. |
-| `check_tracking.py` | Reviews mask changes across cached frames. |
-| `grip_from_object.py` | Compares hand and recovered object points to propose contact. |
-| `touch_release.py` | Suggests contact boundaries and reports grip diagnostics. Its output is evidence rather than the final pose configuration. |
-| `check_recordings.py` | Inventories raw streams, quality and durations. Its acting-hand guess is a heuristic. |
-| `check_room_frame.py` | Compares the stationary bowl's scatter before and after room conversion. |
-| `view_frame.py` | Supplies fixed wearer-facing display axes. Its optional smoothing report is outside the standard workflow. |
-| `export_video.py` | Exports real colour footage with its recording clock. |
-| `export_ply.py` | Exports saved surface arrays for a 3D viewer. |
-| `test_pose.py` | Checks motions with known synthetic answers and missing-data rules. |
-| `check_pose.py` | Rebuilds every saved pose from raw tracking and checks exact reproducibility. |
-| `audit_videos.py` | Decodes every final video and makes chronological pictures and per-sample review flags. |
+| Colour camera | Pictures in which we can find and follow the object |
+| Left and right cameras | Two views from which our code calculates depth |
+| Hand tracking | Meta's estimated wrist position and orientation, plus hand joints |
+| Glasses tracking, called VIO | Meta's estimated glasses position and orientation |
+| Camera calibration | Stored camera geometry, including how each camera is mounted on the glasses |
 
-## Part 5. Trace one value during the handover
+VIO uses camera and motion-sensor information to track the glasses. Project Aria Tools reads these recorded inputs. The glasses do not directly provide the final object pose used here.
 
-Open `pour_02/summary.json` and find the actual reference wrist time and camera observation time. Then open the first row of `pose.csv`. The last column of each `object_m` row gives its initial object position.
+## From recording to result
 
-Go to a later CSV row. Its `wrist_m` block is a new measured wrist pose. Its `object_m` block results from applying the same saved `object_in_wrist` relationship. `turned_deg` describes the change from the chosen starting orientation.
+### 1. Choose the recording
 
-At that video's corresponding time, the graph reads this saved object position and angle. The black dot and route therefore have a traceable path back through the CSV, the pose builder, the raw wrist tracking and the initial camera measurement.
+We record pouring, scooping, picking or gripping. The current dataset has three selected recordings per task. The first scooping recording also contains the stationary bowl control.
 
-For a corrected example, open `scoop_01/summary.json` and read `object_track_selection`, `initial_feature` and `position_source_counts`. A later CSV row's `source` explains whether it used image/stereo evidence, a prediction or no accepted object position. Its `prediction_m` block preserves the wrist-only forecast for the same selected starting point. The final video projects the accepted `object_m` point and displays its prediction state.
+`tools/object_runs.csv` stores the settings for each object run. A run means processing one selected object from one recording.
+
+### 2. Choose the times and object
+
+The settings name two time ranges:
+
+- **Camera window:** the video section used to follow the object's outline.
+- **Holding interval:** the section where the final held-object pose is exported.
+
+The camera window can be wider than the holding interval. The final reference and end were chosen by reviewing the footage. Automatic hand-shape and contact tools can suggest times, but the pose builder uses the reviewed settings.
+
+We also choose a clear picture and a pixel inside the intended object. This is the prompt for SAM 2. It is a human-selected hint saved in the run table.
+
+### 3. Find the object's pixels
+
+SAM 2 uses that hint to mark the object and follow its outline through the camera window. A **mask** is the set of picture pixels marked as belonging to the object.
+
+A mask can be wrong. For example, it can start following the bowl instead of the spoon. The inspection tools help us check this.
+
+### 4. Calculate camera positions
+
+The code reads calibration and makes the left and right pictures line up for matching. This preparation is called **rectification**.
+
+Using two camera views to estimate depth is called stereo. OpenCV's StereoSGBM looks for matching details. The horizontal shift between a matched detail in the two pictures is called **disparity**. The code combines that shift with camera geometry to calculate depth.
+
+Depth is the forward distance in the camera coordinates being used. It is not automatically height in the room.
+
+The code combines depth with a pixel's row and column to calculate X, Y and Z in metres. Pixel row and column are addresses in a picture; they become distances only after this calculation.
+
+It keeps recovered points that project inside the object's colour-image mask and removes distant outliers. Averaging the remaining coordinates gives a representative object position. This is an average of recovered visible surface points, rather than a measured physical centre.
+
+The notebook saves successful camera positions in `trajectory.csv` and surface points in `clouds.npz`. If a camera position cannot be calculated, it is not replaced with a wrist position in that source file.
+
+### 5. Account for head movement
+
+Moving your head changes where the object appears relative to the glasses. We use the recorded glasses pose to describe both the object and wrist relative to the same room.
+
+A **coordinate frame** is a chosen origin and set of directions. The glasses frame moves with the glasses. The room frame is the recording's fixed reference. Room Z points up. Each recording has its own room frame; coordinates from different takes are not automatically registered together.
+
+The code matches readings by time. When allowed, it estimates a value between two nearby readings. This is called interpolation. It rejects long gaps or a tracking-session restart. Exact limits are in the [running guide](running.md#time-and-reference-rules).
+
+### 6. Save the starting offset
+
+We now have a camera estimate of the object point and a wrist pose. We need to connect them so that later wrist movement can move the same point.
+
+The code saves where the point sits relative to the wrist at the chosen starting time. That is the wrist offset. It includes the relationship between their chosen directions as well as the point's position.
+
+The camera and wrist readings must describe the same time. Otherwise, we could attach an earlier jug point to a hand that has already moved. The builder pairs the camera point with the wrist at the observation time, then carries that point to the chosen reference frame. The exact times and allowed gaps are in the [running guide](running.md#time-and-reference-rules).
+
+The starting object axes are chosen parallel to the room axes. We have not measured those directions from the object's shape.
+
+For a corrected run, the image tracker selects a detail on the object and establishes its starting position. This selected detail becomes the point followed in the final pose. It can be a different point from the earlier surface average.
+
+### 7. Predict the point using the wrist
+
+Move forward by one usable video frame. We already have a saved offset. Meta now provides the wrist's position and orientation for that frame's time.
+
+Our code uses that new wrist pose to carry the object point. Moving the wrist moves the point. Turning the wrist also turns the offset. This gives the point's predicted position in the room.
+
+We repeat this for the later frames. In the fixed-offset method, every prediction uses the same starting relationship. The earlier camera positions stay in a separate source file.
+
+### 8. Apply camera correction where enabled
+
+Imagine rolling the spoon between the fingers. The spoon can move even if the wrist barely moves. Keeping the starting offset would miss that change. This is why selected recordings also use information from the object pictures.
+
+CoTracker follows candidate details in the colour video. The code chooses a track based on the material where it starts and how well it stays within plausible object outlines across the clip. For red spoons, colour checks help avoid selecting cereal or skin.
+
+For each later frame, the code first predicts the position using the wrist. It then checks whether the selected image point can update it:
+
+| What the code can use | What happens next |
+| --- | --- |
+| Camera correction is off | Carry the starting point with the wrist using the same offset |
+| The image point and fresh stereo depth pass the checks | Use both to calculate an updated position |
+| The image point passes the checks but fresh depth is missing or rejected | Use the image location with depth predicted from wrist movement |
+| No image update passes the checks | Continue using the wrist and the last accepted offset |
+
+An accepted image update changes the saved position offset. The next wrist prediction uses that new offset. If the update is rejected, the previous offset stays in use.
+
+A point in the picture tells us its viewing direction. It does not supply its distance in metres by itself. Stereo has to find usable matching information in the left and right views to calculate depth. If that fails, the wrist prediction can supply the object's estimated depth.
+
+The checks reduce bad updates but cannot prove that a selected detail or depth is physically correct. The model can also predict a hidden detail's image location. Those rows remain labelled as predictions.
+
+**Prediction and correction happen one after the other for each processed time.** The code checks the image update during processing. It does not wait for someone to notice a wrong dot in the finished video.
+
+The six spoon runs and Pick 3 use this correction. The three pouring runs and Pick 1 and 2 keep the fixed wrist offset. A person chooses the setting for each recording. See [choosing a method](running.md#choose-the-position-method) for the recorded choices and review steps.
+
+### 9. Calculate rotation separately
+
+The code compares the current wrist-derived object orientation with its starting orientation. It converts that difference into a turning angle.
+
+The displayed full turn is between 0 and 180 degrees. It includes twisting while upright. It is not the sum of every turn made during the action.
+
+Camera correction changes position only. It does not independently measure the object's orientation. If the object moves within the fingers, the wrist and object can turn differently even when the position correction helps.
+
+The first angle is zero because it compares the starting orientation with itself. The code never forces the final angle to zero. The nonzero return readings remain unresolved as physical object-rotation measurements.
+
+### 10. Save the pose
+
+The builder writes the estimated object pose, separate wrist pose, original wrist prediction and camera evidence to `pose.csv`. `summary.json` records the settings, reference times, assumptions and source counts.
+
+A complete pose is stored as a 4 by 4 matrix. Its upper-left 3 by 3 block describes orientation. The last column contains X, Y and Z position. The CSV saves its first three rows because the last row is always `[0, 0, 0, 1]`.
+
+Blank numeric cells mean that information is unavailable. A camera failure is not recorded as a successful camera measurement. Missing hand or glasses support is not bridged across a long gap.
+
+### 11. Draw the video and figures
+
+The video renderer reads the saved poses. It opens the real colour frames and projects the saved object point into those pictures using camera calibration and glasses tracking.
+
+The graph shows the same point and route in centimetres. The arrows show wrist directions at that point. The angle remains wrist-derived. This is playback of already processed results, rather than tracking live from the glasses.
+
+The static pose figure and summary also read the saved pose file. The point-cloud figure follows a separate branch: it reads one camera surface snapshot from `clouds.npz`. One cloud dot is one retained stereo surface location.
+
+### 12. Check the result
+
+Synthetic tests check calculations using motions with known answers. Saved-file checks verify timing, sources and pose calculations. A raw rebuild checks whether the saved result can be reproduced. The video audit decodes all frames and prepares pictures for visual review.
+
+These checks answer different questions. None supplies an independent measurement of physical object accuracy.
+
+## What happens together
+
+The cameras, hand tracker and glasses tracker record different parts of the same action. Our code combines readings for matching times.
+
+Position and orientation are two parts of the final pose:
+
+```text
+Camera starting point + wrist motion + optional image correction
+                              |
+                              v
+                    Estimated position
+                              |
+                              +----> pose.csv ----> video and pose figure
+                              |
+                    Estimated orientation
+                              ^
+                              |
+                   Wrist rotation from the reference
+```
+
+These arrows show data dependencies. They do not mean all calculations run at the same instant.
+
+The standard runner executes its main stages one after another. It can render independent recording videos at the same time using `--jobs`. Making two videos together is separate from predicting and correcting one object's position.
+
+## The actual file order
+
+### Camera stage
+
+This stage makes the source camera positions and masks. It runs before the final pose stage and its saved results can be reused.
+
+```text
+tools/object_runs.csv
+  -> tools/run_all_objects.py
+  -> notebooks/object_pipeline.ipynb
+  -> trajectory.csv + clouds.npz + masks.npz + camera_source.json
+```
+
+### Final pose stage
+
+For a corrected run, the tracker first makes or checks the image tracks. It uses a temporary wrist-only pose to choose its starting inputs, leaving the final pose untouched.
+
+```text
+Raw VRS + saved camera positions + masks + run settings
+  -> tools/track_object.py                    [corrected runs only]
+       -> object_tracks.npz + tracking.json
+  -> tools/object_pose.py
+       -> tools/refine_object_pose.py         [corrected runs only]
+            -> tools/stereo_point.py
+            -> material check from tools/object_evidence.py [red spoons]
+       -> pose.csv + summary.json
+```
+
+### Output stage
+
+```text
+pose.csv + summary.json -> tools/render_pose.py -> pose.png
+clouds.npz             -> tools/render_object_cloud.py -> cloud.png
+pose.csv + raw video   -> tools/animate_pose.py -> pose.mp4 + render.json
+all saved poses        -> tools/object_summary.py -> object_summary.csv
+```
+
+`tools/run_project.py` runs the final stages in that order. It does not rerun the full camera notebook. See the [running guide](running.md) for commands.
+
+## Follow two examples
+
+### Pour 2: fixed wrist offset
+
+Read the `pour_02` row in `tools/object_runs.csv`. Its `tracking_mode` is `wrist_prediction`.
+
+1. The earlier notebook provides the starting camera observation.
+2. `object_pose.build_run()` reads the raw wrist and glasses tracking.
+3. It saves the starting relationship and carries it with each wrist pose.
+4. It saves position and wrist-derived orientation in `outputs/pouring/pour_02/pose.csv`.
+5. The renderers read that file to make the figure and video.
+
+There is no continuing image-position correction in this run. Nearby camera observations can still be saved in separate columns for inspection.
+
+### Scoop 1: wrist prediction with correction
+
+Read the `scoop_01` row. Its `tracking_mode` is `object_image_stereo`.
+
+1. The notebook supplies the earlier camera positions and masks.
+2. `track_object.py` makes or checks the colour-image tracks.
+3. `object_pose.py` builds the wrist prediction.
+4. `refine_object_pose.apply()` selects the object detail and adjusts position using the conditions above.
+5. The final position and wrist-derived orientation are saved in `outputs/scooping/scoop_01/pose.csv`.
+6. The same renderers make the figure and video.
+
+The selected material point is described in `initial_feature` in the summary. `source` in each CSV row tells you how that position was obtained. `prediction_m` preserves the uncorrected wrist prediction for that same selected starting point.
+
+### The bowl: camera positions only
+
+The bowl is never carried. `control_rows()` keeps the successful camera positions. Its object orientation and angle stay blank. A nearby wrist reading can be saved separately, but it does not move the bowl estimate.
+
+## Open the main files
+
+Each subsection gives the purpose first, then the important functions or blocks to read.
+
+### Paths and settings
+
+`tools/project_paths.py` gives every tool the same settings and output locations.
+
+| Function | What it does |
+| --- | --- |
+| `runs()` | Reads the run table into a lookup by label |
+| `run_dir()`, `artifact()` | Choose the task, recording and object folder |
+| `saved_labels()`, `label_for()` | Find saved runs or recover a label from an output path |
+| `file_sha256()` | Calculates a file fingerprint to detect changed inputs |
+| `camera_settings()`, `check_camera_source()` | Check that saved camera files match the chosen settings |
+| `mask_path()` | Finds and checks exported masks; can export a matching older local mask cache |
+
+### Camera notebook
+
+`notebooks/object_pipeline.ipynb` runs from top to bottom:
+
+| Notebook section | What happens |
+| --- | --- |
+| Paths and settings | Find the repository and choose the recording, times and prompt |
+| Recorded channels | Open the VRS and identify camera and tracking streams |
+| Prompt picture | Show the selected pixel on the real frame |
+| Video preparation | Build forward and backward clips around the prompt |
+| SAM tracking | Follow the mask and save reusable masks |
+| Mask-size check | Flag size changes for inspection |
+| Calibration and stereo | Read camera geometry, line up the pictures and calculate depth |
+| Wrist-depth check | Compare some camera depth results with recorded hand information as a diagnostic |
+| Per-frame loop | Make 3D surface points, keep object pixels and reject outliers |
+| Room conversion and export | Account for glasses movement and write camera files |
+| Surface figure | Call the shared renderer for one source snapshot |
+
+Matching saved work is reused through a cache. Changed settings get a different input fingerprint. A stacked PLY export contains points from different action times; it is not an aligned 3D object model.
+
+### Pose builder
+
+`tools/object_pose.py` is the main pose implementation.
+
+Read `build_run()` first. It loads settings, finds the raw recording, reads camera and wrist data, selects the reference, creates predictions, applies configured corrections and writes the result.
+
+| Function or group | What it does |
+| --- | --- |
+| `checked_pose()` | Rejects invalid or non-rigid pose matrices without changing the tracker readings |
+| `grasp_offset()` | Expresses the starting object frame relative to the wrist |
+| `carried_pose()` | Applies that saved relationship to a later wrist pose |
+| `wrist_in_room()` | Combines glasses movement with the wrist pose relative to the glasses |
+| `nearest_index()`, `position_at_time()` | Find a nearby time and a valid starting camera position within the allowed gap |
+| `short_bracket()` | Finds neighbouring readings without crossing long gaps |
+| `read_vio_poses()`, `vio_at_time()` | Read accepted glasses poses and evaluate one at a requested time |
+| `read_wrist_samples()` | Evaluate Meta's wrist pose at actual colour-frame times and reject missing support |
+| `camera_rows()`, `camera_in_room()` | Read retained camera points and use the common head-timing rule |
+| `reviewed_interval()` | Require valid times and a saved visual-review note |
+| `initial_frame_at_reference()` | Pair the starting camera point with the wrist at the observation time, then carry it to the reference |
+| `comparison_rows()` | Build wrist predictions, angles and separate nearby camera observations |
+| `control_rows()` | Export the stationary bowl's positions without inventing orientation |
+| `tilt_degrees()` | Compare the chosen frame's up direction at two times |
+| `write_results()` | Write matrix blocks and source fields; unavailable numbers become blank cells |
+| `check_refinement_sources()`, `check()` | Check saved sources, predictions, timing, matrices and angles |
+| `wrist_poses()` | Supply wrist samples to the optional contact tool |
+| `main()` | Handle command-line labels, overwrite and check modes |
+
+### Image tracker
+
+`tools/track_object.py` follows candidate details in the colour video. It produces image locations and visibility estimates, not final 3D poses.
+
+| Function | What it does |
+| --- | --- |
+| `seed_frames()` | Build a temporary wrist-only result to initialise tracking |
+| `material_queries()` | Choose candidate points inside the object; red-spoon checks restrict them to red material |
+| `track()` | Check matching saved tracks or run the pinned CoTracker model on real frames |
+| `export_tracks()` | Save the tracks with model, input and file fingerprints |
+| `review()` | Draw model-produced locations on real frames for inspection |
+
+The selected model version and weight fingerprint are pinned in the file. Four spoon runs use extra spaced points through `feature_seed=material_grid`. This differs from changing the final object position by hand.
+
+### Position correction
+
+`tools/refine_object_pose.py` connects image tracks with the wrist prediction.
+
+| Function | What it does |
+| --- | --- |
+| `object_outlines()` | Keep plausible mask shapes; spoon masks must be elongated |
+| `mask_support()` | Check whether the image point agrees with a plausible outline |
+| `select_track()` | Choose a material point using evidence across the saved clip |
+| `accept_image_point()` | Decide whether an image location can update the position |
+| `supported_depth()` | Reject a depth correction more than 5 cm from the local wrist prediction |
+| `local_wrist_point()` | Carry the last local offset or update it from an accepted position |
+| `apply()` | Check inputs, establish the selected point, process all times and record sources |
+
+The 5 cm rule limits sudden depth corrections. It can also reject real fast movement within the hand. It is not a promise of 5 cm accuracy. Raw rejected depth readings remain saved.
+
+### Depth at one detail
+
+`tools/stereo_point.py` calculates depth for the selected colour-image location.
+
+| Function or class | What it does |
+| --- | --- |
+| `point_on_ray()` | Combine a camera viewing direction with forward depth |
+| `depth_on_ray()` | Search stereo surface points along that viewing direction |
+| `StereoPoint.__init__()` | Read camera mounts and build the lined-up stereo views |
+| `StereoPoint._prepare()`, `StereoPoint.measure()` | Prepare nearby stereo frames once per time, check timing and matches, then return supported depth or no measurement |
+
+“Viewing direction” means the line from the camera through the selected pixel into the scene. Knowing that line alone does not tell us how far along it the object is. The wrist prediction supplies that missing depth when stereo is unavailable.
+
+### Small maths helpers
+
+`tools/shared.py` holds two shared calculations. `turn_degrees()` converts an already estimated rotation difference into an angle. Its trace formula does not recover object orientation from pictures. `kabsch()` fits a rigid alignment between matching point sets for a diagnostic.
+
+### Video and figures
+
+| File | Main functions and purpose |
+| --- | --- |
+| `tools/animate_pose.py` | `load()` reads poses. `broken_path()` marks time gaps. `draw_method()` draws the route and marker state. `draw_frame()`, `draw_empty()` and `equal_limits()` support the graph. `render()` opens real frames, projects the point and writes the video. |
+| `tools/render_pose.py` | `render()` makes a top view of the room-coordinate path and a wrist-turning curve. |
+| `tools/render_object_cloud.py` | `render()` selects one source snapshot near initialisation and plots its surface points from above and the side. |
+| `tools/view_frame.py` | `view_rotation()` supplies fixed display directions. Its separate `smooth()` and `run_one()` reports are optional and are not used by the standard pose renderer. |
+| `tools/object_summary.py` | `main()` reads all saved poses to report availability, displacement and wrist-derived turning. |
+
+The video uses fixed wearer-facing display axes. The static path figure uses room X and Y. Both come from the same saved positions but can look rotated relative to each other. The [running guide](running.md#read-the-pictures) explains units and markers.
+
+### Runners and checks
+
+| File | What it does |
+| --- | --- |
+| `tools/run_project.py` | `main()` runs the standard final stages in order and stops on an error. `--jobs` allows independent videos to render together. |
+| `tools/run_all_objects.py` | `configure()` sets notebook parameters. `run_one()` executes it. `main()` chooses runs and reports a failure if any selected notebook fails. |
+| `tools/test_pose.py` | Checks known synthetic motions, time matching, output paths, missing data and correction rules. Test classes group those cases. |
+| `tools/check_pose.py` | `audit()` rebuilds poses from raw tracking, compares every CSV value and cross-checks trace angles with quaternion angles. It writes `audit.json`. |
+| `tools/audit_videos.py` | `audit()` checks saved samples and makes review pictures. `video_check()` decodes the full video. `reference_context()` shows earlier footage. `intervals()` groups flags. `digest()` fingerprints files. `write_report()` combines current checks with saved human review notes. |
+
+## Other useful tools
+
+These support preparation or investigation. They are not extra required steps in the normal final-pose run.
+
+| File | What it does and where it fits |
+| --- | --- |
+| `tools/check_recordings.py` | Inspect raw stream rates, missing hand readings and glasses tracking. Can create contact sheets and an inventory. |
+| `tools/grasp_intervals.py` | Measure how the recorded hand shape changes and propose holding periods. It smooths the spread of the 21 hand joints and separates lower open-hand-like scores from higher curled-hand-like scores. A proposed period does not prove contact. |
+| `tools/auto_window.py` | Turn those proposals into suggested camera windows. `--write` changes the run table, so review the proposals first. |
+| `tools/find_prompt.py` | Try candidate times and pixels near the working hand and make pictures for choosing a SAM prompt. |
+| `tools/check_tracking.py` | Draw cached SAM outlines on selected real frames for inspection. |
+| `tools/grip_from_object.py` | Compare recovered object points with hand points to suggest contact and check how much their wrist-relative positions vary. |
+| `tools/touch_release.py` | Use camera motion and hand information to propose pickup and release times. These proposals do not replace the reviewed interval automatically. |
+| `tools/check_room_frame.py` | Compare stationary-bowl scatter before and after accounting for glasses movement. |
+| `tools/export_video.py` | Export the real colour stream to a timestamped MP4. |
+| `tools/export_ply.py` | Export saved surface arrays into PLY files for a 3D viewer. |
+| `tools/compare_pose.py` | Project camera and wrist-based positions at matching times and make optional comparison outputs. `save_summary()` can also generate `docs/comparison.md`; that page is not part of the standard handover guides. |
+| `tools/object_evidence.py` | Experiment with several object features for image-based rotation and separate dense-tracking trials. `material_visibility()` is also used by standard red-spoon correction. The experimental rotation does not replace final wrist-based rotation. |
+
+In `object_evidence.py`, `recover_image_point()` and `recover_track()` test short recovery from neighbouring features. `fit_image_pose()` fits a starting 3D feature pattern to later pictures. `experiment()` checks and exports the candidates. `red_material_visible()`, `material_visibility()`, `feature_candidates()` and `spread()` support material and feature checks. The current run table does not enable the neighbour-recovery experiment.
+
+## Every other tracked file
+
+The source-file tables above cover every Python file in `tools/` and the notebook. These are the remaining file groups:
+
+| File or folder | Purpose |
+| --- | --- |
+| `README.md` | Entry point and reading order |
+| `docs/code-walkthrough.md` | This explanation and source-file map |
+| `docs/running.md` | Setup, commands, new-run choices and output fields |
+| `docs/recordings.md` | Selected recordings, intervals and result links |
+| `docs/status.md` | Completed checks, decisions and limits |
+| `docs/glasses_runbook.md` | Device recording and connection commands |
+| `requirements.txt` | Pinned packages for the project environment; optional uses are noted in the file |
+| `.gitignore` | Keeps raw recordings, local caches, weights and other local files out of Git |
+| `LICENSE` | Repository licence |
+| `tools/object_runs.csv` | Shared object, time, hand and method settings |
+| `tools/video_review.csv` | Human review notes tied to the pose file that was reviewed |
+| `tools/video_links.csv` | Earlier external video links; current result links are in the recording guide |
+| `outputs/<task>/<recording>/` | Final results and their saved camera/tracking inputs; see the output dictionary in the running guide |
+| `outputs/summaries/` | Project summary and earlier interval-selection evidence |
+| `outputs/diagnostics/` | Video-review evidence, tracking trials and experimental image-rotation checks |
+| `outputs/diagnostics/video_review/README.md` | Generated review report, not an extra project tutorial |
+
+Local `recordings/`, `cache/`, `weights/` and extracted `vendor/` files may also exist. They are not shared just by cloning the repository. No hidden processing step outside the repository is required to create the standard output; the raw inputs and model dependencies are still needed.

@@ -1,76 +1,95 @@
-# Current project status
+# What works now
 
-The pipeline processes twelve held-object runs and one stationary bowl control. One command builds the final pose files, figures and task videos. Output sources and unavailable states are explicit.
+[Start here](../README.md) | [How it works](code-walkthrough.md) | [Run and check](running.md)
 
-## Position repair: let object evidence correct the wrist prediction
+We can now take the existing recordings, rebuild their saved poses and draw the task videos from those poses. The project follows twelve objects held in the right hand. We also follow the bowl that stays on the table to inspect how much its camera positions vary.
 
-A fixed wrist relationship cannot describe an object moving within the fingers. The six spoon runs and Pick 3 therefore use object-image correction. The pouring runs and Pick 1 and 2 retain the wrist method.
+This page explains what we checked before handover and what those checks tell us. Position follows the wrist with camera corrections in selected runs. Rotation still comes from the wrist. Keeping those two parts separate matters when judging the result.
 
-The correction follows model-produced image tracks. Initial spoon candidates are restricted to red material within the SAM mask. The selected feature must agree with plausible object outlines across the clip, and directly visible features are preferred. This avoids treating cereal or a background corner as the object point. The selection does not optimise an ending position or angle.
+## Position
 
-StereoSGBM is evaluated on the raw stereo pair at the tracked point. Left/right disparity consistency, camera calibration and capture timing are checked. Supported depth is converted along the colour-camera ray into the room. When depth is unavailable, a wrist-derived depth remains labelled as a prediction. A stereo correction more than 5 cm from the local wrist-predicted depth is also rejected. This addresses observed 15 to 22 cm single-frame jumps. The raw reading is retained, and the fallback stays predicted. The continuity rule can reject real rapid in-hand motion and is not an accuracy measurement.
+All held-object runs begin with a camera-based point and a wrist offset. The offset tells us where that point sits relative to the wrist.
 
-A usable object mask can reject a conflicting point. A missing mask alone does not reject a model-visible feature with strong track agreement. Hidden image points require object-mask support. Rejected or missing image corrections now leave the last corrected wrist relationship running. Every accepted wrist sample in the reviewed held interval can therefore retain a predicted object point. The source is `wrist_prediction_no_image_support` and the video explicitly labels it as predicted. A mask veto rejects the image update and cannot erase that wrist prediction. Rejected image locations, missing camera readings and the original uncorrected wrist prediction remain saved separately. Actual missing hand or VIO support is still rejected.
+The three pouring runs and Pick 1 and 2 keep that starting offset. The six spoon runs and Pick 3 also use image-position corrections. Those settings are saved per recording and chosen manually.
 
-These changes repair the implementation's inability to update a drifting wrist point. They do not prove perfect tracking or physical 3D accuracy. A model can still track the wrong detail, a mask can drift and stereo can return an incorrect surface.
+In corrected runs, the code follows a detail on the object, checks its image location and tries to obtain stereo depth. If depth is missing, the wrist can supply predicted depth. If the image correction is rejected, the last accepted local offset continues with the wrist. The output labels that position as a wrist-only prediction.
 
-## Tracking trials across all twelve held recordings
+Missing camera information stays missing in its own fields. A continuous final path does not mean the camera successfully measured every point. Missing hand or glasses tracking is handled separately; long gaps are not filled.
 
-The same pinned model was rerun with denser object-material queries in an isolated output tree. The wrist reference times and camera inputs were retained. The trial also tested short recovery from visible neighbouring features, with withheld-point and geometry checks. None of those recoveries passed the configured gates, so that recovery is not enabled in the standard outputs.
+The image gates can still accept a wrong detail or depth. A rejected depth correction more than 5 cm from the wrist prediction is a continuity rule, not a 5 cm accuracy guarantee. The chosen point is not necessarily the object's physical centre.
 
-Four denser settings were retained after checking chronological image tracks and the generated pose videos: Scoop 1, Scoop 3, Grip 1 and Grip 2. These improve the chosen image point. They are separate from the continuity repair, which keeps the wrist prediction running when visual corrections fail.
+## Rotation
 
-Scoop 1's selected handle point stays visible in the sampled action frames. Grip 2 has more model-visible, stereo-supported rows, although most of its action still uses predictions. These are improvements in available evidence and sampled attachment, not measurements of physical 3D error. A new selection can choose a different point on the object, so coordinate differences between selections are not tracking-error measurements.
+Final object orientation comes from wrist rotation under a fixed-grip assumption. Camera correction adjusts position only. It does not independently measure how the object turns.
 
-The dense trial increased missing positions in Scoop 2 and Grip 3b, so their earlier feature inputs were retained. The pouring runs and Pick 1 and Pick 2 retain the wrist method. The dense Pour 1 and Pour 2 trials lost many positions. Pour 3 and the two picking trials had complete candidate paths, but that did not establish more reliable physical attachment or depth. The picking candidates reached or moved along the visible rim. Pick 3 retains its existing image correction because denser queries did not establish an improvement there.
+The starting object axes are chosen parallel to the room. The first angle is zero because the starting orientation is compared with itself. The full angle includes twisting as well as tilting.
 
-The [trial decisions](../outputs/diagnostics/tracking_improvement_results.csv) preserve the counts, input fingerprints and reasons for every held recording. Detailed candidate outputs and older results are archived outside the active repository. The final folders contain one retained output per run.
+The code does not force the ending to zero. The remaining nonzero return readings are unresolved as physical object-rotation measurements. The present evidence does not isolate grip movement, tracker error, timing or reference choice as the cause. A smooth or reproducible curve does not settle that question.
 
-All six spoon runs now check a small red-material patch before keeping a model point marked visible. This check never upgrades a hidden point. The current selected tracks passed that additional material check; its rejection behaviour is also covered by tests.
+An optional experiment fits several stereo-derived starting points to later images using OpenCV PnP. Some frames pass its checks, especially in Pick 3. No complete task has a continuous supported rotation result under those checks. The experiment is therefore kept in diagnostics and has not replaced wrist-derived orientation.
 
-## Rotation: preserve the wrist reading and its assumption
+## Checks completed
 
-Object orientation remains inferred from the wrist under a fixed-grip assumption. The image correction changes position and does not independently recover the object's physical orientation. The video labels the wrist directions and wrist-derived turn accordingly.
+The last completed full verification for the saved outputs reported:
 
-Object angles are unavailable when the object pose is unavailable. Separate wrist-angle fields remain saved. A nonzero return angle is never reset or fitted away. Reproducible arithmetic does not establish physical object rotation.
+| Check | Result | What that means |
+| --- | --- | --- |
+| Synthetic tests | 58 passed | Tested calculations and rejection rules give the expected answers on constructed cases |
+| Raw pose rebuild | All 13 pose CSVs matched their saved values | Raw tracking and checked image inputs reproduce the exported poses |
+| Saved-pose checks | 3,559 rows checked | Stored transforms, timing, sources and predictions agree with the implemented rules |
+| Video decoding | All 4,982 frames across 13 videos decoded | Final video files can be read throughout |
+| Visual review | Chronological samples and the reported Grip 1 failure span were inspected | Review notes are recorded separately from machine checks |
 
-A separate experiment now uses several stereo-derived starting feature positions and OpenCV PnP to estimate orientation from the images. Wrist orientation does not enter the image rotation fit. The experiment checks feature geometry, withheld image points, sensitivity to feature subsets and current stereo support. Glasses tracking converts the result into the room frame. It requires at least twelve supported features for its subset checks.
+The [video review](../outputs/diagnostics/video_review/README.md) links the evidence for every run. Full decoding and sampled visual inspection are different checks. Neither measures physical 3D error.
 
-Some frames pass those internal checks, especially in Pick 3, but no complete task has a continuous supported object-rotation result. The experiment therefore has not replaced the wrist proxy in final pose files. The [object-evidence diagnostics](../outputs/diagnostics/object_evidence/) record candidates and rejected times. These are consistency checks and do not measure physical angle error.
+The earlier graph breaks in five corrected recordings were caused by deleting object positions when image support failed despite usable wrist tracking. The repair continues the last corrected offset with the wrist and labels those spans as predictions. It filled 64 previously empty object positions. All twelve held-object exports have a finite position at every stored accepted wrist sample. Frames rejected before export are a separate matter, so this is not a claim of complete raw-video coverage.
 
+The original wrist, camera and timing readings were preserved. The three pouring videos and Pick 1 and 2 retained their video bytes and shared pose values during the correction repair. The 38 retained camera trajectory, cloud and recording source files matched their earlier checksums.
 
-## Timing and frames: use the recorded clock consistently
+## Why the settings differ
 
-Held wrist poses are evaluated at actual colour-frame times through Meta's bounded hand interpolation. Both neighbouring hand samples must contain the selected hand and be no more than 80 ms apart. Glasses rotation and translation use short accepted VIO brackets, with a bounded nearest fallback. Room-session restarts are rejected.
+We tested denser candidate image points across all twelve held recordings. More candidate points do not automatically give a better selected point.
 
-The new stereo-point stage records its capture-time difference and includes glasses motion between the stereo and colour times. The retained earlier camera checkpoints still use their original requested 30 Hz timestamps. Those source files have not been rewritten as if they were newly measured inputs.
+| Choice | Reason recorded in the trials |
+| --- | --- |
+| Denser points kept for Scoop 1, Scoop 3, Grip 1 and Grip 2 | The reviewed tracks gave better evidence for the chosen material point |
+| Earlier tracks kept for Scoop 2 and Grip 3b | Denser trials lost support and left more unavailable positions |
+| Wrist-only kept for Pour 1 and Pour 2 | The image-correction trials lost many positions |
+| Wrist-only kept for Pour 3, Pick 1 and Pick 2 | Complete candidate paths did not establish better attachment to the same physical detail or better depth |
+| Existing correction kept for Pick 3 | Denser queries did not establish an improvement |
 
-## Verification: distinguish a working calculation from physical accuracy
+Those trial outcomes came before the current wrist-continuation repair. Counts of missing positions from those older trials describe that trial version, not the repaired fallback rule. Their decisions are practical review choices, not proof of the best method for each task or a tested automatic rule for new footage.
 
-`test_pose.py` covers known motions, head compensation, missing data, object-material selection, mask vetoes and calibrated ray/depth geometry. `object_pose.py --check` checks saved sources, timestamps, transforms and preserved predictions. `check_pose.py` rebuilds the saved results from the raw recordings and checked tracking inputs.
+All six red-spoon runs also check a small red patch before keeping a feature marked visible. This can downgrade a visibility claim but cannot make a hidden point visible. Its behaviour is tested.
 
-`audit_videos.py` decodes every final video frame and makes chronological pictures for visual review. Its report is [the task-by-task video review](../outputs/diagnostics/video_review/README.md). Sampled visual inspection is stated separately from full file decoding. A gap or prediction is not counted as an independently measured object position.
+The [trial table](../outputs/diagnostics/tracking_improvement_results.csv) keeps the counts, input fingerprints and reasons. Separate candidate outputs and earlier versions are archived outside the active repository. The standard result folders contain one retained final result per run.
 
-## Checks completed for this handover
+Scoop 3 includes held motion from 3.50 s. Scoop 2 keeps its clearer 5.20 s reference. The rejected earlier-start Scoop 2 trial used a longer interval and lost its object feature; its row count cannot be compared directly with the retained shorter interval as an accuracy score.
 
-All 58 tests passed. All thirteen saved pose files rebuilt with identical CSV values from the raw recordings and checked tracking inputs. The video audit decoded all 4,982 frames across the thirteen final task videos. Chronological samples were inspected separately and recorded in the task-by-task review.
+## Time and room coordinates
 
-The final exports contain 3,559 wrist or control rows. Each accepted held-object wrist sample now has an object estimate, including explicitly labelled wrist-only continuations. The earlier 64 empty object positions were caused by rejecting image corrections even though wrist tracking remained available. That failure is repaired by predicting from the last accepted local relationship. This continuity is not evidence of improved physical accuracy or new camera measurements.
+The pose builder evaluates wrist and glasses tracking at the colour-frame times. Short allowed interpolation intervals are used. Long gaps and room-tracking restarts are rejected. The renderers share the same glasses-motion helper.
 
-The three pouring videos and Pick 1 and Pick 2 retain the same video bytes and original shared pose values as before the object-image repair. All nineteen local raw recordings retain their original sizes and modification times. The 38 retained camera trajectory, cloud and recording files match their earlier checksums.
+Selected-point stereo checks also account for camera capture-time differences. Earlier retained camera checkpoints keep their original requested 30 Hz timestamps. They are not rewritten as if they were newly captured measurements.
 
-Scoop 3 now includes the earlier held motion from 3.50 s. Scoop 2 retains its 5.20 s reference. The additional dense trial starting at 3.63 s lost the material feature and left 61 unsupported positions in its 321-row interval, so it was rejected. Its longer interval differs from the retained 274-row interval. Rejected trials are archived outside the repository. No result is accepted merely because it covers more frames.
+Each recording has its own room reference. Distances and angles can be compared between takes, but absolute coordinates cannot be compared as though all takes shared one registered room.
 
-## Reproduction and scope
+## The bowl check
 
-Run `python tools/run_project.py` with the raw recordings and project environment. Tracked image inputs carry their model revision, weight checksum and source checksums. Raw recording content is checked independently of filesystem modification times. New model execution is optional when matching tracked inputs already exist.
+The bowl stays on the table. We keep its camera positions and leave object orientation blank. Its position is not forced to a fixed value.
 
-The camera notebook remains available for a full SAM and stereo rebuild. The retained camera checkpoints were reused during this repair; they are not presented as a newly executed camera stage. The object-point correction does evaluate raw stereo at its selected image locations.
+The earlier room-conversion figure used 451 successful camera positions. For each set of positions, the code found a central position, calculated the distance from every estimate to that centre and took the middle distance. The middle of 451 sorted distances is entry 226.
 
-Earlier comparison outputs and rejected tracking experiments are preserved outside the active submission folders. The standard workflow produces one pose CSV and one task pose video per run. No commit or push is performed by the build tools.
+That middle distance was about 6.96 cm using glasses coordinates and 1.47 cm using room coordinates. The smaller room-coordinate spread is consistent with removing much of the apparent movement caused by the glasses.
 
-## Stationary bowl: keep the original diagnostic in context
+**The 1.47 cm is scatter around the estimates' own centre.** It is not a measured distance from the bowl's true position and is not the error of every carried object.
 
-The bowl keeps camera positions and their scatter. Its object orientation remains unavailable. The earlier room-frame diagnostic used 451 retained source estimates and reported about 6.96 cm scatter in glasses coordinates and 1.47 cm in room coordinates. This is one stationary object's scatter, not absolute tracking error for the carried objects.
+The current bowl pose export requires accepted glasses support and contains 422 rows. It is not the same selection as the earlier 451-point figure. Original source measurements remain saved.
 
-The current control export requires accepted head support and has fewer rows than that earlier source diagnostic. Raw source estimates remain retained. New recordings are not a prerequisite for completing the agreed handover, while independent physical accuracy remains unverified.
+## Reproduce and hand over
+
+`python tools/run_project.py` rebuilds final poses, figures and videos using the raw recordings and saved camera/tracking inputs. Input fingerprints help detect mismatched data or model settings. The full camera notebook is available separately, but the entire expensive camera stage was not rerun during the pose repair.
+
+The standard workflow is offline processing of saved recordings. It is not a live deployment and the current red-spoon checks are specific to these objects.
+
+The implementation and its reproducibility checks can be handed over using the existing recordings. No new recording is required for that agreed scope. Physical position and rotation accuracy remain unmeasured against an independent reference.
